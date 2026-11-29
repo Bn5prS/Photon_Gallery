@@ -742,4 +742,23 @@
     <string name="video_trim_muted">Audio disattivato</string>
     <string name="video_trim_audio_on">Audio</string>
     <string name="video_trim_original_quality">Originale</string>
+    <!-- v4.3.1: Photo stack actions and delete warnings -->
+    <string name="stack_popup_title">Pila di foto</string>
+    <string name="stack_keep_as_best_shot">Tieni come Scatto migliore</string>
+    <string name="stack_current_best_badge">Attuale</string>
+    <string name="stack_remove_from_stack">Rimuovi dalla pila</string>
+    <string name="stack_removed_from_stack_toast">Foto rimossa dalla pila</string>
+    <string name="stack_unstack_all">Separa tutto</string>
+    <string name="stack_keep_this_delete_rest">Tieni questa, elimina le altre</string>
+    <string name="stack_keep_this_confirm_title">Tenere questa foto ed eliminare le altre?</string>
+    <string name="stack_keep_this_confirm_body_one">Spostare nel cestino l\'altra foto di questa pila? La foto che stai guardando resterà nella libreria.</string>
+    <string name="stack_keep_this_confirm_body_many">Spostare nel cestino le altre foto di questa pila (%1$d)? La foto che stai guardando resterà nella libreria.</string>
+    <string name="stack_delete_warning_single_trash">Questa pila contiene %1$d foto. Tutte le foto della pila verranno spostate nel cestino.</string>
+    <string name="stack_delete_warning_single_permanent">Questa pila contiene %1$d foto. Tutte le foto della pila verranno eliminate definitivamente.</string>
+    <string name="stack_delete_warning_single_mixed_trash">Include una pila di foto con %1$d foto. Tutte le foto selezionate (%2$d) verranno spostate nel cestino.</string>
+    <string name="stack_delete_warning_single_mixed_permanent">Include una pila di foto con %1$d foto. Tutte le foto selezionate (%2$d) verranno eliminate definitivamente.</string>
+    <string name="stack_delete_warning_multi_trash">Include pile di foto (%1$d) per un totale di %2$d foto. Tutte le foto verranno spostate nel cestino.</string>
+    <string name="stack_delete_warning_multi_permanent">Include pile di foto (%1$d) per un totale di %2$d foto. Tutte le foto verranno eliminate definitivamente.</string>
+    <string name="stack_delete_warning_multi_mixed_trash">Include pile di foto (%1$d) con %2$d foto in totale. Tutte le foto selezionate (%3$d) verranno spostate nel cestino.</string>
+    <string name="stack_delete_warning_multi_mixed_permanent">Include pile di foto (%1$d) con %2$d foto in totale. Tutte le foto selezionate (%3$d) verranno eliminate definitivamente.</string>
 </resources>
