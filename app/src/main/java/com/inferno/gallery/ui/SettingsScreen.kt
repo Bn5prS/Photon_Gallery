@@ -263,6 +263,7 @@ fun SettingsScreen(
     val faceAutoIndex by viewModel.faceAutoIndex.collectAsState()
 
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val settingsCoroutineScope = rememberCoroutineScope()
     val exportSettingsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -274,11 +275,11 @@ fun SettingsScreen(
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openOutputStream(uri)?.use { out ->
                             out.write(json.toByteArray(Charsets.UTF_8))
-                        } ?: throw IllegalStateException("Could not open destination file")
+                        } ?: throw IllegalStateException(resources.getString(R.string.toast_backup_open_failed))
                     }
-                    Toast.makeText(context, "Settings backed up successfully", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.toast_backup_success), Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(context, e.message ?: "Failed to back up settings", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, e.message ?: resources.getString(R.string.toast_backup_failed), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -291,12 +292,12 @@ fun SettingsScreen(
                 try {
                     val json = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                            ?: throw IllegalStateException("Could not read backup file")
+                            ?: throw IllegalStateException(resources.getString(R.string.toast_restore_read_failed))
                     }
                     val restoredCount = viewModel.importSettingsJson(json)
-                    Toast.makeText(context, "Restored $restoredCount settings", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.toast_restore_success, restoredCount), Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(context, e.message ?: "Failed to restore settings", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, e.message ?: resources.getString(R.string.toast_restore_failed), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -656,10 +657,7 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.dialog_privacy_notice_title), fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = "Photon Gallery is built with a privacy-first approach.\n\n" +
-                            "• All Smart Search, face detection, and OCR processing happens completely on your device.\n\n" +
-                            "• No telemetry, usage statistics, tracking analytics, or personal data is collected or uploaded to any remote servers.\n\n" +
-                            "• The application source code is fully open for anyone to inspect.",
+                    text = stringResource(R.string.privacy_dialog_body),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -719,9 +717,11 @@ fun SettingsScreen(
                         "Customize Toolbars" -> stringResource(R.string.customize_toolbars_title)
                         "General" -> stringResource(R.string.category_general)
                         "Smart Search & OCR" -> stringResource(R.string.smart_search)
-                        "AI Indexing Folders" -> "Folders to Index"
+                        "AI Indexing Folders" -> stringResource(R.string.setting_folders_to_index)
+                        "Excluded Folders" -> stringResource(R.string.setting_excluded_folders_category)
                         "Privacy & Security" -> stringResource(R.string.category_security_privacy)
                         "About" -> stringResource(R.string.category_about)
+                        "Update Log" -> stringResource(R.string.setting_update_log)
                         null -> stringResource(R.string.settings_title)
                         else -> activeSection
                     }
@@ -911,9 +911,9 @@ fun SettingsScreen(
                                         val isPresetActive = !useMaterialYou && colorPresetName != "dynamic" && colorPresetName != "custom"
                                         val activePalette = if (isPresetActive) ThemePalettes.getById(colorPresetName) else null
                                         val paletteSubtitle = when {
-                                            isPresetActive && activePalette != null -> activePalette.name
-                                            useMaterialYou || colorPresetName == "dynamic" -> "System Wallpaper (Material You)"
-                                            colorPresetName == "custom" -> "Custom Color Active"
+                                            isPresetActive && activePalette != null -> stringResource(activePalette.nameRes)
+                                            useMaterialYou || colorPresetName == "dynamic" -> stringResource(R.string.setting_palette_material_you)
+                                            colorPresetName == "custom" -> stringResource(R.string.setting_palette_custom_active)
                                             else -> stringResource(R.string.setting_color_palette_sub)
                                         }
 
@@ -1074,7 +1074,7 @@ fun SettingsScreen(
 
                             // ── Card 2: Typography ──
                             SettingsGroupCard(
-                                title = "Typography",
+                                title = stringResource(R.string.setting_typography_title),
                                 items = listOf(
                                     {
                                         SwitchSettingItem(
@@ -1200,7 +1200,7 @@ fun SettingsScreen(
                                                     Column {
                                                         Text(text = stringResource(R.string.setting_thumbnail_corner_radius), style = MaterialTheme.typography.bodyLarge)
                                                         Text(
-                                                            text = "${thumbnailCornerRadius.coerceIn(0f, 16f).toInt()} dp",
+                                                            text = stringResource(R.string.setting_corner_radius_dp, thumbnailCornerRadius.coerceIn(0f, 16f).toInt()),
                                                             style = MaterialTheme.typography.bodySmall,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
@@ -1237,11 +1237,10 @@ fun SettingsScreen(
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
-                                                text = if (dateHeaderAlignment == "LEFT") {
-                                                    "Left-aligned timeline date headers and floating scroll badge"
-                                                } else {
-                                                    "Center-aligned timeline date headers and floating scroll badge (Center-aligned style)"
-                                                },
+                                                text = stringResource(
+                                                    if (dateHeaderAlignment == "LEFT") R.string.setting_date_align_left_desc
+                                                    else R.string.setting_date_align_center_desc
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -1460,7 +1459,7 @@ fun SettingsScreen(
                                             verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
-                                                text = "Default Startup Tab",
+                                                text = stringResource(R.string.setting_default_startup_tab),
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
@@ -1520,7 +1519,7 @@ fun SettingsScreen(
                                                 }
                                             }
                                             Text(
-                                                text = "Choose which tab opens first when launching Photon Gallery",
+                                                text = stringResource(R.string.setting_default_startup_tab_sub),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -1675,7 +1674,7 @@ fun SettingsScreen(
                         "General" -> {
                             // ── Card 1: Media Viewer & Playback ──
                             SettingsGroupCard(
-                                title = "${stringResource(R.string.setting_media_viewer_title)} & Playback",
+                                title = stringResource(R.string.setting_media_viewer_playback_title),
                                 items = listOf(
                                     {
                                         SwitchSettingItem(
@@ -1877,12 +1876,12 @@ fun SettingsScreen(
 
                             // ── Card 5: Backup & Restore ──
                             SettingsGroupCard(
-                                title = "Backup & Restore",
+                                title = stringResource(R.string.setting_backup_restore_title),
                                 items = listOf(
                                     {
                                         ClickableSettingItem(
-                                            title = "Backup Settings",
-                                            subtitle = "Export preferences, theme, and layout choices to a JSON file",
+                                            title = stringResource(R.string.setting_backup_title),
+                                            subtitle = stringResource(R.string.setting_backup_sub),
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_save),
                                             onClick = {
                                                 exportSettingsLauncher.launch("photon_gallery_settings.json")
@@ -1891,8 +1890,8 @@ fun SettingsScreen(
                                     },
                                     {
                                         ClickableSettingItem(
-                                            title = "Restore Settings",
-                                            subtitle = "Import preferences from a saved Photon Gallery backup file",
+                                            title = stringResource(R.string.setting_restore_title),
+                                            subtitle = stringResource(R.string.setting_restore_sub),
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_download),
                                             onClick = {
                                                 importSettingsLauncher.launch(arrayOf("application/json", "*/*"))
@@ -1950,12 +1949,12 @@ fun SettingsScreen(
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            text = "100% On-Device & Open Source",
+                                            text = stringResource(R.string.ai_privacy_banner_title),
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "These AI models are open source and completely optional. You only need to download them once. All photo scanning, text recognition, and face clustering run entirely on your device—no images or personal data will ever be sent to any cloud or external server.",
+                                            text = stringResource(R.string.ai_privacy_banner_desc),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1964,23 +1963,26 @@ fun SettingsScreen(
                             }
 
                             // ── Folder Scope & Device Burden Card ──
-                            val scopeSummarySubtitle = remember(aiIndexingConfig, galleryExcludedFolders, imageBucketCounts, totalSmartSearchImagesCount, totalFaceImagesCount, totalOcrImagesCount) {
-                                if (!aiIndexingConfig.hasAnyCustomRule() && aiIndexingConfig.respectGalleryExcluded) {
-                                    if (galleryExcludedFolders.isEmpty()) {
-                                        "All folders ($totalOcrImagesCount photos) · Tap to include or exclude folders per model"
-                                    } else {
-                                        "Skipping ${galleryExcludedFolders.size} gallery hidden folder${if (galleryExcludedFolders.size != 1) "s" else ""} · Tap to customize per model"
-                                    }
-                                } else {
-                                    "Search: $totalSmartSearchImagesCount · Faces: $totalFaceImagesCount · Text: $totalOcrImagesCount photos"
+                            val scopeSummarySubtitle = if (!aiIndexingConfig.hasAnyCustomRule() && aiIndexingConfig.respectGalleryExcluded) {
+                                when (galleryExcludedFolders.size) {
+                                    0 -> stringResource(R.string.ai_scope_all_folders, totalOcrImagesCount)
+                                    1 -> stringResource(R.string.ai_scope_skipping_one)
+                                    else -> stringResource(R.string.ai_scope_skipping_many, galleryExcludedFolders.size)
                                 }
+                            } else {
+                                stringResource(
+                                    R.string.ai_scope_custom_summary,
+                                    totalSmartSearchImagesCount,
+                                    totalFaceImagesCount,
+                                    totalOcrImagesCount
+                                )
                             }
                             SettingsGroupCard(
-                                title = "Indexing Scope",
+                                title = stringResource(R.string.ai_indexing_scope_title),
                                 items = listOf(
                                     {
                                         ClickableSettingItem(
-                                            title = "Folders to Index",
+                                            title = stringResource(R.string.setting_folders_to_index),
                                             subtitle = scopeSummarySubtitle,
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
                                             onClick = { onActiveSectionChange("AI Indexing Folders") }
@@ -2002,12 +2004,12 @@ fun SettingsScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Auto index text",
+                                            text = stringResource(R.string.ai_auto_index_text_title),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "Scan receipts, screenshots & notes in background",
+                                            text = stringResource(R.string.ai_auto_index_text_sub),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2041,18 +2043,22 @@ fun SettingsScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Google ML Kit",
+                                                text = stringResource(R.string.ai_mlkit_title),
                                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "Built-in Android system library",
+                                                text = stringResource(R.string.ai_mlkit_sub),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        val ocrBadgeText = if (isOcrRunning) "Indexing" else if (ocrTotal > 0 && ocrIndexed == ocrTotal) "Indexed" else "Idle"
+                                        val ocrBadgeText = when {
+                                            isOcrRunning -> stringResource(R.string.ai_status_indexing)
+                                            ocrTotal > 0 && ocrIndexed == ocrTotal -> stringResource(R.string.ai_status_indexed)
+                                            else -> stringResource(R.string.ai_status_idle)
+                                        }
                                         ModelStatusBadge(
                                             isActive = isOcrRunning,
                                             text = ocrBadgeText
@@ -2062,10 +2068,10 @@ fun SettingsScreen(
                                     val ocrProgressFloat = if (ocrTotal > 0) (ocrIndexed.toFloat() / ocrTotal.toFloat()).coerceIn(0f, 1f) else 0f
                                     val currentImageName = ocrProgressState.currentImageName
                                     val statusText = when {
-                                        isOcrRunning && !currentImageName.isNullOrBlank() -> "Scanning: $currentImageName"
-                                        isOcrRunning -> "Indexing text in photos…"
-                                        ocrTotal > 0 && ocrIndexed == ocrTotal -> "All $ocrTotal images indexed"
-                                        else -> "Index coverage"
+                                        isOcrRunning && !currentImageName.isNullOrBlank() -> stringResource(R.string.ai_scanning_file, currentImageName)
+                                        isOcrRunning -> stringResource(R.string.ai_ocr_indexing_progress)
+                                        ocrTotal > 0 && ocrIndexed == ocrTotal -> stringResource(R.string.ai_ocr_all_indexed, ocrTotal)
+                                        else -> stringResource(R.string.ai_index_coverage)
                                     }
                                     val pctInt = (ocrProgressFloat * 100).toInt()
                                     val progressText = if (ocrIndexed == ocrTotal && ocrTotal > 0) "100%"
@@ -2148,20 +2154,20 @@ fun SettingsScreen(
 
                                     ModelSpecificationsDrawer(
                                         specs = listOf(
-                                            "Engine" to "Google Play Services",
-                                            "Execution" to "100% On-Device",
-                                            "Download Size" to "0 MB (Pre-installed)"
+                                            stringResource(R.string.ai_spec_engine) to stringResource(R.string.ai_spec_engine_play_services),
+                                            stringResource(R.string.ai_spec_execution) to stringResource(R.string.ai_spec_execution_on_device),
+                                            stringResource(R.string.ai_spec_download_size) to stringResource(R.string.ai_spec_download_preinstalled)
                                         ),
                                         links = listOf(
-                                            ModelLinkItem("ML Kit Documentation ↗", "https://developers.google.com/ml-kit/vision/text-recognition/android"),
-                                            ModelLinkItem("Privacy Policy ↗", "https://developers.google.com/android/guides/setup")
+                                            ModelLinkItem(stringResource(R.string.ai_link_mlkit_docs), "https://developers.google.com/ml-kit/vision/text-recognition/android"),
+                                            ModelLinkItem(stringResource(R.string.ai_link_privacy_policy), "https://developers.google.com/android/guides/setup")
                                         )
                                     )
                                 }
                             }
 
                             SettingsGroupCard(
-                                title = "Text Search in Photos",
+                                title = stringResource(R.string.ai_text_search_card_title),
                                 items = ocrItems
                             )
 
@@ -2195,12 +2201,12 @@ fun SettingsScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Face clustering",
+                                            text = stringResource(R.string.ai_face_clustering_title),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "Recognize and group familiar faces in private albums",
+                                            text = stringResource(R.string.ai_face_clustering_sub),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2231,12 +2237,12 @@ fun SettingsScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Auto index faces",
+                                                text = stringResource(R.string.ai_auto_index_faces_title),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "Cluster new photos automatically in background",
+                                                text = stringResource(R.string.ai_auto_index_faces_sub),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -2276,13 +2282,16 @@ fun SettingsScreen(
                                                         color = MaterialTheme.colorScheme.onSurface
                                                     )
                                                     Text(
-                                                        text = "InsightFace w600k ONNX • ~13.2 MB",
+                                                        text = stringResource(R.string.ai_mobilefacenet_sub),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                val faceModelBadgeText = if (isFaceDownloading) "Downloading" else "Needs Setup"
+                                                val faceModelBadgeText = stringResource(
+                                                    if (isFaceDownloading) R.string.ai_status_downloading
+                                                    else R.string.ai_status_needs_setup
+                                                )
                                                 ModelStatusBadge(
                                                     isActive = isFaceDownloading,
                                                     text = faceModelBadgeText
@@ -2307,7 +2316,7 @@ fun SettingsScreen(
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Text(
-                                                            text = "Downloading model: $faceDownloadProgress%",
+                                                            text = stringResource(R.string.ai_downloading_model_pct, faceDownloadProgress),
                                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                             color = MaterialTheme.colorScheme.primary
                                                         )
@@ -2331,15 +2340,15 @@ fun SettingsScreen(
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("Download Face Model (~13.2 MB)")
+                                                    Text(stringResource(R.string.ai_btn_download_face_model))
                                                 }
                                             }
 
                                             ModelSpecificationsDrawer(
                                                 specs = listOf(
-                                                    "Model" to "MobileFaceNet w600k",
-                                                    "Storage" to "~13.2 MB",
-                                                    "Engine" to "ONNX Runtime CPU"
+                                                    stringResource(R.string.ai_spec_model) to "MobileFaceNet w600k",
+                                                    stringResource(R.string.ai_spec_storage) to stringResource(R.string.ai_spec_face_size),
+                                                    stringResource(R.string.ai_spec_engine) to "ONNX Runtime CPU"
                                                 ),
                                                 links = listOf(
                                                     ModelLinkItem("Hugging Face ↗", "https://huggingface.co/deepghs/insightface"),
@@ -2368,17 +2377,17 @@ fun SettingsScreen(
                                                         color = MaterialTheme.colorScheme.onSurface
                                                     )
                                                     Text(
-                                                        text = "InsightFace w600k ONNX • ~13.2 MB",
+                                                        text = stringResource(R.string.ai_mobilefacenet_sub),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 val faceBadgeText = when {
-                                                    isFaceScanningActive -> "Scanning"
-                                                    isFaceScanQueued -> "Scheduled"
-                                                    unindexedFacesCount == 0 && faceTotal > 0 -> "Completed"
-                                                    else -> "Ready"
+                                                    isFaceScanningActive -> stringResource(R.string.ai_status_scanning)
+                                                    isFaceScanQueued -> stringResource(R.string.ai_status_scheduled)
+                                                    unindexedFacesCount == 0 && faceTotal > 0 -> stringResource(R.string.ai_status_completed)
+                                                    else -> stringResource(R.string.ai_status_ready)
                                                 }
                                                 ModelStatusBadge(
                                                     isActive = isFaceScanningActive,
@@ -2389,11 +2398,11 @@ fun SettingsScreen(
 
                                             val currentFaceImage = faceProgressState.currentImageName
                                             val progressDescription = when {
-                                                isFaceScanningActive && !currentFaceImage.isNullOrBlank() -> "Scanning: $currentFaceImage"
-                                                isFaceScanningActive -> "Scanning: $faceProcessed of $faceTotal photos ($facePending pending)"
-                                                isFaceScanQueued -> "Background scan scheduled ($facePending pending)"
-                                                unindexedFacesCount == 0 && faceTotal > 0 -> "All photos scanned"
-                                                else -> "Clustering progress"
+                                                isFaceScanningActive && !currentFaceImage.isNullOrBlank() -> stringResource(R.string.ai_scanning_file, currentFaceImage)
+                                                isFaceScanningActive -> stringResource(R.string.ai_face_scanning_counts, faceProcessed, faceTotal, facePending)
+                                                isFaceScanQueued -> stringResource(R.string.ai_face_scan_scheduled, facePending)
+                                                unindexedFacesCount == 0 && faceTotal > 0 -> stringResource(R.string.ai_face_all_scanned)
+                                                else -> stringResource(R.string.ai_face_clustering_progress)
                                             }
                                             val pctInt = (faceProgressFloat * 100).toInt()
                                             val displayPct = if (unindexedFacesCount == 0 && faceTotal > 0) "100%"
@@ -2469,14 +2478,19 @@ fun SettingsScreen(
                                                         },
                                                         modifier = Modifier.weight(1f)
                                                     ) {
-                                                        Text(if (unindexedFacesCount == 0) "Rescan All Faces" else "Scan Faces Now")
+                                                        Text(
+                                                            stringResource(
+                                                                if (unindexedFacesCount == 0) R.string.setting_rescan_faces
+                                                                else R.string.ai_btn_scan_faces_now
+                                                            )
+                                                        )
                                                     }
                                                     if (isFaceScanQueued) {
                                                         OutlinedButton(
                                                             onClick = { viewModel.stopFaceIndexing() },
                                                             modifier = Modifier.weight(1f)
                                                         ) {
-                                                            Text("Cancel Queue")
+                                                            Text(stringResource(R.string.ai_btn_cancel_queue))
                                                         }
                                                     } else {
                                                         OutlinedButton(
@@ -2503,9 +2517,9 @@ fun SettingsScreen(
 
                                             ModelSpecificationsDrawer(
                                                 specs = listOf(
-                                                    "Model" to "MobileFaceNet w600k",
-                                                    "Storage" to "~13.2 MB (Downloaded)",
-                                                    "Engine" to "ONNX Runtime CPU"
+                                                    stringResource(R.string.ai_spec_model) to "MobileFaceNet w600k",
+                                                    stringResource(R.string.ai_spec_storage) to stringResource(R.string.ai_spec_face_size_downloaded),
+                                                    stringResource(R.string.ai_spec_engine) to "ONNX Runtime CPU"
                                                 ),
                                                 links = listOf(
                                                     ModelLinkItem("Hugging Face ↗", "https://huggingface.co/deepghs/insightface"),
@@ -2518,7 +2532,7 @@ fun SettingsScreen(
                             }
 
                             SettingsGroupCard(
-                                title = "People & Face Recognition",
+                                title = stringResource(R.string.ai_people_card_title),
                                 items = faceItems
                             )
 
@@ -2553,13 +2567,16 @@ fun SettingsScreen(
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
-                                                    text = "Search natural queries like 'beach sunset with friends'",
+                                                    text = stringResource(R.string.ai_semantic_query_example),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            val smartModelBadgeText = if (isDownloading) "Downloading" else "Needs Setup"
+                                            val smartModelBadgeText = stringResource(
+                                                if (isDownloading) R.string.ai_status_downloading
+                                                else R.string.ai_status_needs_setup
+                                            )
                                             ModelStatusBadge(
                                                 isActive = isDownloading,
                                                 text = smartModelBadgeText
@@ -2584,7 +2601,7 @@ fun SettingsScreen(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text(
-                                                        text = "Downloading model: $downloadProgress%",
+                                                        text = stringResource(R.string.ai_downloading_model_pct, downloadProgress),
                                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
@@ -2608,20 +2625,20 @@ fun SettingsScreen(
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Download AI Model (~386 MB)")
+                                                Text(stringResource(R.string.ai_btn_download_smart_model))
                                             }
                                         }
 
                                         ModelSpecificationsDrawer(
                                             specs = listOf(
-                                                "Architecture" to "Apple MobileCLIP2-S2 (FastViT-MCi2)",
-                                                "Quantization" to "ONNX FP32 (Full Precision)",
-                                                "Inference" to "CPU (Arm Neon)",
-                                                "Model Footprint" to "~386 MB"
+                                                stringResource(R.string.ai_spec_architecture) to "Apple MobileCLIP2-S2 (FastViT-MCi2)",
+                                                stringResource(R.string.ai_spec_quantization) to stringResource(R.string.ai_spec_fp32),
+                                                stringResource(R.string.ai_spec_inference) to "CPU (Arm Neon)",
+                                                stringResource(R.string.ai_spec_footprint) to stringResource(R.string.ai_spec_smart_size)
                                             ),
                                             links = listOf(
                                                 ModelLinkItem("Hugging Face ONNX ↗", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
-                                                ModelLinkItem("Model Card ↗", "https://huggingface.co/apple/MobileCLIP2-S2")
+                                                ModelLinkItem(stringResource(R.string.ai_link_model_card), "https://huggingface.co/apple/MobileCLIP2-S2")
                                             )
                                         )
                                     }
@@ -2637,12 +2654,12 @@ fun SettingsScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Auto index new images",
+                                                text = stringResource(R.string.ai_auto_index_images_title),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "Compute AI embeddings for new photos in background",
+                                                text = stringResource(R.string.ai_auto_index_images_sub),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -2681,13 +2698,17 @@ fun SettingsScreen(
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
-                                                    text = "Search natural queries like 'beach sunset with friends'",
+                                                    text = stringResource(R.string.ai_semantic_query_example),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            val smartBadgeText = if (isClipIndexing) "Indexing" else if (displayClipTotal > 0 && displayClipIndexed == displayClipTotal) "Indexed" else "Ready"
+                                            val smartBadgeText = when {
+                                                isClipIndexing -> stringResource(R.string.ai_status_indexing)
+                                                displayClipTotal > 0 && displayClipIndexed == displayClipTotal -> stringResource(R.string.ai_status_indexed)
+                                                else -> stringResource(R.string.ai_status_ready)
+                                            }
                                             ModelStatusBadge(
                                                 isActive = isClipIndexing,
                                                 text = smartBadgeText
@@ -2696,10 +2717,10 @@ fun SettingsScreen(
 
                                         val clipProgressFloat = if (displayClipTotal > 0) (displayClipIndexed.toFloat() / displayClipTotal.toFloat()).coerceIn(0f, 1f) else 0f
                                         val statusText = when {
-                                            isClipIndexing && !smartCurrentImageName.isNullOrBlank() -> "Scanning: $smartCurrentImageName"
-                                            isClipIndexing -> "Indexing photos with AI…"
-                                            displayClipTotal > 0 && displayClipIndexed == displayClipTotal -> "AI indexing complete"
-                                            else -> "Index coverage"
+                                            isClipIndexing && !smartCurrentImageName.isNullOrBlank() -> stringResource(R.string.ai_scanning_file, smartCurrentImageName)
+                                            isClipIndexing -> stringResource(R.string.ai_smart_indexing_progress)
+                                            displayClipTotal > 0 && displayClipIndexed == displayClipTotal -> stringResource(R.string.ai_smart_indexing_complete)
+                                            else -> stringResource(R.string.ai_index_coverage)
                                         }
                                         val pctInt = (clipProgressFloat * 100).toInt()
                                         val progressText = if (displayClipIndexed == displayClipTotal && displayClipTotal > 0) "100%"
@@ -2794,14 +2815,14 @@ fun SettingsScreen(
 
                                         ModelSpecificationsDrawer(
                                             specs = listOf(
-                                                "Architecture" to "Apple MobileCLIP2-S2 (FastViT-MCi2)",
-                                                "Quantization" to "ONNX FP32 (Full Precision)",
-                                                "Inference" to "CPU (Arm Neon)",
-                                                "Model Footprint" to "~386 MB"
+                                                stringResource(R.string.ai_spec_architecture) to "Apple MobileCLIP2-S2 (FastViT-MCi2)",
+                                                stringResource(R.string.ai_spec_quantization) to stringResource(R.string.ai_spec_fp32),
+                                                stringResource(R.string.ai_spec_inference) to "CPU (Arm Neon)",
+                                                stringResource(R.string.ai_spec_footprint) to stringResource(R.string.ai_spec_smart_size)
                                             ),
                                             links = listOf(
                                                 ModelLinkItem("Hugging Face ONNX ↗", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
-                                                ModelLinkItem("Model Card ↗", "https://huggingface.co/apple/MobileCLIP2-S2")
+                                                ModelLinkItem(stringResource(R.string.ai_link_model_card), "https://huggingface.co/apple/MobileCLIP2-S2")
                                             )
                                         )
                                     }
@@ -2809,7 +2830,7 @@ fun SettingsScreen(
                             }
 
                             SettingsGroupCard(
-                                title = "Semantic AI Search",
+                                title = stringResource(R.string.setting_smart_search_title),
                                 items = smartSearchItems
                             )
                         }
@@ -2818,8 +2839,8 @@ fun SettingsScreen(
                             val appLockItems = mutableListOf<@Composable () -> Unit>(
                                 {
                                     SwitchSettingItem(
-                                        title = "App Lock",
-                                        subtitle = "Require PIN or fingerprint to open Photon Gallery",
+                                        title = stringResource(R.string.applock_title),
+                                        subtitle = stringResource(R.string.applock_sub),
                                         icon = ImageVector.vectorResource(R.drawable.ic_ms_lock),
                                         checked = appLockEnabled,
                                         onCheckedChange = { enable ->
@@ -2845,15 +2866,15 @@ fun SettingsScreen(
                                 val biometricsAvailable = appLockAuthManager.canAuthenticateWithBiometrics(context)
                                 appLockItems.add {
                                     SwitchSettingItem(
-                                        title = "Biometric Unlock",
-                                        subtitle = "Use fingerprint or face to unlock the app",
+                                        title = stringResource(R.string.applock_biometric_title),
+                                        subtitle = stringResource(R.string.applock_biometric_sub),
                                         icon = ImageVector.vectorResource(R.drawable.ic_ms_fingerprint),
                                         checked = appLockBiometricEnabled && biometricsAvailable,
                                         onCheckedChange = { enable ->
                                             if (enable && !biometricsAvailable) {
                                                 android.widget.Toast.makeText(
                                                     context,
-                                                    "No biometrics enrolled on this device",
+                                                    resources.getString(R.string.applock_no_biometrics_toast),
                                                     android.widget.Toast.LENGTH_SHORT
                                                 ).show()
                                             } else if (appLockAuthManager.isPinConfigured(context)) {
@@ -2870,7 +2891,7 @@ fun SettingsScreen(
                                 }
                                 appLockItems.add {
                                     ClickableSettingItem(
-                                        title = "Auto-lock Timeout",
+                                        title = stringResource(R.string.applock_timeout_title),
                                         subtitle = formatAppLockTimeoutLabel(appLockTimeoutSeconds),
                                         icon = ImageVector.vectorResource(R.drawable.ic_ms_schedule),
                                         onClick = { showAppLockTimeoutDialog = true }
@@ -2878,8 +2899,8 @@ fun SettingsScreen(
                                 }
                                 appLockItems.add {
                                     ClickableSettingItem(
-                                        title = "Change App Lock PIN",
-                                        subtitle = "Update your 4-digit App Lock PIN",
+                                        title = stringResource(R.string.applock_change_pin_title),
+                                        subtitle = stringResource(R.string.applock_change_pin_sub),
                                         icon = ImageVector.vectorResource(R.drawable.ic_ms_key),
                                         onClick = {
                                             activeAppLockDialogMode = com.inferno.gallery.ui.components.AppLockDialogMode.CHANGE_PIN
@@ -2889,7 +2910,7 @@ fun SettingsScreen(
                             }
 
                             SettingsGroupCard(
-                                title = "App Lock",
+                                title = stringResource(R.string.applock_title),
                                 items = appLockItems
                             )
 
@@ -3036,15 +3057,15 @@ fun SettingsScreen(
 
                             if (showAppLockTimeoutDialog) {
                                 val timeoutOptions = listOf(
-                                    0 to "Immediately (on exit)",
-                                    20 to "After 20 seconds",
-                                    60 to "After 1 minute",
-                                    300 to "After 5 minutes",
-                                    900 to "After 15 minutes"
+                                    0 to stringResource(R.string.applock_timeout_immediate),
+                                    20 to stringResource(R.string.applock_timeout_20s),
+                                    60 to stringResource(R.string.applock_timeout_1m),
+                                    300 to stringResource(R.string.applock_timeout_5m),
+                                    900 to stringResource(R.string.applock_timeout_15m)
                                 )
                                 AlertDialog(
                                     onDismissRequest = { showAppLockTimeoutDialog = false },
-                                    title = { Text("Auto-lock Timeout", fontWeight = FontWeight.Bold) },
+                                    title = { Text(stringResource(R.string.applock_timeout_title), fontWeight = FontWeight.Bold) },
                                     text = {
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             timeoutOptions.forEach { (seconds, label) ->
@@ -3077,7 +3098,7 @@ fun SettingsScreen(
                                     },
                                     confirmButton = {
                                         TextButton(onClick = { showAppLockTimeoutDialog = false }) {
-                                            Text("Close")
+                                            Text(stringResource(R.string.action_close))
                                         }
                                     }
                                 )
@@ -3144,7 +3165,11 @@ fun SettingsScreen(
                                 }
 
                                 SettingsGroupCard(
-                                    title = "${excludedFolders.size} folder${if (excludedFolders.size != 1) "s" else ""} excluded",
+                                    title = if (excludedFolders.size == 1) {
+                                        stringResource(R.string.excluded_folders_count_one)
+                                    } else {
+                                        stringResource(R.string.excluded_folders_count_many, excludedFolders.size)
+                                    },
                                     items = folderItems
                                 )
                             }
@@ -3164,9 +3189,14 @@ fun SettingsScreen(
                                 onSetFolderIncluded = { feature, folder, included -> viewModel.setAiFolderIncluded(feature, folder, included) },
                                 onPurgeExcludedData = {
                                     viewModel.purgeExcludedAiData(null) { removed ->
+                                        val msg = when {
+                                            removed == 1 -> resources.getString(R.string.ai_folders_removed_items_one)
+                                            removed > 1 -> resources.getString(R.string.ai_folders_removed_items_many, removed)
+                                            else -> resources.getString(R.string.ai_folders_no_skipped)
+                                        }
                                         Toast.makeText(
                                             context,
-                                            if (removed > 0) "Removed $removed indexed item${if (removed != 1) "s" else ""}" else "No skipped items found",
+                                            msg,
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -3252,7 +3282,7 @@ private fun ModelSpecificationsDrawer(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Model specifications & links",
+                text = stringResource(R.string.ai_spec_drawer_toggle),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -3788,12 +3818,12 @@ fun FontScaleSettingItem(
     var sliderPosition by remember(fontScale) { mutableFloatStateOf(fontScale) }
     val percentage = (sliderPosition * 100).roundToInt()
     val scaleLabel = when {
-        percentage <= 75 -> "Compact"
-        percentage <= 90 -> "Small"
-        percentage <= 105 -> "Default"
-        percentage <= 120 -> "Medium"
-        percentage <= 135 -> "Large"
-        else -> "Extra Large"
+        percentage <= 75 -> stringResource(R.string.font_scale_compact)
+        percentage <= 90 -> stringResource(R.string.font_scale_small)
+        percentage <= 105 -> stringResource(R.string.font_scale_default)
+        percentage <= 120 -> stringResource(R.string.font_scale_medium)
+        percentage <= 135 -> stringResource(R.string.font_scale_large)
+        else -> stringResource(R.string.font_scale_extra_large)
     }
 
     val haptic = LocalHapticFeedback.current
@@ -3840,7 +3870,7 @@ fun FontScaleSettingItem(
                     color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Text(
-                        text = "$percentage% • $scaleLabel",
+                        text = stringResource(R.string.font_scale_badge, percentage, scaleLabel),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -3866,7 +3896,7 @@ fun FontScaleSettingItem(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                            contentDescription = "Reset font scale",
+                            contentDescription = stringResource(R.string.font_scale_reset_cd),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -3898,7 +3928,7 @@ fun FontScaleSettingItem(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Oct 22 • 1,420 photos",
+                        text = stringResource(R.string.font_scale_preview_meta),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline
                     )
@@ -3926,7 +3956,7 @@ fun FontScaleSettingItem(
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_remove),
-                    contentDescription = "Decrease font size",
+                    contentDescription = stringResource(R.string.font_scale_decrease_cd),
                     tint = if (sliderPosition > 0.705f) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -3967,7 +3997,7 @@ fun FontScaleSettingItem(
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_add),
-                    contentDescription = "Increase font size",
+                    contentDescription = stringResource(R.string.font_scale_increase_cd),
                     tint = if (sliderPosition < 1.495f) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -3982,18 +4012,18 @@ fun FontScaleSettingItem(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "70% Compact",
+                text = stringResource(R.string.font_scale_tick_70),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "100% Default",
+                text = stringResource(R.string.font_scale_tick_100),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (percentage == 100) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (percentage == 100) FontWeight.Bold else FontWeight.Normal
             )
             Text(
-                text = "150% Large",
+                text = stringResource(R.string.font_scale_tick_150),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -4114,7 +4144,7 @@ fun TimelineLayoutPreviewCard(
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            text = "$cols col · ${effectiveRadius.toInt()}dp",
+                            text = stringResource(R.string.layout_preview_cols_radius, cols, effectiveRadius.toInt()),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
@@ -4127,10 +4157,12 @@ fun TimelineLayoutPreviewCard(
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
                     Text(
-                        text = when (layoutMode) {
-                            com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID -> "Standard Square"
-                            com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC -> "Editorial Mosaic"
-                        },
+                        text = stringResource(
+                            when (layoutMode) {
+                                com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID -> R.string.layout_standard_square
+                                com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC -> R.string.layout_editorial_mosaic
+                            }
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
@@ -4281,7 +4313,7 @@ fun TimelineLayoutPreviewCard(
                                             cornerRadius = effectiveRadius,
                                             seed = cols * 2 + (cols - 2),
                                             cols = cols,
-                                            label = "Story"
+                                            label = stringResource(R.string.preview_tile_story)
                                         )
                                     }
                                 }
@@ -4300,7 +4332,7 @@ private fun PreviewHeroTile(
     cornerRadius: Float,
     seed: Int,
     cols: Int = 3,
-    label: String = "Story"
+    label: String = stringResource(R.string.preview_tile_story)
 ) {
     Surface(
         modifier = modifier,
@@ -4346,7 +4378,7 @@ private fun PreviewHeroTile(
                         modifier = Modifier.size(9.dp)
                     )
                     Text(
-                        text = if (cols >= 4) "Hero" else label,
+                        text = if (cols >= 4) stringResource(R.string.preview_tile_hero) else label,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1
                     )
@@ -4411,11 +4443,16 @@ private fun getSampleColor(seed: Int): Color {
     }
 }
 
+@Composable
 private fun formatAppLockTimeoutLabel(seconds: Int): String = when (seconds) {
-    0 -> "Immediately (on exit)"
-    20 -> "After 20 seconds"
-    60 -> "After 1 minute"
-    300 -> "After 5 minutes"
-    900 -> "After 15 minutes"
-    else -> if (seconds < 60) "After $seconds seconds" else "After ${seconds / 60} minutes"
+    0 -> stringResource(R.string.applock_timeout_immediate)
+    20 -> stringResource(R.string.applock_timeout_20s)
+    60 -> stringResource(R.string.applock_timeout_1m)
+    300 -> stringResource(R.string.applock_timeout_5m)
+    900 -> stringResource(R.string.applock_timeout_15m)
+    else -> if (seconds < 60) {
+        stringResource(R.string.applock_timeout_seconds, seconds)
+    } else {
+        stringResource(R.string.applock_timeout_minutes, seconds / 60)
+    }
 }

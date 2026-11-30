@@ -183,8 +183,8 @@ private fun formatBytes(bytes: Long): String {
 /**
  * Utility to format network transfer speeds into human-readable strings.
  */
-private fun formatSpeed(bytesPerSec: Long): String {
-    if (bytesPerSec <= 0L) return "Calculating…"
+private fun formatSpeed(bytesPerSec: Long, calculatingLabel: String): String {
+    if (bytesPerSec <= 0L) return calculatingLabel
     val mbPerSec = bytesPerSec.toDouble() / (1024.0 * 1024.0)
     return if (mbPerSec >= 1.0) {
         String.format(Locale.US, "%.1f MB/s", mbPerSec)
@@ -655,7 +655,7 @@ private fun OnboardingNavigationDock(
                     .pressScale()
             ) {
                 Text(
-                    text = "Back",
+                    text = stringResource(R.string.onboarding_action_back),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium
@@ -746,10 +746,10 @@ private fun SetupIntroPage(
                     Spacer(modifier = Modifier.height(SpacingTokens.XL))
 
                     val introHighlights = listOf(
-                        R.drawable.ic_ms_check_circle to "Open-source & ad-free",
-                        R.drawable.ic_ms_shield_lock to "Zero cloud uploads",
-                        R.drawable.ic_ms_search to "Smart on-device search & sorting",
-                        R.drawable.ic_ms_auto_fix_high to "Built-in editor & collage tools"
+                        R.drawable.ic_ms_check_circle to stringResource(R.string.onboarding_highlight_opensource),
+                        R.drawable.ic_ms_shield_lock to stringResource(R.string.onboarding_highlight_zero_cloud),
+                        R.drawable.ic_ms_search to stringResource(R.string.onboarding_highlight_smart_search),
+                        R.drawable.ic_ms_auto_fix_high to stringResource(R.string.onboarding_highlight_editor)
                     )
 
                     val innerTileColor = onboardingInnerTileColor()
@@ -902,7 +902,7 @@ private fun SetupPermissionsPage(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
-                                contentDescription = "Permissions",
+                                contentDescription = stringResource(R.string.onboarding_perm_cd),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -1015,7 +1015,7 @@ private fun ExpressiveOnboardingHero(
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_launcher_monochrome),
-                    contentDescription = "Photon Gallery",
+                    contentDescription = stringResource(R.string.app_name),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
                         .size(128.dp)
@@ -1039,7 +1039,7 @@ private fun ExpressiveOnboardingHero(
         Spacer(modifier = Modifier.height(SpacingTokens.XS))
 
         Text(
-            text = "Photon Gallery",
+            text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.displaySmall.copy(
                 fontWeight = FontWeight.Bold,
                 fontSize = 38.sp,
@@ -1213,7 +1213,7 @@ private fun SetupLooksFeelPage(
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_palette),
-                        contentDescription = "Look & Feel",
+                        contentDescription = stringResource(R.string.onboarding_look_title),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -1222,7 +1222,7 @@ private fun SetupLooksFeelPage(
             Spacer(modifier = Modifier.height(SpacingTokens.M))
 
             Text(
-                text = "Look & Feel",
+                text = stringResource(R.string.onboarding_look_title),
                 style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -1230,7 +1230,7 @@ private fun SetupLooksFeelPage(
             Spacer(modifier = Modifier.height(SpacingTokens.XS))
 
             Text(
-                text = "Personalize theme modes, deep AMOLED blacks, and vibrant accent colors in real time.",
+                text = stringResource(R.string.onboarding_look_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1262,7 +1262,7 @@ private fun SetupLooksFeelPage(
                             verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
                         ) {
                             Text(
-                                text = "Theme Mode",
+                                text = stringResource(R.string.theme_mode),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -1369,13 +1369,16 @@ private fun SetupLooksFeelPage(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Pure AMOLED Black",
+                                    text = stringResource(R.string.onboarding_amoled_title),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = if (isCurrentlyDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (isCurrentlyDark) "Pitch-black canvas for OLED efficiency" else "Active when Dark theme mode is selected",
+                                    text = stringResource(
+                                        if (isCurrentlyDark) R.string.onboarding_amoled_sub_dark
+                                        else R.string.onboarding_amoled_sub_light
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1416,7 +1419,7 @@ private fun SetupLooksFeelPage(
                             verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
                         ) {
                             Text(
-                                text = "Accent Color Palette",
+                                text = stringResource(R.string.onboarding_accent_palette),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -1466,7 +1469,7 @@ private fun SetupLooksFeelPage(
         OnboardingNavigationDock(
             onBack = onBack,
             onNext = onContinue,
-            nextText = "Next",
+            nextText = stringResource(R.string.onboarding_action_next),
             nextIconRes = R.drawable.ic_ms_chevron_right
         )
     }
@@ -1530,7 +1533,7 @@ private fun SetupAiPage(
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search_sparkle),
-                        contentDescription = "On-Device AI",
+                        contentDescription = stringResource(R.string.onboarding_ai_cd),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -1539,7 +1542,7 @@ private fun SetupAiPage(
             Spacer(modifier = Modifier.height(SpacingTokens.M))
 
             Text(
-                text = "Smart Search",
+                text = stringResource(R.string.smart_search),
                 style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -1547,7 +1550,7 @@ private fun SetupAiPage(
             Spacer(modifier = Modifier.height(SpacingTokens.XS))
 
             Text(
-                text = "Search by scene, people, or text — processed privately on your device.",
+                text = stringResource(R.string.onboarding_ai_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1560,9 +1563,9 @@ private fun SetupAiPage(
 
             // 1. Text (OCR) Indexing Card (Built into Android, 0 MB)
             OnboardingAiModelCard(
-                title = "Text (OCR) Indexing",
-                subtitle = "Google ML Kit • Built into Android",
-                statusText = "Built-in",
+                title = stringResource(R.string.onboarding_ocr_title),
+                subtitle = stringResource(R.string.onboarding_ocr_subtitle),
+                statusText = stringResource(R.string.onboarding_ocr_status),
                 isStatusActive = true,
                 isDownloading = false,
                 iconRes = R.drawable.ic_ms_text_fields,
@@ -1572,8 +1575,8 @@ private fun SetupAiPage(
                 onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 toggles = listOf(
                     AiModelToggle(
-                        title = "Auto-Index OCR Text",
-                        subtitle = "Scan new screenshots and photos locally",
+                        title = stringResource(R.string.onboarding_ocr_auto_title),
+                        subtitle = stringResource(R.string.onboarding_ocr_auto_sub),
                         checked = ocrIndexingEnabled,
                         onCheckedChange = { settingsViewModel?.setOcrIndexingEnabled(it) }
                     )
@@ -1586,8 +1589,8 @@ private fun SetupAiPage(
             val faceToggles = buildList {
                 add(
                     AiModelToggle(
-                        title = "Enable Face Grouping",
-                        subtitle = "Organize photos into private People albums",
+                        title = stringResource(R.string.onboarding_face_enable_title),
+                        subtitle = stringResource(R.string.onboarding_face_enable_sub),
                         checked = faceRecognitionEnabled,
                         onCheckedChange = { settingsViewModel?.setFaceRecognitionEnabled(it) }
                     )
@@ -1595,8 +1598,8 @@ private fun SetupAiPage(
                 if (faceRecognitionEnabled) {
                     add(
                         AiModelToggle(
-                            title = "Auto-Index New Faces",
-                            subtitle = "Detect faces when new photos arrive",
+                            title = stringResource(R.string.onboarding_face_auto_title),
+                            subtitle = stringResource(R.string.onboarding_face_auto_sub),
                             checked = faceAutoIndex,
                             onCheckedChange = { settingsViewModel?.setFaceAutoIndex(it) }
                         )
@@ -1604,9 +1607,13 @@ private fun SetupAiPage(
                 }
             }
             OnboardingAiModelCard(
-                title = "People & Face Grouping",
-                subtitle = "MobileFaceNet • InsightFace (w600k)",
-                statusText = if (faceModelDownloaded) "Ready • 13 MB" else if (isFaceDownloading) "$faceDownloadProgress%" else "~13 MB",
+                title = stringResource(R.string.onboarding_face_title),
+                subtitle = stringResource(R.string.onboarding_face_subtitle),
+                statusText = when {
+                    faceModelDownloaded -> stringResource(R.string.onboarding_face_status_ready)
+                    isFaceDownloading -> "$faceDownloadProgress%"
+                    else -> stringResource(R.string.onboarding_face_status_size)
+                },
                 isStatusActive = faceModelDownloaded,
                 isDownloading = isFaceDownloading,
                 iconRes = R.drawable.ic_ms_person,
@@ -1623,7 +1630,7 @@ private fun SetupAiPage(
                             bytesDownloaded = faceBytesDownloaded,
                             totalBytes = faceTotalBytes,
                             speedBytesPerSec = faceSpeedBytesPerSec,
-                            downloadButtonText = "Download Face Model (13 MB)",
+                            downloadButtonText = stringResource(R.string.onboarding_face_download_btn),
                             accentColor = MaterialTheme.colorScheme.primary,
                             onAccentColor = MaterialTheme.colorScheme.onPrimary,
                             onStartDownload = { settingsViewModel?.startFaceModelDownload() },
@@ -1637,9 +1644,13 @@ private fun SetupAiPage(
 
             // 3. Smart Search (Semantic AI) Card
             OnboardingAiModelCard(
-                title = "Smart Search (Semantic AI)",
-                subtitle = "Apple MobileCLIP2-S2 • ONNX FP32",
-                statusText = if (isModelDownloaded) "Ready • ~386 MB" else if (isDownloading) "$downloadProgress%" else "~386 MB",
+                title = stringResource(R.string.onboarding_semantic_title),
+                subtitle = stringResource(R.string.onboarding_semantic_subtitle),
+                statusText = when {
+                    isModelDownloaded -> stringResource(R.string.onboarding_semantic_status_ready)
+                    isDownloading -> "$downloadProgress%"
+                    else -> stringResource(R.string.onboarding_semantic_status_size)
+                },
                 isStatusActive = isModelDownloaded,
                 isDownloading = isDownloading,
                 iconRes = R.drawable.ic_ms_auto_fix_high,
@@ -1649,8 +1660,8 @@ private fun SetupAiPage(
                 onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 toggles = listOf(
                     AiModelToggle(
-                        title = "Auto-Index New Photos",
-                        subtitle = "Generate search vectors in background",
+                        title = stringResource(R.string.onboarding_semantic_auto_title),
+                        subtitle = stringResource(R.string.onboarding_semantic_auto_sub),
                         checked = autoIndexEnabled,
                         onCheckedChange = { settingsViewModel?.setSmartSearchAutoIndex(it) }
                     )
@@ -1663,7 +1674,7 @@ private fun SetupAiPage(
                             bytesDownloaded = bytesDownloaded,
                             totalBytes = totalBytes,
                             speedBytesPerSec = speedBytesPerSec,
-                            downloadButtonText = "Download Model (~386 MB)",
+                            downloadButtonText = stringResource(R.string.onboarding_semantic_download_btn),
                             accentColor = MaterialTheme.colorScheme.primary,
                             onAccentColor = MaterialTheme.colorScheme.onPrimary,
                             onStartDownload = { settingsViewModel?.startModelDownload() },
@@ -1686,13 +1697,13 @@ private fun SetupAiPage(
             OnboardingNavigationDock(
                 onBack = onBack,
                 onNext = onFinish,
-                nextText = "Finish",
+                nextText = stringResource(R.string.onboarding_action_finish),
                 nextIconRes = R.drawable.ic_ms_check
             )
 
             if (!canExplore && !isDownloading && !isFaceDownloading) {
                 Text(
-                    text = "AI models can also be downloaded anytime in Settings",
+                    text = stringResource(R.string.onboarding_ai_settings_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     textAlign = TextAlign.Center,
@@ -1712,11 +1723,17 @@ private fun SmartSearchLoopPreviewCard(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val modes = remember {
+    val peopleMode = stringResource(R.string.onboarding_preview_mode_people)
+    val peopleQuery = stringResource(R.string.onboarding_preview_query_people)
+    val ocrMode = stringResource(R.string.onboarding_preview_mode_ocr)
+    val ocrQuery = stringResource(R.string.onboarding_preview_query_ocr)
+    val scenesMode = stringResource(R.string.onboarding_preview_mode_scenes)
+    val scenesQuery = stringResource(R.string.onboarding_preview_query_scenes)
+    val modes = remember(peopleMode, peopleQuery, ocrMode, ocrQuery, scenesMode, scenesQuery) {
         listOf(
-            Triple("People", "Sarah", R.drawable.ic_ms_person),
-            Triple("Text (OCR)", "wifi password", R.drawable.ic_ms_text_fields),
-            Triple("Scenes", "sunset beach", R.drawable.ic_ms_search_sparkle)
+            Triple(peopleMode, peopleQuery, R.drawable.ic_ms_person),
+            Triple(ocrMode, ocrQuery, R.drawable.ic_ms_text_fields),
+            Triple(scenesMode, scenesQuery, R.drawable.ic_ms_search_sparkle)
         )
     }
 
@@ -1724,7 +1741,7 @@ private fun SmartSearchLoopPreviewCard(
     var typedLength by remember { mutableIntStateOf(0) }
     var showResults by remember { mutableStateOf(false) }
 
-    LaunchedEffect(activeMode) {
+    LaunchedEffect(activeMode, modes) {
         val fullQuery = modes[activeMode].second
         typedLength = 0
         showResults = false
@@ -1817,7 +1834,7 @@ private fun SmartSearchLoopPreviewCard(
                                 modifier = Modifier.size(IconSizeTokens.S)
                             )
                             Text(
-                                text = if (currentQuery.isEmpty()) "Search..." else currentQuery,
+                                text = currentQuery.ifEmpty { stringResource(R.string.onboarding_preview_search_hint) },
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                 color = if (currentQuery.isEmpty()) {
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
@@ -2016,7 +2033,7 @@ private fun OnboardingLiveThemePreview(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Photos",
+                    text = stringResource(R.string.nav_photos),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -2056,7 +2073,7 @@ private fun OnboardingLiveThemePreview(
             // 2. Clean Solid-Tone Gallery Grid Preview
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Today",
+                    text = stringResource(R.string.today),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp
@@ -2417,7 +2434,7 @@ private fun PermissionBlockCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Allowed",
+                            text = stringResource(R.string.onboarding_perm_allowed),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -2436,7 +2453,7 @@ private fun PermissionBlockCard(
                     modifier = Modifier.height(36.dp)
                 ) {
                     Text(
-                        text = "Allow",
+                        text = stringResource(R.string.onboarding_perm_allow),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                     )
                 }
@@ -2641,7 +2658,7 @@ private fun AiModelDownloadArea(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Downloading: $progress%",
+                    text = stringResource(R.string.onboarding_download_progress, progress),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = accentColor
                 )
@@ -2673,12 +2690,16 @@ private fun AiModelDownloadArea(
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_bolt),
-                        contentDescription = "Speed",
+                        contentDescription = stringResource(R.string.onboarding_speed_cd),
                         tint = accentColor,
                         modifier = Modifier.size(IconSizeTokens.S)
                     )
+                    val speedText = formatSpeed(
+                        speedBytesPerSec,
+                        stringResource(R.string.onboarding_speed_calculating)
+                    )
                     Text(
-                        text = "Speed: ${formatSpeed(speedBytesPerSec)}",
+                        text = stringResource(R.string.onboarding_download_speed, speedText),
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

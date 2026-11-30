@@ -263,16 +263,16 @@ fun PeopleScreen(
 
     if (collisionPair != null) {
         val (source, target) = collisionPair!!
-        val targetName = target.name ?: "Person #${target.id}"
+        val targetName = target.name ?: stringResource(R.string.search_filter_person_numbered, target.id)
         SamePersonCollisionDialog(
             existingPersonName = targetName,
             onDismissRequest = { collisionPair = null },
             onConfirmMerge = {
                 viewModel.mergePersons(sourcePersonId = source.id, targetPersonId = target.id) { success ->
                     if (success) {
-                        Toast.makeText(context, "Merged into $targetName", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merged_into, targetName), Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(context, "Failed to merge people", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merge_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
                 collisionPair = null
@@ -287,8 +287,8 @@ fun PeopleScreen(
         } else {
             Pair(p2, p1)
         }
-        val sourceName = source.name ?: "Person #${source.id}"
-        val targetName = target.name ?: "Person #${target.id}"
+        val sourceName = source.name ?: stringResource(R.string.search_filter_person_numbered, source.id)
+        val targetName = target.name ?: stringResource(R.string.search_filter_person_numbered, target.id)
         MergePersonDialog(
             sourceName = sourceName,
             targetName = targetName,
@@ -296,9 +296,9 @@ fun PeopleScreen(
             onConfirm = {
                 viewModel.mergePersons(sourcePersonId = source.id, targetPersonId = target.id) { success ->
                     if (success) {
-                        Toast.makeText(context, "Merged into $targetName", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merged_into, targetName), Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(context, "Failed to merge people", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merge_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
                 mergeDialogPair = null
@@ -312,7 +312,7 @@ fun PeopleScreen(
             ?: list.maxByOrNull { it.faceCount }
             ?: list[0]
         val sources = list.filter { it.id != target.id }
-        val targetName = target.name ?: "Person #${target.id}"
+        val targetName = target.name ?: stringResource(R.string.search_filter_person_numbered, target.id)
 
         BatchMergePersonDialog(
             selectedCount = list.size,
@@ -321,9 +321,9 @@ fun PeopleScreen(
             onConfirm = {
                 viewModel.mergeMultiplePersons(sourcePersonIds = sources.map { it.id }, targetPersonId = target.id) { success ->
                     if (success) {
-                        Toast.makeText(context, "Merged into $targetName", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merged_into, targetName), Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(context, "Failed to merge people", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merge_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
                 batchMergeList = null
@@ -470,8 +470,8 @@ fun PeopleScreen(
                     Text(
                         text = when {
                             isSelectionMode && selectedIds.isEmpty() -> stringResource(R.string.people_select_title)
-                            isSelectionMode -> "${selectedIds.size} selected"
-                            else -> "People"
+                            isSelectionMode -> stringResource(R.string.selected_count, selectedIds.size)
+                            else -> stringResource(R.string.people_title)
                         },
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
@@ -491,7 +491,9 @@ fun PeopleScreen(
                             imageVector = ImageVector.vectorResource(
                                 if (isSelectionMode) R.drawable.ic_ms_close else R.drawable.ic_ms_arrow_back
                             ),
-                            contentDescription = if (isSelectionMode) "Close selection" else "Back",
+                            contentDescription = stringResource(
+                                if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back
+                            ),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(IconSizeTokens.L)
                         )
@@ -548,7 +550,9 @@ fun PeopleScreen(
                                 ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_face),
-                                        contentDescription = if (isMergeCardDismissedByUser) "Show merge suggestions" else "Hide merge suggestions",
+                                        contentDescription = stringResource(
+                                            if (isMergeCardDismissedByUser) R.string.people_cd_show_suggestions else R.string.people_cd_hide_suggestions
+                                        ),
                                         tint = if (!isMergeCardDismissedByUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(IconSizeTokens.L)
                                     )
@@ -576,7 +580,7 @@ fun PeopleScreen(
                             IconButton(onClick = { showMenu = true }) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
-                                    contentDescription = "More options",
+                                    contentDescription = stringResource(R.string.cd_more_options),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(IconSizeTokens.L)
                                 )
@@ -604,7 +608,13 @@ fun PeopleScreen(
                                 if (pendingSuggestions.isNotEmpty()) {
                                     DropdownMenuItem(
                                         text = {
-                                            Text(if (isMergeCardDismissedByUser) "Show merge suggestions (${pendingSuggestions.size})" else "Hide merge suggestions")
+                                            Text(
+                                                if (isMergeCardDismissedByUser) {
+                                                    stringResource(R.string.people_menu_show_suggestions, pendingSuggestions.size)
+                                                } else {
+                                                    stringResource(R.string.people_menu_hide_suggestions)
+                                                }
+                                            )
                                         },
                                         onClick = {
                                             showMenu = false
@@ -645,8 +655,13 @@ fun PeopleScreen(
                                 )
                                 DropdownMenuItem(
                                     text = {
-                                        val baseLabel = stringResource(R.string.people_filter_count)
-                                        Text(if (minPhotosThreshold > 1) "$baseLabel ($minPhotosThreshold+)" else baseLabel)
+                                        Text(
+                                            if (minPhotosThreshold > 1) {
+                                                stringResource(R.string.people_filter_count_active, minPhotosThreshold)
+                                            } else {
+                                                stringResource(R.string.people_filter_count)
+                                            }
+                                        )
                                     },
                                     onClick = {
                                         showMenu = false
@@ -714,7 +729,7 @@ fun PeopleScreen(
                     onValueChange = { viewModel.updateSearchQuery(it) },
                     placeholder = {
                         Text(
-                            text = "Search by name…",
+                            text = stringResource(R.string.people_search_by_name_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )
@@ -732,7 +747,7 @@ fun PeopleScreen(
                             IconButton(onClick = { viewModel.updateSearchQuery("") }) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                    contentDescription = "Clear search",
+                                    contentDescription = stringResource(R.string.cd_clear_search),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(IconSizeTokens.M)
                                 )
@@ -834,12 +849,23 @@ fun PeopleScreen(
                         val currentImageName = faceProgressState.currentImageName
                         val progressText = if (isScanningActive) {
                             if (!currentImageName.isNullOrBlank()) {
-                                "Scanning: $currentImageName ($scanProcessed / $scanTotal • $scanPending pending)"
+                                stringResource(
+                                    R.string.people_scan_banner_named,
+                                    currentImageName,
+                                    scanProcessed,
+                                    scanTotal,
+                                    scanPending
+                                )
                             } else {
-                                "Scanning faces: $scanProcessed / $scanTotal photos ($scanPending pending)"
+                                stringResource(
+                                    R.string.people_scan_banner_counts,
+                                    scanProcessed,
+                                    scanTotal,
+                                    scanPending
+                                )
                             }
                         } else {
-                            "Face scan scheduled • $scanPending photos pending"
+                            stringResource(R.string.people_scan_banner_scheduled, scanPending)
                         }
                         Text(
                             text = progressText,
@@ -884,16 +910,21 @@ fun PeopleScreen(
 
                         if (isScanningActive) {
                             Text(
-                                text = "Scanning photos for faces…",
+                                text = stringResource(R.string.people_scanning_title),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
 
                             val scanSub = if (scanTotal > 0) {
-                                "Processed $scanProcessed of $scanTotal photos ($scanPending pending). Recognized people will appear here automatically."
+                                stringResource(
+                                    R.string.people_scanning_sub_counts,
+                                    scanProcessed,
+                                    scanTotal,
+                                    scanPending
+                                )
                             } else {
-                                "Analyzing faces in your gallery on-device. Recognized people will appear here automatically."
+                                stringResource(R.string.people_scanning_sub_idle)
                             }
                             Text(
                                 text = scanSub,
@@ -914,21 +945,26 @@ fun PeopleScreen(
 
                             if (scanTotal > 0) {
                                 Text(
-                                    text = "$scanProcessed / $scanTotal photos (${(scanProgressFloat * 100).toInt()}%)",
+                                    text = stringResource(
+                                        R.string.people_scan_progress_pct,
+                                        scanProcessed,
+                                        scanTotal,
+                                        (scanProgressFloat * 100).toInt()
+                                    ),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         } else {
                             Text(
-                                text = "Face Scan Scheduled",
+                                text = stringResource(R.string.people_scan_scheduled_title),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
 
                             Text(
-                                text = "$scanPending photos waiting to be scanned. Background scan will run when charging and idle, or tap below to scan now.",
+                                text = stringResource(R.string.people_scan_scheduled_sub, scanPending),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -945,7 +981,12 @@ fun PeopleScreen(
                             )
 
                             Text(
-                                text = "$scanProcessed / $scanTotal scanned (${(scanProgressFloat * 100).toInt()}%)",
+                                text = stringResource(
+                                    R.string.people_scanned_pct,
+                                    scanProcessed,
+                                    scanTotal,
+                                    (scanProgressFloat * 100).toInt()
+                                ),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -954,7 +995,7 @@ fun PeopleScreen(
                                 onClick = { viewModel.startFaceIndexing(forceRescan = false) },
                                 shape = ShapeFull
                             ) {
-                                Text("Scan Faces Now")
+                                Text(stringResource(R.string.ai_btn_scan_faces_now))
                             }
                         }
                     }
@@ -988,14 +1029,14 @@ fun PeopleScreen(
                             }
 
                             Text(
-                                text = "No faces with $minPhotosThreshold+ photos",
+                                text = stringResource(R.string.people_no_threshold_title, minPhotosThreshold),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
 
                             Text(
-                                text = "All ${allPeople.size} recognized faces have fewer than $minPhotosThreshold photos. Tap below to see all recognized faces.",
+                                text = stringResource(R.string.people_no_threshold_sub, allPeople.size, minPhotosThreshold),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -1007,7 +1048,7 @@ fun PeopleScreen(
                                 shape = ShapeFull
                             ) {
                                 Text(
-                                    text = "Show All Faces (${allPeople.size})",
+                                    text = stringResource(R.string.people_show_all_faces, allPeople.size),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -1044,14 +1085,14 @@ fun PeopleScreen(
                                 }
 
                                 Text(
-                                    text = "Downloading Face Model…",
+                                    text = stringResource(R.string.people_downloading_model_title),
                                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center
                                 )
 
                                 Text(
-                                    text = "Downloading MobileFaceNet model (~13 MB) for on-device face recognition. Scanning will begin automatically once complete.",
+                                    text = stringResource(R.string.people_downloading_model_sub),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -1098,14 +1139,14 @@ fun PeopleScreen(
                                 }
 
                                 Text(
-                                    text = "Face Recognition Model Required",
+                                    text = stringResource(R.string.people_model_required_title),
                                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center
                                 )
 
                                 Text(
-                                    text = "Face clustering runs 100% on-device for total privacy, but requires downloading the face recognition model (~13 MB).",
+                                    text = stringResource(R.string.people_model_required_sub),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -1131,7 +1172,7 @@ fun PeopleScreen(
                                         )
                                         Spacer(modifier = Modifier.width(SpacingTokens.S))
                                         Text(
-                                            text = "Download Face Model (13 MB)",
+                                            text = stringResource(R.string.onboarding_face_download_btn),
                                             style = MaterialTheme.typography.labelLarge
                                         )
                                     }
@@ -1151,7 +1192,7 @@ fun PeopleScreen(
                                             )
                                             Spacer(modifier = Modifier.width(SpacingTokens.S))
                                             Text(
-                                                text = "Download in Settings",
+                                                text = stringResource(R.string.people_download_in_settings),
                                                 style = MaterialTheme.typography.labelLarge
                                             )
                                         }
@@ -1175,14 +1216,14 @@ fun PeopleScreen(
                             }
 
                             Text(
-                                text = "No people recognized yet",
+                                text = stringResource(R.string.people_empty_title),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
 
                             Text(
-                                text = "Photon Gallery clusters faces automatically in the background when charging. Only people appearing in at least 3 photos are grouped here to eliminate clutter.",
+                                text = stringResource(R.string.people_empty_sub),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -1204,7 +1245,7 @@ fun PeopleScreen(
                                 )
                                 Spacer(modifier = Modifier.width(SpacingTokens.S))
                                 Text(
-                                    text = "Scan Faces Now",
+                                    text = stringResource(R.string.ai_btn_scan_faces_now),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -1486,7 +1527,7 @@ private fun PersonGridCard(
                 if (coverFile != null && coverFile.exists()) {
                     AsyncImage(
                         model = coverFile,
-                        contentDescription = person.name ?: "Person",
+                        contentDescription = person.name ?: stringResource(R.string.person_fallback),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
@@ -1530,7 +1571,7 @@ private fun PersonGridCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                            contentDescription = "Selected",
+                            contentDescription = stringResource(R.string.cd_selected),
                             modifier = Modifier.size(IconSizeTokens.S)
                         )
                     }
@@ -1550,7 +1591,7 @@ private fun PersonGridCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_star_filled),
-                            contentDescription = "Favorite",
+                            contentDescription = stringResource(R.string.cd_favorite),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp)
                         )
@@ -1579,7 +1620,7 @@ private fun PersonGridCard(
                 modifier = Modifier.padding(horizontal = if (gridCols <= 3) SpacingTokens.XS else 2.dp)
             ) {
                 Text(
-                    text = "Add name",
+                    text = stringResource(R.string.people_add_name),
                     style = if (gridCols <= 3) MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                            else MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
@@ -1725,13 +1766,16 @@ private fun FilterCountSheet(
             ) {
                 Column {
                     Text(
-                        text = "Filter by Photo Count",
+                        text = stringResource(R.string.people_filter_sheet_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (tempThreshold <= 1) "Showing all ${allPeople.size} faces"
-                               else "Showing $matchedCount people ($hiddenCount hidden)",
+                        text = if (tempThreshold <= 1) {
+                            stringResource(R.string.people_filter_showing_all, allPeople.size)
+                        } else {
+                            stringResource(R.string.people_filter_showing_matched, matchedCount, hiddenCount)
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1739,7 +1783,7 @@ private fun FilterCountSheet(
                 IconButton(onClick = onDismissRequest) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.cd_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1763,7 +1807,7 @@ private fun FilterCountSheet(
                         modifier = Modifier.size(IconSizeTokens.S)
                     )
                     Text(
-                        text = "Named people and favorites always stay visible regardless of photo count.",
+                        text = stringResource(R.string.people_filter_named_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1772,7 +1816,7 @@ private fun FilterCountSheet(
 
             // Stepper / Slider Title
             Text(
-                text = "Minimum photos per person: $tempThreshold+",
+                text = stringResource(R.string.people_filter_min_photos, tempThreshold),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -1797,7 +1841,15 @@ private fun FilterCountSheet(
                     FilterChip(
                         selected = tempThreshold == preset,
                         onClick = { tempThreshold = preset },
-                        label = { Text(if (preset == 1) "All (1+)" else "$preset+ pics") },
+                        label = {
+                            Text(
+                                if (preset == 1) {
+                                    stringResource(R.string.people_filter_preset_all)
+                                } else {
+                                    stringResource(R.string.people_filter_preset_n, preset)
+                                }
+                            )
+                        },
                         shape = ShapeFull
                     )
                 }
@@ -1817,8 +1869,11 @@ private fun FilterCountSheet(
                 )
             ) {
                 Text(
-                    text = if (tempThreshold <= 1) "Show All Faces (${allPeople.size})"
-                           else "Show $tempThreshold+ Photos ($matchedCount)",
+                    text = if (tempThreshold <= 1) {
+                        stringResource(R.string.people_show_all_faces, allPeople.size)
+                    } else {
+                        stringResource(R.string.people_filter_apply_n, tempThreshold, matchedCount)
+                    },
                     style = MaterialTheme.typography.labelLarge
                 )
             }

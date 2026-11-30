@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.inferno.gallery.BuildConfig
+import com.inferno.gallery.R
 import com.inferno.gallery.data.network.UpdateChecker
 import com.inferno.gallery.data.network.UpdateInfo
 import kotlinx.coroutines.CoroutineScope
@@ -78,7 +79,9 @@ object UpdateManager {
                     }
                 } else {
                     if (manual) {
-                        _state.value = UpdateState.Error("Could not check for updates. Check internet connection.", manual = true)
+                        val msg = context?.getString(R.string.update_err_network)
+                            ?: "Could not check for updates. Check internet connection."
+                        _state.value = UpdateState.Error(msg, manual = true)
                     } else {
                         _state.value = UpdateState.Idle
                     }
@@ -86,7 +89,10 @@ object UpdateManager {
             } catch (e: Exception) {
                 Log.e(TAG, "Check for updates error: ${e.message}", e)
                 if (manual) {
-                    _state.value = UpdateState.Error(e.message ?: "Failed to check for updates", manual = true)
+                    val msg = e.message
+                        ?: context?.getString(R.string.update_err_check_failed)
+                        ?: "Failed to check for updates"
+                    _state.value = UpdateState.Error(msg, manual = true)
                 } else {
                     _state.value = UpdateState.Idle
                 }
@@ -178,7 +184,10 @@ object UpdateManager {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to download update: ${e.message}", e)
                 withContext(Dispatchers.Main) {
-                    _state.value = UpdateState.Error("Download failed: ${e.message}", manual = true)
+                    _state.value = UpdateState.Error(
+                        context.getString(R.string.update_err_download_failed, e.message ?: ""),
+                        manual = true
+                    )
                 }
             }
         }
@@ -205,7 +214,10 @@ object UpdateManager {
             context.startActivity(installIntent)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to launch package installer: ${e.message}", e)
-            _state.value = UpdateState.Error("Failed to start installer: ${e.message}", manual = true)
+            _state.value = UpdateState.Error(
+                context.getString(R.string.update_err_installer_failed, e.message ?: ""),
+                manual = true
+            )
         }
     }
 

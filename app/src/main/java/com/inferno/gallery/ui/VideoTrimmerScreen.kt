@@ -415,7 +415,7 @@ fun VideoTrimmerScreen(
             }.onFailure { err ->
                 Toast.makeText(
                     context,
-                    "${resources.getString(R.string.video_trim_failed)}: ${err.localizedMessage ?: "error"}",
+                    "${resources.getString(R.string.video_trim_failed)}: ${err.localizedMessage ?: resources.getString(R.string.err_unknown)}",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -490,23 +490,27 @@ fun VideoTrimmerScreen(
         sourceHeight = sourceHeight
     )
 
+    val flipHLabel = stringResource(R.string.video_trim_flip_h)
+    val flipVLabel = stringResource(R.string.video_trim_flip_v)
+    val mutedLabel = stringResource(R.string.video_trim_muted)
     // Summary badges for active edits (shown in viewport pill & save sheet)
     val activeEditSummary = remember(
-        playbackSpeed, rotationDegreesCw, flipHorizontal, flipVertical, targetResolution, selectedResolution, muteAudio
+        playbackSpeed, rotationDegreesCw, flipHorizontal, flipVertical, targetResolution, selectedResolution, muteAudio,
+        flipHLabel, flipVLabel, mutedLabel
     ) {
         buildList {
             if (abs(playbackSpeed - 1.0f) > 0.01f) add(VideoTrimMath.formatSpeedLabel(playbackSpeed))
             if (rotationDegreesCw != 0) add("${rotationDegreesCw}°")
-            if (flipHorizontal) add("Flip H")
-            if (flipVertical) add("Flip V")
+            if (flipHorizontal) add(flipHLabel)
+            if (flipVertical) add(flipVLabel)
             if (targetResolution != null) add(selectedResolution.label)
-            if (muteAudio) add("Muted")
+            if (muteAudio) add(mutedLabel)
         }
     }
 
     val subtitleText = remember(sourceWidth, sourceHeight, sourceFps, targetResolution) {
         if (sourceWidth > 0 && sourceHeight > 0) {
-            val fpsStr = "${sourceFps.roundToInt()} fps"
+            val fpsStr = resources.getString(R.string.video_fps_format, sourceFps.roundToInt())
             if (targetResolution != null) {
                 "${targetResolution.first}×${targetResolution.second} · $fpsStr"
             } else {
@@ -748,7 +752,7 @@ fun VideoTrimmerScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                                contentDescription = "Play",
+                                contentDescription = stringResource(R.string.cd_play),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(30.dp)
                             )
@@ -891,7 +895,7 @@ fun VideoTrimmerScreen(
                                             imageVector = ImageVector.vectorResource(
                                                 if (isPlaying) R.drawable.ic_ms_pause else R.drawable.ic_ms_play_arrow
                                             ),
-                                            contentDescription = if (isPlaying) "Pause" else "Play"
+                                            contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play)
                                         )
                                     }
 
@@ -940,7 +944,9 @@ fun VideoTrimmerScreen(
                                             imageVector = ImageVector.vectorResource(
                                                 if (muteAudio) R.drawable.ic_ms_volume_off else R.drawable.ic_ms_volume_up
                                             ),
-                                            contentDescription = if (muteAudio) "Audio muted" else "Audio on",
+                                            contentDescription = stringResource(
+                                                if (muteAudio) R.string.video_audio_muted_cd else R.string.video_audio_on_cd
+                                            ),
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -1194,9 +1200,9 @@ fun VideoTrimmerScreen(
                         if (targetResolution != null) add(selectedResolution.label)
                         if (isSpeedChanged) add(VideoTrimMath.formatSpeedLabel(playbackSpeed))
                         if (rotationDegreesCw != 0) add("${rotationDegreesCw}°")
-                        if (flipHorizontal) add("Flip H")
-                        if (flipVertical) add("Flip V")
-                        if (muteAudio) add("Muted")
+                        if (flipHorizontal) add(flipHLabel)
+                        if (flipVertical) add(flipVLabel)
+                        if (muteAudio) add(mutedLabel)
                         if (estimatedSizeBytes > 0L) add("~${Formatter.formatShortFileSize(context, estimatedSizeBytes)}")
                     }.joinToString(" · ")
                     Text(

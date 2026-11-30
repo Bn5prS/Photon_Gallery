@@ -180,7 +180,7 @@ fun EditorTopBar(
                             ) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_ms_thin_unfold_more),
-                                    contentDescription = "Save options",
+                                    contentDescription = stringResource(R.string.editor_save_options_cd),
                                     modifier = Modifier
                                         .size(SplitButtonDefaults.TrailingIconSize)
                                         .graphicsLayer { rotationZ = if (showSaveMenu) 180f else 0f }
@@ -203,7 +203,7 @@ fun EditorTopBar(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Replaces original photo",
+                                        text = stringResource(R.string.editor_replaces_original_sub),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -230,7 +230,7 @@ fun EditorTopBar(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Creates a new edited copy",
+                                        text = stringResource(R.string.editor_creates_copy_sub),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -261,7 +261,7 @@ fun EditorTopBar(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_more_vert),
-                    contentDescription = "More options",
+                    contentDescription = stringResource(R.string.cd_more_options),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp)
                 )

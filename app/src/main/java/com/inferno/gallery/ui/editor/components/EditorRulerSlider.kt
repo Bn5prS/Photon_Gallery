@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.inferno.gallery.R
@@ -297,7 +298,7 @@ fun EditorRulerSlider(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_ms_thin_refresh),
-                            contentDescription = "Reset value to default",
+                            contentDescription = stringResource(R.string.editor_cd_reset_default),
                             tint = if (isNonDefault) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
@@ -322,7 +323,7 @@ fun EditorRulerSlider(
                 contentPadding = PaddingValues(horizontal = 28.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = "Done",
+                    text = stringResource(R.string.editor_action_done),
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.Bold
                     )

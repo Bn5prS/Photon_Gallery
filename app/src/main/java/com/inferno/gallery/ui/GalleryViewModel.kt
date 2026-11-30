@@ -7,6 +7,7 @@ import android.net.Uri
 import java.io.File
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.inferno.gallery.R
 import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.data.db.MediaEntity
 import com.inferno.gallery.data.db.MediaFaceQuality
@@ -774,9 +775,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 if (immediateCount > 0) {
-                    showToast("$immediateCount item${if (immediateCount != 1) "s" else ""} moved to Private Space")
+                    val app = getApplication<Application>()
+                    showToast(
+                        if (immediateCount == 1) app.getString(R.string.toast_vault_moved_one)
+                        else app.getString(R.string.toast_vault_moved_many, immediateCount)
+                    )
                 } else {
-                    showToast("Could not move item(s) to Private Space")
+                    showToast(getApplication<Application>().getString(R.string.toast_vault_move_failed))
                 }
             } finally {
                 if (lockAfter && !deferredLock) {
@@ -794,18 +799,26 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 if (approved) {
                     val stagedCount = vaultRepository.commitStagedHide(pending.staged).size
                     val total = pending.immediateCount + stagedCount
+                    val app = getApplication<Application>()
                     if (total > 0) {
                         nativeTimelineRepository.refresh()
-                        showToast("$total item${if (total != 1) "s" else ""} moved to Private Space")
+                        showToast(
+                            if (total == 1) app.getString(R.string.toast_vault_moved_one)
+                            else app.getString(R.string.toast_vault_moved_many, total)
+                        )
                     } else {
-                        showToast("Could not move item(s) to Private Space")
+                        showToast(app.getString(R.string.toast_vault_move_failed))
                     }
                 } else {
                     vaultRepository.rollbackStagedHide(pending.staged)
+                    val app = getApplication<Application>()
                     if (pending.immediateCount > 0) {
-                        showToast("${pending.immediateCount} item(s) moved to Private Space")
+                        showToast(
+                            if (pending.immediateCount == 1) app.getString(R.string.toast_vault_moved_one)
+                            else app.getString(R.string.toast_vault_moved_many, pending.immediateCount)
+                        )
                     } else {
-                        showToast("Move to Private Space cancelled")
+                        showToast(app.getString(R.string.toast_vault_move_cancelled))
                     }
                 }
             } finally {
@@ -829,14 +842,22 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             if (count > 0) {
                 nativeTimelineRepository.refresh()
             }
-            showToast("$count item${if (count != 1) "s" else ""} restored")
+            val app = getApplication<Application>()
+            showToast(
+                if (count == 1) app.getString(R.string.toast_items_restored_one)
+                else app.getString(R.string.toast_items_restored_many, count)
+            )
         }
     }
 
     fun deleteFromVault(ids: List<Long>) {
         viewModelScope.launch(Dispatchers.IO) {
             vaultRepository.deleteFromVault(ids)
-            showToast("${ids.size} item${if (ids.size != 1) "s" else ""} permanently deleted")
+            val app = getApplication<Application>()
+            showToast(
+                if (ids.size == 1) app.getString(R.string.toast_items_perm_deleted_one)
+                else app.getString(R.string.toast_items_perm_deleted_many, ids.size)
+            )
         }
     }
 
@@ -1971,8 +1992,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
             }
-            displayName ?: parsedUri.lastPathSegment ?: "Media"
-        }.getOrDefault(parsedUri.lastPathSegment ?: "Media")
+            val defaultName = getApplication<Application>().getString(R.string.media_default_name)
+            displayName ?: parsedUri.lastPathSegment ?: defaultName
+        }.getOrDefault(parsedUri.lastPathSegment ?: getApplication<Application>().getString(R.string.media_default_name))
 
         val fileSize = runCatching {
             var s = 0L
@@ -2045,11 +2067,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         _detailMedia.value = updatedList
 
                         withContext(Dispatchers.Main) {
-                            showToast("Renamed to $newName")
+                            showToast(getApplication<Application>().getString(R.string.toast_renamed_to, newName))
                         }
                     } else {
                         withContext(Dispatchers.Main) {
-                            showToast("Failed to rename: 0 rows updated")
+                            showToast(getApplication<Application>().getString(R.string.toast_rename_no_rows))
                         }
                     }
                 } catch (securityException: SecurityException) {
@@ -2067,7 +2089,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    showToast("Error renaming: ${e.message}")
+                    val app = getApplication<Application>()
+                    showToast(app.getString(R.string.toast_error_renaming, e.message ?: app.getString(R.string.err_unknown)))
                 }
             }
         }
@@ -2238,7 +2261,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    showToast("Error rotating: ${e.message}")
+                    val app = getApplication<Application>()
+                    showToast(app.getString(R.string.toast_error_rotating, e.message ?: app.getString(R.string.err_unknown)))
                 }
             }
         }
@@ -2833,7 +2857,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     return@launch
                 }
 
-                _duplicateScanState.value = DuplicateScanState.Scanning(0, totalWork, "Checking exact copies…")
+                _duplicateScanState.value = DuplicateScanState.Scanning(
+                    0,
+                    totalWork,
+                    getApplication<Application>().getString(R.string.cleaner_stage_exact)
+                )
 
                 val updates = mutableListOf<com.inferno.gallery.data.db.CoreMediaEntity>()
                 val saveBatchSize = 100
@@ -2857,7 +2885,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
                     processed++
                     if (processed % 5 == 0 || processed == needsHash.size) {
-                        _duplicateScanState.value = DuplicateScanState.Scanning(processed, totalWork, "Checking exact copies…")
+                        _duplicateScanState.value = DuplicateScanState.Scanning(
+                            processed,
+                            totalWork,
+                            getApplication<Application>().getString(R.string.cleaner_stage_exact)
+                        )
                     }
                 }
 
@@ -2895,7 +2927,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         }
                         processed++
                         if (processed % 8 == 0 || processed == totalWork) {
-                            _duplicateScanState.value = DuplicateScanState.Scanning(processed, totalWork, "Analyzing similar & blurry shots…")
+                            _duplicateScanState.value = DuplicateScanState.Scanning(
+                                processed,
+                                totalWork,
+                                getApplication<Application>().getString(R.string.cleaner_stage_similar)
+                            )
                         }
                     }
 
@@ -3544,7 +3580,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                                             val uri = Uri.parse(entity.uriString)
                                             val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
                                             val scoredMatch = matchMap[entity.id]
-                                            val snippet = scoredMatch?.let { "${it.confidencePercent}% match" }
+                                            val snippet = scoredMatch?.let {
+                                                getApplication<Application>().getString(
+                                                    R.string.semantic_confidence_match,
+                                                    it.confidencePercent
+                                                )
+                                            }
                                             GalleryItem(
                                                 id = entity.id.toString(),
                                                 uri = uri,
@@ -3961,13 +4002,21 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 )
 
                 withContext(Dispatchers.Main) {
-                    showToast("Moved $successCount items to $targetBucket")
+                    showToast(
+                        if (successCount == 1) getApplication<Application>().getString(R.string.toast_moved_items_to_album_one, targetBucket)
+                        else getApplication<Application>().getString(R.string.toast_moved_items_to_album_many, successCount, targetBucket)
+                    )
                     onComplete?.invoke(successCount > 0)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("GalleryViewModel", "Error moving media: ${e.message}", e)
                 withContext(Dispatchers.Main) {
-                    showToast("Error moving media: ${e.message}")
+                    showToast(
+                        getApplication<Application>().getString(
+                            R.string.toast_error_moving_media,
+                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
+                        )
+                    )
                     onComplete?.invoke(false)
                 }
             }
@@ -4033,13 +4082,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 )
 
                 withContext(Dispatchers.Main) {
-                    showToast("Moved to ${targetDir.name}")
+                    showToast(getApplication<Application>().getString(R.string.toast_moved_to_dir, targetDir.name))
                     onComplete?.invoke(movedPaths.isNotEmpty())
                 }
             } catch (e: Exception) {
                 android.util.Log.e("GalleryViewModel", "Error moving media to path: ${e.message}", e)
                 withContext(Dispatchers.Main) {
-                    showToast("Error moving media: ${e.message}")
+                    showToast(
+                        getApplication<Application>().getString(
+                            R.string.toast_error_moving_media,
+                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
+                        )
+                    )
                     onComplete?.invoke(false)
                 }
             }
@@ -4053,7 +4107,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     ) {
         val trimmed = newBucketName.trim()
         if (trimmed.isEmpty()) {
-            showToast("Album name cannot be empty")
+            showToast(getApplication<Application>().getString(R.string.toast_album_name_empty))
             onComplete?.invoke(false, null)
             return
         }
@@ -4062,7 +4116,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         if (!com.inferno.gallery.data.BucketNames.isRenameableAlbum(oldBucketName)) {
-            showToast("This album cannot be renamed")
+            showToast(getApplication<Application>().getString(R.string.toast_album_cannot_rename))
             onComplete?.invoke(false, null)
             return
         }
@@ -4072,7 +4126,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val entities = database.mediaDao().getMediaByBucket(oldBucketName)
                 if (entities.isEmpty()) {
                     withContext(Dispatchers.Main) {
-                        showToast("No media found in album $oldBucketName")
+                        showToast(getApplication<Application>().getString(R.string.toast_album_no_media, oldBucketName))
                         onComplete?.invoke(false, null)
                     }
                     return@launch
@@ -4202,13 +4256,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 )
 
                 withContext(Dispatchers.Main) {
-                    showToast("Album renamed to \"$trimmed\"")
+                    showToast(getApplication<Application>().getString(R.string.toast_album_renamed, trimmed))
                     onComplete?.invoke(true, trimmed)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("GalleryViewModel", "Error renaming album: ${e.message}", e)
                 withContext(Dispatchers.Main) {
-                    showToast("Error renaming album: ${e.message}")
+                    showToast(
+                        getApplication<Application>().getString(
+                            R.string.toast_error_renaming_album,
+                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
+                        )
+                    )
                     onComplete?.invoke(false, null)
                 }
             }
@@ -4220,7 +4279,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         if (!com.inferno.gallery.data.BucketNames.isRenameableAlbum(bucketName)) {
-            showToast("This album cannot be deleted")
+            showToast(getApplication<Application>().getString(R.string.toast_album_cannot_delete))
             onComplete?.invoke(false)
             return
         }
@@ -4302,13 +4361,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 )
 
                 withContext(Dispatchers.Main) {
-                    showToast("Deleted album \"$bucketName\"")
+                    showToast(getApplication<Application>().getString(R.string.toast_album_deleted, bucketName))
                     onComplete?.invoke(true)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("GalleryViewModel", "Error deleting album: ${e.message}", e)
                 withContext(Dispatchers.Main) {
-                    showToast("Error deleting album: ${e.message}")
+                    showToast(
+                        getApplication<Application>().getString(
+                            R.string.toast_error_deleting_album,
+                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
+                        )
+                    )
                     onComplete?.invoke(false)
                 }
             }
@@ -4403,13 +4467,21 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 withContext(Dispatchers.Main) {
-                    showToast("Copied $successCount items to $targetBucket")
+                    showToast(
+                        if (successCount == 1) getApplication<Application>().getString(R.string.toast_copied_items_to_album_one, targetBucket)
+                        else getApplication<Application>().getString(R.string.toast_copied_items_to_album_many, successCount, targetBucket)
+                    )
                     onComplete?.invoke(successCount > 0)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("GalleryViewModel", "Error copying media: ${e.message}", e)
                 withContext(Dispatchers.Main) {
-                    showToast("Error copying media: ${e.message}")
+                    showToast(
+                        getApplication<Application>().getString(
+                            R.string.toast_error_copying_media,
+                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
+                        )
+                    )
                     onComplete?.invoke(false)
                 }
             }
@@ -4469,13 +4541,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 withContext(Dispatchers.Main) {
-                    showToast("Copied to ${targetDir.name}")
+                    showToast(getApplication<Application>().getString(R.string.toast_copied_to_dir, targetDir.name))
                     onComplete?.invoke(copiedPaths.isNotEmpty())
                 }
             } catch (e: Exception) {
                 android.util.Log.e("GalleryViewModel", "Error copying media to path: ${e.message}", e)
                 withContext(Dispatchers.Main) {
-                    showToast("Error copying media: ${e.message}")
+                    showToast(
+                        getApplication<Application>().getString(
+                            R.string.toast_error_copying_media,
+                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
+                        )
+                    )
                     onComplete?.invoke(false)
                 }
             }
@@ -4561,7 +4638,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val newFolder = java.io.File(picturesDir, albumName)
                 if (newFolder.exists()) {
                     withContext(Dispatchers.Main) {
-                        onError("Album directory already exists")
+                        onError(getApplication<Application>().getString(R.string.err_album_exists))
                     }
                     return@launch
                 }
@@ -4581,12 +4658,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                 } else {
                     withContext(Dispatchers.Main) {
-                        onError("Could not create directory. Make sure you have storage permissions.")
+                        onError(getApplication<Application>().getString(R.string.err_create_dir_perms))
                     }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    onError(e.message ?: "Unknown error")
+                    onError(e.message ?: getApplication<Application>().getString(R.string.err_unknown))
                 }
             }
         }

@@ -130,7 +130,7 @@ fun EditorBottomTabs(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_search),
-                    contentDescription = "Open tool search",
+                    contentDescription = stringResource(R.string.editor_cd_tool_search),
                     tint = Color(0xFFF2EFF2),
                     modifier = Modifier.size(20.dp)
                 )

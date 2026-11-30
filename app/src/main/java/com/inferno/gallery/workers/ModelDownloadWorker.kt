@@ -11,6 +11,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.inferno.gallery.R
 import com.inferno.gallery.data.db.DatabaseProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -71,20 +72,20 @@ class ModelDownloadWorker(
     )
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
-        createForegroundInfo("Preparing high-speed model download…")
+        createForegroundInfo(applicationContext.getString(R.string.worker_model_dl_preparing))
 
     private fun createForegroundInfo(progress: String): ForegroundInfo {
         val context = applicationContext
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Smart Search Model Setup",
+            context.getString(R.string.worker_model_dl_channel_name),
             NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "Shows progress while downloading AI model files" }
+        ).apply { description = context.getString(R.string.worker_model_dl_channel_desc) }
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .createNotificationChannel(channel)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Downloading AI Vision Models")
+            .setContentTitle(context.getString(R.string.worker_model_dl_notif_title))
             .setContentText(progress)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)

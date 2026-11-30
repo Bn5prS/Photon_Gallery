@@ -55,6 +55,7 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import kotlin.math.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import com.inferno.gallery.R
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,19 +70,23 @@ data class PhotoCluster(
 )
 
 // Helper to format date headers
-private fun formatGroupHeader(dateAddedSeconds: Long): String {
+private fun formatGroupHeader(
+    dateAddedSeconds: Long,
+    todayLabel: String = "Today",
+    yesterdayLabel: String = "Yesterday"
+): String {
     val timeMs = dateAddedSeconds * 1000L
     val itemDate = java.time.Instant.ofEpochMilli(timeMs)
         .atZone(java.time.ZoneId.systemDefault())
         .toLocalDate()
-    
+
     val today = java.time.LocalDate.now()
     val yesterday = today.minusDays(1)
     val formatter = java.time.format.DateTimeFormatter.ofPattern("MMMM d, yyyy", java.util.Locale.getDefault())
-    
+
     return when (itemDate) {
-        today -> "Today"
-        yesterday -> "Yesterday"
+        today -> todayLabel
+        yesterday -> yesterdayLabel
         else -> itemDate.format(formatter)
     }
 }
@@ -132,6 +137,7 @@ fun PhotoMapScreen(
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val gpsScanState by galleryViewModel.gpsScanState.collectAsState()
     val geotaggedMedia by galleryViewModel.geotaggedMedia.collectAsState()
@@ -475,7 +481,7 @@ fun PhotoMapScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Places",
+                            text = stringResource(R.string.places_title),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -484,8 +490,17 @@ fun PhotoMapScreen(
                             color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             val placesCount = placesClusters.size
+                            val photosLabel = stringResource(
+                                if (filteredMedia.size == 1) R.string.photo_count_single else R.string.photo_count_multiple,
+                                filteredMedia.size
+                            )
+                            val placesLabel = when (placesCount) {
+                                0 -> ""
+                                1 -> stringResource(R.string.map_place_count_one)
+                                else -> stringResource(R.string.map_place_count_many, placesCount)
+                            }
                             Text(
-                                text = "${filteredMedia.size} photos" + if (placesCount > 0) " · $placesCount places" else "",
+                                text = if (placesCount > 0) stringResource(R.string.map_photos_places_summary, photosLabel, placesLabel) else photosLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -504,7 +519,7 @@ fun PhotoMapScreen(
                                 androidx.compose.material3.FilterChip(
                                     selected = selectedPlace == null,
                                     onClick = { selectedPlace = null },
-                                    label = { Text("All (${geotaggedMedia.size})", style = MaterialTheme.typography.labelMedium) },
+                                    label = { Text(stringResource(R.string.map_chip_all, geotaggedMedia.size), style = MaterialTheme.typography.labelMedium) },
                                     shape = com.inferno.gallery.ui.theme.ShapeFull
                                 )
                             }
@@ -637,9 +652,12 @@ fun PhotoMapScreen(
                                 val count = cluster.items.size
                                 val marker = Marker(map)
                                 marker.position = cluster.center
-                                marker.title = "${count} photo${if (count > 1) "s" else ""}"
+                                marker.title = resources.getString(
+                                    if (count == 1) R.string.photo_count_single else R.string.photo_count_multiple,
+                                    count
+                                )
 
-                                val density = context.resources.displayMetrics.density
+                                val density = resources.displayMetrics.density
                                 val firstItem = cluster.items.firstOrNull()
                                 val bitmap = firstItem?.let { clusterBitmaps[it.id] }
 
@@ -757,7 +775,7 @@ fun PhotoMapScreen(
                                 contentColor = MaterialTheme.colorScheme.onSurface
                             )
                         ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = "Back")
+                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.action_back))
                         }
 
                         // Search bar
@@ -795,7 +813,7 @@ fun PhotoMapScreen(
                                         ) {
                                             Icon(
                                                 ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                contentDescription = "Clear",
+                                                contentDescription = stringResource(R.string.action_clear),
                                                 modifier = Modifier.size(16.dp),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -803,7 +821,7 @@ fun PhotoMapScreen(
                                     }
                                 } else {
                                     Text(
-                                        "Search places & photos",
+                                        stringResource(R.string.map_search_hint),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -859,7 +877,11 @@ fun PhotoMapScreen(
                                         maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
-                                    val dateStr = formatGroupHeader(previewItem.dateAdded)
+                                    val dateStr = formatGroupHeader(
+                                        previewItem.dateAdded,
+                                        stringResource(R.string.today),
+                                        stringResource(R.string.yesterday)
+                                    )
                                     Text(
                                         text = if (previewPlace != null) "📍 $previewPlace · $dateStr" else dateStr,
                                         style = MaterialTheme.typography.labelSmall,
@@ -894,7 +916,7 @@ fun PhotoMapScreen(
                                         else -> R.drawable.ic_ms_map
                                     }
                                 ),
-                                contentDescription = "Map style",
+                                contentDescription = stringResource(R.string.cd_map_style),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -923,7 +945,7 @@ fun PhotoMapScreen(
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(52.dp)
                         ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_my_location), contentDescription = "Re-center", modifier = Modifier.size(24.dp))
+                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_my_location), contentDescription = stringResource(R.string.cd_recenter), modifier = Modifier.size(24.dp))
                         }
                     }
                 }

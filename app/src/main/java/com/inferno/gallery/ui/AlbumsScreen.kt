@@ -175,6 +175,7 @@ fun AlbumsScreen(
     var albumToRename by remember { mutableStateOf<String?>(null) }
     var albumToDelete by remember { mutableStateOf<AlbumBucket?>(null) }
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
     val showEmptyAlbums by viewModel.showEmptyAlbums.collectAsState()
     val albumsGridCellsCount by viewModel.albumsGridCellsCount.collectAsState()
@@ -314,7 +315,7 @@ fun AlbumsScreen(
                             onTogglePin = { bucketName ->
                                 viewModel.togglePinAlbum(bucketName) { success ->
                                     if (!success) {
-                                        Toast.makeText(context, "Maximum 15 albums can be pinned", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             },
@@ -340,9 +341,13 @@ fun AlbumsScreen(
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            val countText = remember(unpinnedAlbums.size) {
-                                val formatted = NumberFormat.getInstance(Locale.US).format(unpinnedAlbums.size)
-                                if (unpinnedAlbums.size == 1) "1 album" else "$formatted albums"
+                            val formattedAlbumCount = remember(unpinnedAlbums.size) {
+                                NumberFormat.getInstance(Locale.getDefault()).format(unpinnedAlbums.size)
+                            }
+                            val countText = if (unpinnedAlbums.size == 1) {
+                                stringResource(R.string.album_count_one)
+                            } else {
+                                stringResource(R.string.album_count_many_str, formattedAlbumCount)
                             }
                             Text(
                                 text = countText,
@@ -359,8 +364,9 @@ fun AlbumsScreen(
                         key = { "album_${it.bucketName}" },
                         contentType = { "album_list_row" }
                     ) { bucket ->
+                        val screenRecName = stringResource(R.string.album_screen_recordings)
                         val displayBucketName = when (bucket.bucketName) {
-                            "Screenrecordings", "Screenrecords", "ScreenRecord" -> "Screen recordings"
+                            "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
                             else -> bucket.bucketName
                         }
                         val isPinned = bucket.bucketName in userPinnedNames
@@ -395,7 +401,7 @@ fun AlbumsScreen(
                                     onTogglePin = {
                                         viewModel.togglePinAlbum(bucket.bucketName) { success ->
                                             if (!success) {
-                                                Toast.makeText(context, "Maximum 15 albums can be pinned", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     },
@@ -415,8 +421,9 @@ fun AlbumsScreen(
                         key = { "album_${it.bucketName}" },
                         contentType = { "album_grid_card" }
                     ) { bucket ->
+                        val screenRecName = stringResource(R.string.album_screen_recordings)
                         val displayBucketName = when (bucket.bucketName) {
-                            "Screenrecordings", "Screenrecords", "ScreenRecord" -> "Screen recordings"
+                            "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
                             else -> bucket.bucketName
                         }
                         val isPinned = bucket.bucketName in userPinnedNames
@@ -454,7 +461,7 @@ fun AlbumsScreen(
                                     onTogglePin = {
                                         viewModel.togglePinAlbum(bucket.bucketName) { success ->
                                             if (!success) {
-                                                Toast.makeText(context, "Maximum 15 albums can be pinned", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     },
@@ -969,7 +976,7 @@ fun AlbumCard(
                 if (isPinned) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
-                        contentDescription = "Pinned",
+                        contentDescription = stringResource(R.string.cd_pinned),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(IconSizeTokens.S)
                     )
@@ -984,9 +991,10 @@ fun AlbumCard(
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp)
             ) {
-                val countText = remember(bucket.itemCount) {
-                    val formatted = NumberFormat.getInstance(Locale.US).format(bucket.itemCount)
-                    if (bucket.itemCount == 1) "1 item" else "$formatted items"
+                val countText = if (bucket.itemCount == 1) {
+                    stringResource(R.string.media_count_single, 1)
+                } else {
+                    stringResource(R.string.media_count_multiple, bucket.itemCount)
                 }
 
                 Text(
@@ -1127,7 +1135,7 @@ fun AlbumListRow(
                     if (isPinned) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
-                            contentDescription = "Pinned",
+                            contentDescription = stringResource(R.string.cd_pinned),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(IconSizeTokens.S)
                         )
@@ -1140,9 +1148,10 @@ fun AlbumListRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
                 ) {
-                    val countText = remember(bucket.itemCount) {
-                        val formatted = NumberFormat.getInstance(Locale.US).format(bucket.itemCount)
-                        if (bucket.itemCount == 1) "1 item" else "$formatted items"
+                    val countText = if (bucket.itemCount == 1) {
+                        stringResource(R.string.media_count_single, 1)
+                    } else {
+                        stringResource(R.string.media_count_multiple, bucket.itemCount)
                     }
                     Text(
                         text = countText,
@@ -1231,7 +1240,7 @@ fun PinnedAlbumsShelf(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "See all (${pinnedAlbums.size})",
+                        text = stringResource(R.string.see_all_count, pinnedAlbums.size),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1244,8 +1253,10 @@ fun PinnedAlbumsShelf(
                     )
                 }
             } else {
-                val countText = remember(pinnedAlbums.size) {
-                    if (pinnedAlbums.size == 1) "1 album" else "${pinnedAlbums.size} albums"
+                val countText = if (pinnedAlbums.size == 1) {
+                    stringResource(R.string.album_count_one)
+                } else {
+                    stringResource(R.string.album_count_many, pinnedAlbums.size)
                 }
                 Text(
                     text = countText,
@@ -1354,8 +1365,9 @@ fun PinnedAlbumsShelf(
                 key = { "shelf_pinned_${it.bucketName}" },
                 contentType = { "pinned_shelf_card" }
             ) { bucket ->
+                val screenRecName = stringResource(R.string.album_screen_recordings)
                 val displayBucketName = when (bucket.bucketName) {
-                    "Screenrecordings", "Screenrecords", "ScreenRecord" -> "Screen recordings"
+                    "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
                     else -> bucket.bucketName
                 }
                 var showCardMenu by remember { mutableStateOf(false) }
@@ -1417,11 +1429,12 @@ private fun PinnedAlbumOverlayCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
     var showCardMenu by remember { mutableStateOf(false) }
 
     val displayBucketName = when (bucket.bucketName) {
-        "Screenrecordings", "Screenrecords", "ScreenRecord" -> "Screen recordings"
+        "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
         else -> bucket.bucketName
     }
 
@@ -1492,8 +1505,13 @@ private fun PinnedAlbumOverlayCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val itemText = if (bucket.itemCount == 1) {
+                        stringResource(R.string.media_count_single, 1)
+                    } else {
+                        stringResource(R.string.media_count_multiple, bucket.itemCount)
+                    }
                     val subtitle = buildString {
-                        append(if (bucket.itemCount == 1) "1 item" else "${bucket.itemCount} items")
+                        append(itemText)
                         if (showAlbumSize && bucket.totalSizeBytes > 0L) {
                             append(" • ")
                             append(Formatter.formatShortFileSize(context, bucket.totalSizeBytes))
@@ -1540,6 +1558,7 @@ fun PinnedShelfCard(
     onLongPress: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
     val cardShape = if (gridCellsCount >= 4) ShapeLarge else ShapeLargeIncreased
     val defaultCoverShape = ShapeMedium
@@ -1641,7 +1660,7 @@ fun PinnedShelfCard(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
-                                contentDescription = "Pinned",
+                                contentDescription = stringResource(R.string.cd_pinned),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(11.dp)
                             )
@@ -1667,9 +1686,10 @@ fun PinnedShelfCard(
             )
 
             // Item count
-            val countText = remember(bucket.itemCount) {
-                val formatted = NumberFormat.getInstance(Locale.US).format(bucket.itemCount)
-                if (bucket.itemCount == 1) "1 item" else "$formatted items"
+            val countText = if (bucket.itemCount == 1) {
+                stringResource(R.string.media_count_single, 1)
+            } else {
+                stringResource(R.string.media_count_multiple, bucket.itemCount)
             }
             Text(
                 text = countText,
@@ -1762,7 +1782,11 @@ fun PinnedHubCard(
                 )
             }
 
-            val countText = if (pinnedAlbums.size == 1) "1 album" else "${pinnedAlbums.size} albums"
+            val countText = if (pinnedAlbums.size == 1) {
+                stringResource(R.string.album_count_one)
+            } else {
+                stringResource(R.string.album_count_many, pinnedAlbums.size)
+            }
             Text(
                 text = countText,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
@@ -1828,13 +1852,17 @@ fun PinnedHubListRow(
                     )
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
-                        contentDescription = "Pinned",
+                        contentDescription = stringResource(R.string.cd_pinned),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(IconSizeTokens.S)
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
-                val countText = if (pinnedAlbums.size == 1) "1 album" else "${pinnedAlbums.size} albums"
+                val countText = if (pinnedAlbums.size == 1) {
+                    stringResource(R.string.album_count_one)
+                } else {
+                    stringResource(R.string.album_count_many, pinnedAlbums.size)
+                }
                 Text(
                     text = countText,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
@@ -1880,7 +1908,12 @@ fun AlbumDropdownMenu(
     ) {
         if (bucketName != "All") {
             DropdownMenuItem(
-                text = { Text(if (isUserPinned) "Unpin Album" else "Pin Album", style = MaterialTheme.typography.bodyMedium) },
+                text = {
+                    Text(
+                        stringResource(if (isUserPinned) R.string.action_unpin_album else R.string.action_pin_album),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = ImageVector.vectorResource(if (isUserPinned) R.drawable.ic_ms_pin_off else R.drawable.ic_ms_pin),
@@ -1978,7 +2011,7 @@ fun AlbumDropdownMenu(
             DropdownMenuItem(
                 text = {
                     Text(
-                        text = "Delete album",
+                        text = stringResource(R.string.action_delete_album),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -2020,19 +2053,19 @@ fun DeleteAlbumConfirmationDialog(
         },
         title = {
             Text(
-                text = "Delete \"${bucket.bucketName}\"?",
+                text = stringResource(R.string.dialog_delete_album_title, bucket.bucketName),
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
-            val contentsDesc = if (bucket.itemCount > 0) {
-                "all ${bucket.itemCount} item${if (bucket.itemCount == 1) "" else "s"} inside it"
-            } else {
-                "its contents"
+            val contentsDesc = when {
+                bucket.itemCount == 1 -> stringResource(R.string.dialog_delete_album_contents_one)
+                bucket.itemCount > 1 -> stringResource(R.string.dialog_delete_album_contents_many, bucket.itemCount)
+                else -> stringResource(R.string.dialog_delete_album_contents_generic)
             }
             Text(
-                text = "This will permanently delete this folder and $contentsDesc from your device. You cannot recover them.",
+                text = stringResource(R.string.dialog_delete_album_msg, contentsDesc),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2046,12 +2079,12 @@ fun DeleteAlbumConfirmationDialog(
                     contentColor = MaterialTheme.colorScheme.onError
                 )
             ) {
-                Text("Delete permanently", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.action_delete_permanently), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest, shape = ShapeFull) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel))
             }
         }
     )
@@ -2069,18 +2102,20 @@ fun AlbumsControlBar(
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
 
-    val sortLabel = when (currentSort) {
-        SortOrder.NameAsc -> "Name (A-Z)"
-        SortOrder.NameDesc -> "Name (Z-A)"
-        SortOrder.NewToOld -> "Date Taken (Newest)"
-        SortOrder.OldToNew -> "Date Taken (Oldest)"
-        SortOrder.DateModifiedNewToOld -> "Date Added (Newest)"
-        SortOrder.DateModifiedOldToNew -> "Date Added (Oldest)"
-        SortOrder.CountDesc -> "Count (Most)"
-        SortOrder.CountAsc -> "Count (Least)"
-        SortOrder.BigToSmall -> "Size (Largest)"
-        SortOrder.SmallToBig -> "Size (Smallest)"
-    }
+    val sortLabel = stringResource(
+        when (currentSort) {
+            SortOrder.NameAsc -> R.string.sort_name_a_to_z
+            SortOrder.NameDesc -> R.string.sort_name_z_to_a
+            SortOrder.NewToOld -> R.string.sort_date_taken_newest
+            SortOrder.OldToNew -> R.string.sort_date_taken_oldest
+            SortOrder.DateModifiedNewToOld -> R.string.sort_date_added_newest
+            SortOrder.DateModifiedOldToNew -> R.string.sort_date_added_oldest
+            SortOrder.CountDesc -> R.string.sort_count_most_short
+            SortOrder.CountAsc -> R.string.sort_count_least_short
+            SortOrder.BigToSmall -> R.string.sort_size_largest_short
+            SortOrder.SmallToBig -> R.string.sort_size_smallest_short
+        }
+    )
 
     Row(
         modifier = modifier
@@ -2107,7 +2142,7 @@ fun AlbumsControlBar(
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_sort),
-                        contentDescription = "Sort Albums",
+                        contentDescription = stringResource(R.string.cd_sort_albums),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(IconSizeTokens.S)
                     )
@@ -2232,7 +2267,7 @@ fun AlbumsControlBar(
                 LayoutPillOption(
                     isSelected = currentLayout == AlbumLayoutMode.GRID,
                     iconRes = R.drawable.ic_ms_grid_view,
-                    description = "Grid View",
+                    description = stringResource(R.string.layout_grid_view),
                     onClick = { onLayoutChange(AlbumLayoutMode.GRID) }
                 )
 
@@ -2240,7 +2275,7 @@ fun AlbumsControlBar(
                 LayoutPillOption(
                     isSelected = currentLayout == AlbumLayoutMode.LIST,
                     iconRes = R.drawable.ic_ms_list,
-                    description = "List View",
+                    description = stringResource(R.string.layout_list_view),
                     onClick = { onLayoutChange(AlbumLayoutMode.LIST) }
                 )
             }
@@ -2445,7 +2480,7 @@ fun SectionHeader(
                 )
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_keyboard_arrow_down),
-                    contentDescription = "Expand/Collapse",
+                    contentDescription = stringResource(R.string.cd_expand_collapse),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(IconSizeTokens.M)

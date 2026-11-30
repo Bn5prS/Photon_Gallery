@@ -392,6 +392,7 @@ fun ImageEditorScreen(
     onSaved: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
@@ -444,7 +445,7 @@ fun ImageEditorScreen(
                     modifier = Modifier.size(56.dp)
                 )
                 Text(
-                    text = "Loading editor…",
+                    text = stringResource(R.string.editor_loading),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -621,13 +622,24 @@ fun ImageEditorScreen(
                 withContext(Dispatchers.Main) {
                     isSaving = false
                     view.thud()
-                    Toast.makeText(context, if (overwrite) "Saved changes" else "Saved as copy", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        resources.getString(
+                            if (overwrite) R.string.editor_toast_saved_changes else R.string.editor_toast_saved_copy
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
                     onSaved()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     isSaving = false
-                    Toast.makeText(context, "Error saving: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                    val errMsg = e.localizedMessage ?: resources.getString(R.string.err_unknown)
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.editor_toast_save_error, errMsg),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -717,7 +729,7 @@ fun ImageEditorScreen(
 
                             Image(
                                 bitmap = imageBitmap,
-                                contentDescription = "Preview",
+                                contentDescription = stringResource(R.string.editor_cd_preview),
                                 contentScale = ContentScale.FillBounds,
                                 colorFilter = effectiveColorFilter,
                                 modifier = Modifier
@@ -788,7 +800,7 @@ fun ImageEditorScreen(
                                 modifier = Modifier.size(56.dp)
                             )
                             Text(
-                                text = "Saving changes…",
+                                text = stringResource(R.string.editor_saving_changes),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = Color.White
                             )
@@ -969,7 +981,13 @@ fun ImageEditorScreen(
                                 EditorTool.MARKUP -> currentState.markup.strokes.isNotEmpty() || currentState.markup.texts.isNotEmpty()
                             }
                             EditorToolChip(
-                                label = tool.label,
+                                label = when (tool) {
+                                    EditorTool.SUGGESTIONS -> stringResource(R.string.preset_enhance)
+                                    EditorTool.CROP -> stringResource(R.string.editor_tab_crop)
+                                    EditorTool.ADJUST -> stringResource(R.string.editor_tab_adjust)
+                                    EditorTool.FILTERS -> stringResource(R.string.editor_tab_filters)
+                                    EditorTool.MARKUP -> stringResource(R.string.editor_tab_markup)
+                                },
                                 icon = ImageVector.vectorResource(tool.iconRes),
                                 isSelected = isSelected,
                                 hasModifications = hasModifications,
@@ -1012,7 +1030,7 @@ fun ImageEditorScreen(
                             contentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = "Back")
+                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.action_back))
                     }
                 }
             }
@@ -1053,7 +1071,7 @@ fun ImageEditorScreen(
                         ) {
                             Icon(
                                 ImageVector.vectorResource(R.drawable.ic_ms_compare),
-                                contentDescription = "Hold to compare with original"
+                                contentDescription = stringResource(R.string.editor_cd_compare)
                             )
                         }
                     }
@@ -1068,7 +1086,7 @@ fun ImageEditorScreen(
                             disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         )
                     ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_undo), contentDescription = "Undo")
+                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_undo), contentDescription = stringResource(R.string.editor_action_undo))
                     }
 
                     FilledTonalIconButton(
@@ -1081,7 +1099,7 @@ fun ImageEditorScreen(
                             disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         )
                     ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_redo), contentDescription = "Redo")
+                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_redo), contentDescription = stringResource(R.string.editor_action_redo))
                     }
 
                     // Save dropdown
@@ -1097,7 +1115,7 @@ fun ImageEditorScreen(
                             modifier = Modifier.height(38.dp)
                         ) {
                             Text(
-                                "Save",
+                                stringResource(R.string.editor_action_save),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                             )
                         }
@@ -1154,7 +1172,7 @@ fun ImageEditorScreen(
                         tint = Color.White
                     )
                     Text(
-                        "ORIGINAL",
+                        stringResource(R.string.editor_action_original).uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -1392,16 +1410,16 @@ private fun AdjustPanel(
     )
 
     val params = listOf(
-        AdjustParam("Brightness", ImageVector.vectorResource(R.drawable.ic_ms_light_mode), values.brightness) { values.copy(brightness = it) },
-        AdjustParam("Contrast", ImageVector.vectorResource(R.drawable.ic_ms_contrast), values.contrast) { values.copy(contrast = it) },
-        AdjustParam("Highlights", ImageVector.vectorResource(R.drawable.ic_ms_bolt), values.highlights) { values.copy(highlights = it) },
-        AdjustParam("Shadows", ImageVector.vectorResource(R.drawable.ic_ms_dark_mode), values.shadows) { values.copy(shadows = it) },
-        AdjustParam("White Point", ImageVector.vectorResource(R.drawable.ic_ms_circle), values.whitePoint) { values.copy(whitePoint = it) },
-        AdjustParam("Black Point", ImageVector.vectorResource(R.drawable.ic_ms_contrast), values.blackPoint) { values.copy(blackPoint = it) },
-        AdjustParam("Saturation", ImageVector.vectorResource(R.drawable.ic_ms_palette), values.saturation) { values.copy(saturation = it) },
-        AdjustParam("Warmth", ImageVector.vectorResource(R.drawable.ic_ms_wb_twilight), values.warmth) { values.copy(warmth = it) },
-        AdjustParam("Tint", ImageVector.vectorResource(R.drawable.ic_ms_tune), values.tint) { values.copy(tint = it) },
-        AdjustParam("Vignette", ImageVector.vectorResource(R.drawable.ic_ms_center_focus_strong), values.vignette, minVal = 0f, maxVal = 100f) { values.copy(vignette = it) }
+        AdjustParam(stringResource(R.string.editor_adjust_brightness), ImageVector.vectorResource(R.drawable.ic_ms_light_mode), values.brightness) { values.copy(brightness = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_contrast), ImageVector.vectorResource(R.drawable.ic_ms_contrast), values.contrast) { values.copy(contrast = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_highlights), ImageVector.vectorResource(R.drawable.ic_ms_bolt), values.highlights) { values.copy(highlights = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_shadows), ImageVector.vectorResource(R.drawable.ic_ms_dark_mode), values.shadows) { values.copy(shadows = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_white_point), ImageVector.vectorResource(R.drawable.ic_ms_circle), values.whitePoint) { values.copy(whitePoint = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_black_point), ImageVector.vectorResource(R.drawable.ic_ms_contrast), values.blackPoint) { values.copy(blackPoint = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_saturation), ImageVector.vectorResource(R.drawable.ic_ms_palette), values.saturation) { values.copy(saturation = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_warmth), ImageVector.vectorResource(R.drawable.ic_ms_wb_twilight), values.warmth) { values.copy(warmth = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_tint), ImageVector.vectorResource(R.drawable.ic_ms_tune), values.tint) { values.copy(tint = it) },
+        AdjustParam(stringResource(R.string.editor_adjust_vignette), ImageVector.vectorResource(R.drawable.ic_ms_center_focus_strong), values.vignette, minVal = 0f, maxVal = 100f) { values.copy(vignette = it) }
     )
 
     var selectedParam by remember { mutableIntStateOf(0) }
@@ -1532,7 +1550,7 @@ private fun AdjustPanel(
                     .size(48.dp)
             ) {
                 Icon(
-                    ImageVector.vectorResource(R.drawable.ic_ms_refresh), contentDescription = "Reset",
+                    ImageVector.vectorResource(R.drawable.ic_ms_refresh), contentDescription = stringResource(R.string.editor_reset),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -1581,8 +1599,14 @@ private fun CropToolPanel(
                             onCropStateChanged(cropState.copy(aspectLabel = label, cropRect = newRect))
                         }
                 ) {
+                    val displayAspect = when (label) {
+                        "Free" -> stringResource(R.string.editor_crop_free)
+                        "Original" -> stringResource(R.string.editor_action_original)
+                        "1:1" -> stringResource(R.string.editor_crop_square)
+                        else -> label
+                    }
                     Text(
-                        label,
+                        displayAspect,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         ),
@@ -1651,7 +1675,7 @@ private fun CropToolPanel(
             ) {
                 Icon(
                     ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                    contentDescription = "Reset Angle",
+                    contentDescription = stringResource(R.string.editor_reset_angle),
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -1683,7 +1707,7 @@ private fun CropToolPanel(
                         .minimumInteractiveComponentSize()
                         .size(48.dp)
                 ) {
-                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_rotate_right), contentDescription = "Rotate")
+                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_rotate_right), contentDescription = stringResource(R.string.editor_rotate))
                 }
                 Text(stringResource(R.string.editor_rotate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1702,7 +1726,7 @@ private fun CropToolPanel(
                         .minimumInteractiveComponentSize()
                         .size(48.dp)
                 ) {
-                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_swap_horiz), contentDescription = "Flip H")
+                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_swap_horiz), contentDescription = stringResource(R.string.editor_flip_h))
                 }
                 Text(stringResource(R.string.editor_flip_h), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1723,7 +1747,7 @@ private fun CropToolPanel(
                 ) {
                     Icon(
                         ImageVector.vectorResource(R.drawable.ic_ms_swap_horiz),
-                        contentDescription = "Flip V",
+                        contentDescription = stringResource(R.string.editor_flip_v),
                         modifier = Modifier.graphicsLayer { rotationZ = 90f }
                     )
                 }
@@ -1744,7 +1768,7 @@ private fun CropToolPanel(
                         .minimumInteractiveComponentSize()
                         .size(48.dp)
                 ) {
-                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_refresh), contentDescription = "Reset")
+                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_refresh), contentDescription = stringResource(R.string.editor_reset))
                 }
                 Text(stringResource(R.string.editor_reset), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1799,7 +1823,7 @@ private fun CropPreview(
         // Draw image
         Image(
             bitmap = imageBitmap,
-            contentDescription = "Crop preview",
+            contentDescription = stringResource(R.string.editor_cd_crop_preview),
             contentScale = ContentScale.Fit,
             colorFilter = colorFilter,
             modifier = Modifier
@@ -2018,6 +2042,7 @@ private fun FiltersPanel(
                     onFilterSelected(index)
                 }
             ) {
+                val presetLabel = legacyFilterLabel(preset.name)
                 Box(
                     modifier = Modifier
                         .size(68.dp)
@@ -2031,7 +2056,7 @@ private fun FiltersPanel(
                     thumbnails.getOrNull(index)?.let { thumb ->
                         Image(
                             bitmap = thumb,
-                            contentDescription = preset.name,
+                            contentDescription = presetLabel,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -2061,7 +2086,7 @@ private fun FiltersPanel(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    preset.name,
+                    presetLabel,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2071,6 +2096,21 @@ private fun FiltersPanel(
             }
         }
     }
+}
+
+@Composable
+private fun legacyFilterLabel(name: String): String = when (name) {
+    "Original" -> stringResource(R.string.editor_action_original)
+    "Vivid" -> stringResource(R.string.filter_vivid)
+    "Warm" -> stringResource(R.string.preset_warm)
+    "Cool" -> stringResource(R.string.preset_cool)
+    "B&W" -> stringResource(R.string.filter_bw)
+    "Sepia" -> stringResource(R.string.filter_sepia)
+    "Vintage" -> stringResource(R.string.filter_vintage)
+    "Dramatic" -> stringResource(R.string.filter_dramatic)
+    "Fade" -> stringResource(R.string.filter_fade)
+    "Film" -> stringResource(R.string.filter_film)
+    else -> name
 }
 
 

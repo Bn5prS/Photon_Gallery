@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +68,8 @@ fun FourQuadrantColorSwatch(
 ) {
     val haptic = LocalHapticFeedback.current
     val quadrantColors = palette.quadrantColors
+    val paletteName = stringResource(palette.nameRes)
+    val paletteCd = stringResource(R.string.palette_cd_format, paletteName)
 
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 1.05f else 1.0f,
@@ -79,7 +82,7 @@ fun FourQuadrantColorSwatch(
             .semantics {
                 this.role = Role.RadioButton
                 this.selected = isSelected
-                this.contentDescription = "${palette.name} color palette"
+                this.contentDescription = paletteCd
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -174,7 +177,7 @@ fun FourQuadrantColorSwatch(
 
         // Palette Name Label
         Text(
-            text = palette.name,
+            text = paletteName,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.5.sp,
                 letterSpacing = (-0.2).sp

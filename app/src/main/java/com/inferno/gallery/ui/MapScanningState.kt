@@ -76,7 +76,7 @@ fun GpsScanningAnimation(
                 title = { Text(stringResource(R.string.map_title)) },
                 navigationIcon = {
                     FilledTonalIconButton(onClick = onBackClick) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = "Back")
+                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -125,7 +125,7 @@ fun GpsScanningAnimation(
                 Spacer(Modifier.height(24.dp))
 
                 Text(
-                    "Scanning GPS data",
+                    stringResource(R.string.map_scanning_gps),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -134,7 +134,7 @@ fun GpsScanningAnimation(
 
                 if (total > 0) {
                     Text(
-                        "$processed / $total photos",
+                        stringResource(R.string.map_scanning_progress, processed, total),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -150,7 +150,7 @@ fun GpsScanningAnimation(
                     )
                 } else {
                     Text(
-                        "Preparing photo location index…",
+                        stringResource(R.string.map_preparing_index),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -169,7 +169,7 @@ fun NoGeotaggedPhotosState(onBackClick: () -> Unit) {
                 title = { Text(stringResource(R.string.map_title)) },
                 navigationIcon = {
                     FilledTonalIconButton(onClick = onBackClick) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = "Back")
+                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

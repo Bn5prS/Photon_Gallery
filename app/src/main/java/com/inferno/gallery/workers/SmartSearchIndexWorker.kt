@@ -16,6 +16,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.inferno.gallery.R
 import com.inferno.gallery.data.ai.SmartSearchEngine
 import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.data.db.MediaEmbeddingEntity
@@ -43,20 +44,20 @@ class SmartSearchIndexWorker(
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
-        createForegroundInfo("Preparing image indexing…")
+        createForegroundInfo(applicationContext.getString(R.string.worker_smart_preparing))
 
     private fun createForegroundInfo(progress: String): ForegroundInfo {
         val context = applicationContext
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Smart Search Indexing",
+            context.getString(R.string.worker_smart_channel_name),
             NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "Shows progress while scanning images for semantic contents" }
+        ).apply { description = context.getString(R.string.worker_smart_channel_desc) }
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .createNotificationChannel(channel)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Smart Search Indexing")
+            .setContentTitle(context.getString(R.string.worker_smart_channel_name))
             .setContentText(progress)
             .setSmallIcon(android.R.drawable.ic_menu_gallery)
             .setOngoing(true)
@@ -205,7 +206,7 @@ class SmartSearchIndexWorker(
             isIndexing = true,
             progress = 0,
             total = 0,
-            currentImageName = "Initializing..."
+            currentImageName = applicationContext.getString(R.string.worker_ocr_initializing)
         )
         val searchEngine = SmartSearchEngine.getInstance(applicationContext)
         var visionModelAcquired = false
@@ -215,7 +216,7 @@ class SmartSearchIndexWorker(
                 return Result.failure()
             }
 
-            safeSetForeground("Loading AI model…")
+            safeSetForeground(applicationContext.getString(R.string.worker_smart_loading_model))
             searchEngine.acquireVisionModel()
             visionModelAcquired = true
 
@@ -258,7 +259,7 @@ class SmartSearchIndexWorker(
                 isIndexing = true,
                 progress = alreadyIndexed,
                 total = totalCount,
-                currentImageName = "Starting..."
+                currentImageName = applicationContext.getString(R.string.worker_ocr_starting)
             )
 
             setProgress(workDataOf(
@@ -427,7 +428,13 @@ class SmartSearchIndexWorker(
                                 "total" to totalCount,
                                 "current_image" to embedded.name
                             ))
-                            safeSetForeground("$current / $totalCount images scanned")
+                            safeSetForeground(
+                                applicationContext.getString(
+                                    R.string.worker_smart_images_scanned,
+                                    current,
+                                    totalCount
+                                )
+                            )
                         } catch (e: Exception) {
                             Log.e(TAG, "Stage3 db insert failed for media ID ${embedded.mediaId}: ${e.message}")
                         }

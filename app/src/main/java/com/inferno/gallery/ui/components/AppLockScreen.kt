@@ -53,6 +53,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -165,11 +166,13 @@ fun AppLockOverlay(
         }
     }
 
+    val cancelText = stringResource(R.string.action_cancel)
+    val incorrectPinText = stringResource(R.string.toast_pin_incorrect)
     val activeSubtitle = when {
-        lockoutSeconds > 0 -> "Too many attempts. Try again in ${lockoutSeconds}s"
+        lockoutSeconds > 0 -> stringResource(R.string.applock_lockout_wait, lockoutSeconds)
         errorMessage != null -> errorMessage!!
-        canUseBiometrics -> "Enter your 4-digit PIN or tap fingerprint"
-        else -> "Enter your 4-digit PIN to unlock"
+        canUseBiometrics -> stringResource(R.string.applock_prompt_pin_biometric)
+        else -> stringResource(R.string.applock_prompt_pin_only)
     }
 
     Surface(
@@ -186,7 +189,7 @@ fun AppLockOverlay(
             contentAlignment = Alignment.Center
         ) {
             AppLockKeypadBody(
-                title = "Photon Gallery Locked",
+                title = stringResource(R.string.applock_locked_title),
                 subtitle = activeSubtitle,
                 isErrorSubtitle = errorMessage != null || lockoutSeconds > 0,
                 stepLabel = null,
@@ -223,7 +226,7 @@ fun AppLockOverlay(
                                     if (newLockout > 0) {
                                         lockoutSeconds = newLockout
                                     } else {
-                                        errorMessage = "Incorrect PIN"
+                                        errorMessage = incorrectPinText
                                     }
                                 }
                             }
@@ -241,7 +244,7 @@ fun AppLockOverlay(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         authManager.authenticateWithBiometrics(
                             activity = it,
-                            negativeButtonText = "Cancel",
+                            negativeButtonText = cancelText,
                             onSuccess = {
                                 enteredPin = ""
                                 errorMessage = null
@@ -311,29 +314,36 @@ fun AppLockPinFlowDialog(
 
     val title = when (stage) {
         AppLockPinStage.VERIFY_CURRENT_PIN -> when (mode) {
-            AppLockDialogMode.VERIFY_TO_DISABLE -> "Disable App Lock"
-            AppLockDialogMode.VERIFY_TO_ENABLE_BIOMETRIC -> "Enable Biometric Unlock"
-            AppLockDialogMode.VERIFY_TO_DISABLE_BIOMETRIC -> "Disable Biometric Unlock"
-            else -> "Verify Current PIN"
+            AppLockDialogMode.VERIFY_TO_DISABLE -> stringResource(R.string.applock_disable_title)
+            AppLockDialogMode.VERIFY_TO_ENABLE_BIOMETRIC -> stringResource(R.string.applock_enable_bio_title)
+            AppLockDialogMode.VERIFY_TO_DISABLE_BIOMETRIC -> stringResource(R.string.applock_disable_bio_title)
+            else -> stringResource(R.string.applock_verify_current_title)
         }
-        AppLockPinStage.ENTER_NEW_PIN -> if (mode == AppLockDialogMode.CHANGE_PIN) "Enter New PIN" else "Create App Lock PIN"
-        AppLockPinStage.CONFIRM_NEW_PIN -> "Confirm Your PIN"
+        AppLockPinStage.ENTER_NEW_PIN -> if (mode == AppLockDialogMode.CHANGE_PIN) {
+            stringResource(R.string.applock_enter_new_title)
+        } else {
+            stringResource(R.string.applock_create_title)
+        }
+        AppLockPinStage.CONFIRM_NEW_PIN -> stringResource(R.string.applock_confirm_pin_title)
     }
 
     val isLockedOutInVerifyStage = stage == AppLockPinStage.VERIFY_CURRENT_PIN && lockoutSeconds > 0
     val subtitle = when {
-        isLockedOutInVerifyStage -> "Too many attempts. Try again in ${lockoutSeconds}s"
+        isLockedOutInVerifyStage -> stringResource(R.string.applock_lockout_wait, lockoutSeconds)
         errorMessage != null -> errorMessage!!
-        stage == AppLockPinStage.VERIFY_CURRENT_PIN -> "Enter your current 4-digit App Lock PIN"
-        stage == AppLockPinStage.ENTER_NEW_PIN -> "Choose a 4-digit PIN to protect Photon Gallery"
-        else -> "Re-enter your 4-digit PIN to confirm"
+        stage == AppLockPinStage.VERIFY_CURRENT_PIN -> stringResource(R.string.applock_verify_current_sub)
+        stage == AppLockPinStage.ENTER_NEW_PIN -> stringResource(R.string.applock_choose_new_sub)
+        else -> stringResource(R.string.applock_reenter_sub)
     }
 
     val stepLabel = when (stage) {
-        AppLockPinStage.ENTER_NEW_PIN -> "Step 1 of 2: Enter PIN"
-        AppLockPinStage.CONFIRM_NEW_PIN -> "Step 2 of 2: Confirm PIN"
+        AppLockPinStage.ENTER_NEW_PIN -> stringResource(R.string.applock_step_1)
+        AppLockPinStage.CONFIRM_NEW_PIN -> stringResource(R.string.applock_step_2)
         AppLockPinStage.VERIFY_CURRENT_PIN -> null
     }
+    val incorrectPinText = stringResource(R.string.toast_pin_incorrect)
+    val pinSavedText = stringResource(R.string.toast_applock_pin_saved)
+    val pinMismatchText = stringResource(R.string.toast_pin_mismatch)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -375,7 +385,7 @@ fun AppLockPinFlowDialog(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                                contentDescription = "Cancel"
+                                contentDescription = stringResource(R.string.action_cancel)
                             )
                         }
                     }
@@ -423,7 +433,7 @@ fun AppLockPinFlowDialog(
                                                         lockoutSeconds = newLockout
                                                         triggerShake(null)
                                                     } else {
-                                                        triggerShake("Incorrect PIN")
+                                                        triggerShake(incorrectPinText)
                                                     }
                                                 }
                                             }
@@ -439,13 +449,13 @@ fun AppLockPinFlowDialog(
                                             if (newPin == firstEnteredPin) {
                                                 authManager.savePin(context, newPin)
                                                 enteredPin = ""
-                                                Toast.makeText(context, "App Lock PIN saved", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, pinSavedText, Toast.LENGTH_SHORT).show()
                                                 onSuccess()
                                             } else {
                                                 coroutineScope.launch {
                                                     firstEnteredPin = ""
                                                     stage = AppLockPinStage.ENTER_NEW_PIN
-                                                    triggerShake("PINs did not match, please try again")
+                                                    triggerShake(pinMismatchText)
                                                 }
                                             }
                                         }

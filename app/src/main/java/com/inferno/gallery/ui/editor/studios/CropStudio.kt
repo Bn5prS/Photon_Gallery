@@ -317,8 +317,14 @@ private fun CropCarouselView(
             // 1. Crop / Aspect ratio
             val hasCustomAspect = cropState.aspectOption != AspectRatioOption.FREEFORM ||
                     cropState.cropRect != androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 1f)
+            val aspectLabel = when (cropState.aspectOption) {
+                AspectRatioOption.FREEFORM -> stringResource(R.string.editor_crop_freeform)
+                AspectRatioOption.ORIGINAL -> stringResource(R.string.editor_action_original)
+                AspectRatioOption.SQUARE -> stringResource(R.string.editor_crop_square)
+                else -> cropState.aspectOption.label
+            }
             CropToolTile(
-                label = cropState.aspectOption.label,
+                label = aspectLabel,
                 iconRes = R.drawable.ic_ms_thin_crop,
                 isActive = hasCustomAspect,
                 hasActiveDot = hasCustomAspect,
@@ -358,7 +364,7 @@ private fun CropCarouselView(
             // 5. Perspective
             val hasPerspective = cropState.verticalTilt != 0f || cropState.horizontalTilt != 0f
             CropToolTile(
-                label = "Perspective",
+                label = stringResource(R.string.editor_perspective),
                 iconRes = R.drawable.ic_ms_thin_perspective,
                 isActive = hasPerspective,
                 hasActiveDot = hasPerspective,
@@ -413,9 +419,13 @@ private fun CropCarouselView(
                 // Center indicator badge
                 Text(
                     text = if (cropState.aspectOption != AspectRatioOption.FREEFORM) {
-                        cropState.aspectOption.label
+                        when (cropState.aspectOption) {
+                            AspectRatioOption.ORIGINAL -> stringResource(R.string.editor_action_original)
+                            AspectRatioOption.SQUARE -> stringResource(R.string.editor_crop_square)
+                            else -> cropState.aspectOption.label
+                        }
                     } else if (cropState.isModified) {
-                        "Cropped"
+                        stringResource(R.string.editor_crop_cropped)
                     } else {
                         stringResource(R.string.editor_tab_crop)
                     },
@@ -620,7 +630,7 @@ private fun PerspectiveSubModeView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Perspective",
+                text = stringResource(R.string.editor_perspective),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -703,7 +713,7 @@ private fun PerspectiveAxisToggle(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Vertical",
+                        text = stringResource(R.string.editor_vertical),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isVert) FontWeight.Bold else FontWeight.Medium
                         ),
@@ -736,7 +746,7 @@ private fun PerspectiveAxisToggle(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Horizontal",
+                        text = stringResource(R.string.editor_horizontal),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isHoriz) FontWeight.Bold else FontWeight.Medium
                         ),
@@ -785,7 +795,7 @@ private fun SubModeActionButtons(
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_ms_thin_close),
-                contentDescription = "Cancel",
+                contentDescription = stringResource(R.string.editor_action_cancel),
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -802,7 +812,7 @@ private fun SubModeActionButtons(
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_ms_thin_check),
-                contentDescription = "Apply",
+                contentDescription = stringResource(R.string.editor_cd_apply),
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -846,12 +856,12 @@ fun AspectRatioPickerSheet(
             ) {
                 Column {
                     Text(
-                        text = "Aspect ratio",
+                        text = stringResource(R.string.editor_aspect_ratio_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Choose crop dimensions",
+                        text = stringResource(R.string.editor_choose_crop_dims),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -901,8 +911,14 @@ fun AspectRatioPickerSheet(
 
                         // Label and description
                         Column(modifier = Modifier.weight(1f)) {
+                            val optionTitle = when (option) {
+                                AspectRatioOption.FREEFORM -> stringResource(R.string.editor_crop_freeform)
+                                AspectRatioOption.ORIGINAL -> stringResource(R.string.editor_action_original)
+                                AspectRatioOption.SQUARE -> stringResource(R.string.editor_crop_square)
+                                else -> option.label
+                            }
                             Text(
-                                text = option.label,
+                                text = optionTitle,
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 ),
@@ -910,10 +926,10 @@ fun AspectRatioPickerSheet(
                                        else MaterialTheme.colorScheme.onSurface
                             )
                             val subtitle = when (option) {
-                                AspectRatioOption.FREEFORM -> "Unconstrained freeform"
-                                AspectRatioOption.ORIGINAL -> "Match photo original aspect"
-                                AspectRatioOption.SQUARE -> "1:1 Square"
-                                else -> "Fixed ${option.label}"
+                                AspectRatioOption.FREEFORM -> stringResource(R.string.editor_aspect_desc_freeform)
+                                AspectRatioOption.ORIGINAL -> stringResource(R.string.editor_aspect_desc_original)
+                                AspectRatioOption.SQUARE -> stringResource(R.string.editor_aspect_desc_square)
+                                else -> stringResource(R.string.editor_aspect_desc_fixed, option.label)
                             }
                             Text(
                                 text = subtitle,
@@ -926,7 +942,7 @@ fun AspectRatioPickerSheet(
                         if (isSelected) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_ms_thin_check),
-                                contentDescription = "Selected",
+                                contentDescription = stringResource(R.string.cd_selected),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )

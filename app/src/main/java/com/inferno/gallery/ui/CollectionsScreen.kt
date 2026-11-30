@@ -638,31 +638,45 @@ fun CollectionsScreen(
                 val vidTitle = stringResource(R.string.album_videos)
                 val vaultTitle = stringResource(R.string.album_vault)
                 val vaultProtected = stringResource(R.string.vault_status_protected)
+                val favSub = stringResource(
+                    if (favoriteItems.size == 1) R.string.photo_count_single else R.string.photo_count_multiple,
+                    favoriteItems.size
+                )
+                val screenSub = stringResource(
+                    if (screenshotsCount == 1) R.string.media_count_single else R.string.media_count_multiple,
+                    screenshotsCount
+                )
+                val vidSub = stringResource(
+                    if (videoCount == 1) R.string.clip_count_single else R.string.clip_count_multiple,
+                    videoCount
+                )
+                val usePinText = stringResource(R.string.auth_use_pin)
 
                 val utilities = remember(
                     favoriteItems.size, screenshotsCount, videoCount, vaultItemCount,
-                    favTitle, screenTitle, vidTitle, vaultTitle, vaultProtected
+                    favTitle, screenTitle, vidTitle, vaultTitle, vaultProtected,
+                    favSub, screenSub, vidSub, usePinText
                 ) {
                     listOf(
                         UtilityItem(
                             title = favTitle,
                             iconRes = R.drawable.ic_ms_star,
                             count = favoriteItems.size,
-                            subtitle = if (favoriteItems.size == 1) "1 photo" else "${favoriteItems.size} photos",
+                            subtitle = favSub,
                             onClick = { onAlbumClick("Favorites") }
                         ),
                         UtilityItem(
                             title = screenTitle,
                             iconRes = R.drawable.ic_ms_aspect_ratio,
                             count = screenshotsCount,
-                            subtitle = if (screenshotsCount == 1) "1 item" else "$screenshotsCount items",
+                            subtitle = screenSub,
                             onClick = { onAlbumClick("Screenshots") }
                         ),
                         UtilityItem(
                             title = vidTitle,
                             iconRes = R.drawable.ic_ms_play_arrow,
                             count = videoCount,
-                            subtitle = if (videoCount == 1) "1 clip" else "$videoCount clips",
+                            subtitle = vidSub,
                             onClick = { onAlbumClick("Videos") }
                         ),
                         UtilityItem(
@@ -677,7 +691,7 @@ fun CollectionsScreen(
                                         if (viewModel.vaultAuthManager.canAuthenticateWithBiometrics(activity)) {
                                             viewModel.vaultAuthManager.authenticate(
                                                 activity = activity,
-                                                negativeButtonText = "Use PIN",
+                                                negativeButtonText = usePinText,
                                                 onSuccess = onNavigateToVault,
                                                 onNegativeButton = onNavigateToVault,
                                                 onFailure = { onNavigateToVault() }
@@ -705,12 +719,15 @@ fun CollectionsScreen(
                 val adjustSub = stringResource(R.string.tool_sub_adjust)
                 val duplicatesSub = stringResource(R.string.tool_sub_duplicates)
                 val reclaimableCleanupBytes by viewModel.totalCleanupReclaimableBytes.collectAsState()
-                val cleanUpSubtitle = remember(reclaimableCleanupBytes, duplicatesSub) {
+                val formattedFreeSize = remember(reclaimableCleanupBytes) {
                     if (reclaimableCleanupBytes > 0L) {
-                        "${android.text.format.Formatter.formatShortFileSize(context, reclaimableCleanupBytes)} can be freed"
-                    } else {
-                        duplicatesSub
-                    }
+                        android.text.format.Formatter.formatShortFileSize(context, reclaimableCleanupBytes)
+                    } else ""
+                }
+                val cleanUpSubtitle = if (reclaimableCleanupBytes > 0L) {
+                    stringResource(R.string.cleanup_can_free, formattedFreeSize)
+                } else {
+                    duplicatesSub
                 }
 
                 val tools = remember(

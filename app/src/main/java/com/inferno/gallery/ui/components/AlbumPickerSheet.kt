@@ -85,8 +85,18 @@ fun AlbumPickerSheet(
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
+                val pickerItemText = if (itemCount == 1) {
+                    stringResource(R.string.media_count_single, 1)
+                } else {
+                    stringResource(R.string.media_count_multiple, itemCount)
+                }
+                val pickerAlbumText = if (albums.size == 1) {
+                    stringResource(R.string.album_count_one)
+                } else {
+                    stringResource(R.string.album_count_many, albums.size)
+                }
                 Text(
-                    text = if (itemCount == 1) "1 item · ${albums.size} albums" else "$itemCount items · ${albums.size} albums",
+                    text = stringResource(R.string.album_picker_subtitle, pickerItemText, pickerAlbumText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp)
@@ -114,7 +124,7 @@ fun AlbumPickerSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Browse Other Folders",
+                            text = stringResource(R.string.album_picker_browse_other),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -151,11 +161,11 @@ fun AlbumPickerSheet(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Private Space",
+                                        text = stringResource(R.string.album_vault),
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
                                     )
                                     Text(
-                                        text = "Hidden · Biometric protected",
+                                        text = stringResource(R.string.vault_picker_sub),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -197,7 +207,11 @@ fun AlbumPickerSheet(
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
                                 )
                                 Text(
-                                    text = "${album.itemCount} items",
+                                    text = if (album.itemCount == 1) {
+                                        stringResource(R.string.media_count_single, 1)
+                                    } else {
+                                        stringResource(R.string.media_count_multiple, album.itemCount)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -294,11 +308,11 @@ fun AlbumPickerSheet(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.action_back)
                         )
                     }
                     Text(
-                        text = "Browse Storage",
+                        text = stringResource(R.string.browse_storage_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier
                             .weight(1f)
@@ -309,16 +323,17 @@ fun AlbumPickerSheet(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_create_new_folder),
-                            contentDescription = "Create Folder"
+                            contentDescription = stringResource(R.string.dialog_create_folder_title)
                         )
                     }
                 }
 
-                val displayPath = remember(currentBrowsingDirectory) {
+                val internalStorageLabel = stringResource(R.string.internal_storage)
+                val displayPath = remember(currentBrowsingDirectory, internalStorageLabel) {
                     val relative = currentBrowsingDirectory.absolutePath
                         .removePrefix(storageRoot.absolutePath)
                         .removePrefix("/")
-                    if (relative.isEmpty()) "Internal Storage" else "Internal Storage > " + relative.replace("/", " > ")
+                    if (relative.isEmpty()) internalStorageLabel else "$internalStorageLabel > " + relative.replace("/", " > ")
                 }
                 Text(
                     text = displayPath,
@@ -341,7 +356,7 @@ fun AlbumPickerSheet(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "No subfolders found",
+                                    text = stringResource(R.string.no_subfolders_found),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

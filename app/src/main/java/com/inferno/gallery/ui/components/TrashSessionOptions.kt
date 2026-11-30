@@ -22,9 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.inferno.gallery.R
 
 /**
  * M3 Expressive stitched tonal group inside the Trash confirmation card.
@@ -48,8 +50,8 @@ fun TrashSessionOptions(
         TrashOptionRow(
             checked = skipConfirm,
             onCheckedChange = onSkipConfirmChange,
-            title = "Quick delete this session",
-            subtitle = "Skip this prompt until app restarts",
+            title = stringResource(R.string.trash_quick_delete_title),
+            subtitle = stringResource(R.string.trash_quick_delete_sub),
             shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
             isDanger = false
         )
@@ -57,8 +59,8 @@ fun TrashSessionOptions(
         TrashOptionRow(
             checked = skipRecycleBin,
             onCheckedChange = onSkipRecycleBinChange,
-            title = "Skip Trash (permanent)",
-            subtitle = "Bypass Trash and free storage now",
+            title = stringResource(R.string.trash_skip_bin_title),
+            subtitle = stringResource(R.string.trash_skip_bin_sub),
             shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
             isDanger = true
         )

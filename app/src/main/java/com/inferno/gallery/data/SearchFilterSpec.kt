@@ -1,25 +1,27 @@
 package com.inferno.gallery.data
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.inferno.gallery.R
 import java.util.Calendar
 import java.util.TimeZone
 
-enum class SearchMediaTypeFilter(val label: String) {
-    ALL("All media"),
-    PHOTOS("Photos"),
-    VIDEOS("Videos"),
-    MOTION_PHOTOS("Motion Photos"),
-    SCREENSHOTS("Screenshots"),
-    RAW("RAW"),
-    FAVORITES("Favorites")
+enum class SearchMediaTypeFilter(val label: String, @param:StringRes val labelRes: Int) {
+    ALL("All media", R.string.filter_all_media),
+    PHOTOS("Photos", R.string.nav_photos),
+    VIDEOS("Videos", R.string.album_videos),
+    MOTION_PHOTOS("Motion Photos", R.string.search_media_motion_photos),
+    SCREENSHOTS("Screenshots", R.string.album_screenshots),
+    RAW("RAW", R.string.mode_raw),
+    FAVORITES("Favorites", R.string.album_favorites)
 }
 
-enum class SearchDatePreset(val label: String) {
-    TODAY("Today"),
-    LAST_7_DAYS("Past 7 days"),
-    LAST_30_DAYS("Past 30 days"),
-    THIS_YEAR("This year"),
-    LAST_YEAR("Last year");
+enum class SearchDatePreset(val label: String, @param:StringRes val labelRes: Int) {
+    TODAY("Today", R.string.today),
+    LAST_7_DAYS("Past 7 days", R.string.search_date_last_7_days),
+    LAST_30_DAYS("Past 30 days", R.string.search_date_last_30_days),
+    THIS_YEAR("This year", R.string.search_date_this_year),
+    LAST_YEAR("Last year", R.string.search_date_last_year);
 
     fun computeEpochSecRange(
         nowEpochSec: Long = System.currentTimeMillis() / 1000L,
@@ -63,14 +65,18 @@ enum class SearchDatePreset(val label: String) {
     }
 }
 
-enum class SearchDocumentTypeOption(val categoryKey: String, val label: String) {
-    RECEIPTS(BucketNames.DOC_RECEIPTS, "Receipts"),
-    PAYMENTS(BucketNames.DOC_PAYMENTS, "Payments"),
-    IDS(BucketNames.DOC_IDS, "IDs & Cards"),
-    NOTES(BucketNames.DOC_NOTES, "Notes"),
-    EVENTS(BucketNames.DOC_EVENTS, "Tickets & Events"),
-    BOOKS(BucketNames.DOC_BOOKS_MAGAZINES, "Books & Pages"),
-    SOCIAL(BucketNames.DOC_SOCIAL, "Social Posts")
+enum class SearchDocumentTypeOption(
+    val categoryKey: String,
+    val label: String,
+    @param:StringRes val labelRes: Int
+) {
+    RECEIPTS(BucketNames.DOC_RECEIPTS, "Receipts", R.string.doc_receipts),
+    PAYMENTS(BucketNames.DOC_PAYMENTS, "Payments", R.string.search_doc_payments),
+    IDS(BucketNames.DOC_IDS, "IDs & Cards", R.string.search_doc_ids),
+    NOTES(BucketNames.DOC_NOTES, "Notes", R.string.doc_notes),
+    EVENTS(BucketNames.DOC_EVENTS, "Tickets & Events", R.string.search_doc_events),
+    BOOKS(BucketNames.DOC_BOOKS_MAGAZINES, "Books & Pages", R.string.search_doc_books),
+    SOCIAL(BucketNames.DOC_SOCIAL, "Social Posts", R.string.search_doc_social)
 }
 
 @Immutable

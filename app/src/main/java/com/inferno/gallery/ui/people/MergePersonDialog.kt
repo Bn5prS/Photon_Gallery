@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import com.inferno.gallery.R
 import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.SpacingTokens
 
@@ -34,7 +36,7 @@ fun MergePersonDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         title = {
             Text(
-                text = "Merge people?",
+                text = stringResource(R.string.people_merge_single_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -45,12 +47,12 @@ fun MergePersonDialog(
                 verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
             ) {
                 Text(
-                    text = "Merge photos of \"$sourceName\" into \"$targetName\"? Both faces will be recognized as the same person.",
+                    text = stringResource(R.string.people_merge_single_msg, sourceName, targetName),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "This action can be undone by re-indexing faces in Settings.",
+                    text = stringResource(R.string.people_merge_undo_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
@@ -69,7 +71,7 @@ fun MergePersonDialog(
                 )
             ) {
                 Text(
-                    text = "Merge",
+                    text = stringResource(R.string.people_merge_action),
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -80,7 +82,7 @@ fun MergePersonDialog(
                 shape = MaterialTheme.shapes.extraLarge
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.action_cancel),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -104,7 +106,7 @@ fun BatchMergePersonDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         title = {
             Text(
-                text = "Merge $selectedCount people?",
+                text = stringResource(R.string.people_merge_multi_title, selectedCount),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -115,12 +117,12 @@ fun BatchMergePersonDialog(
                 verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
             ) {
                 Text(
-                    text = "Merge all $selectedCount selected people into \"$targetName\"? All photos will be grouped together as one person.",
+                    text = stringResource(R.string.people_merge_multi_msg, selectedCount, targetName),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "This action can be undone by re-indexing faces in Settings.",
+                    text = stringResource(R.string.people_merge_undo_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
@@ -139,7 +141,7 @@ fun BatchMergePersonDialog(
                 )
             ) {
                 Text(
-                    text = "Merge",
+                    text = stringResource(R.string.people_merge_action),
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -150,7 +152,7 @@ fun BatchMergePersonDialog(
                 shape = MaterialTheme.shapes.extraLarge
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.action_cancel),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -173,7 +175,7 @@ fun SamePersonCollisionDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         title = {
             Text(
-                text = "Same person?",
+                text = stringResource(R.string.people_same_person_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -184,7 +186,7 @@ fun SamePersonCollisionDialog(
                 verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
             ) {
                 Text(
-                    text = "There is already a person named \"$existingPersonName\". Would you like to merge these photos together?",
+                    text = stringResource(R.string.people_same_person_msg, existingPersonName),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -203,7 +205,7 @@ fun SamePersonCollisionDialog(
                 )
             ) {
                 Text(
-                    text = "Merge",
+                    text = stringResource(R.string.people_merge_action),
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -214,7 +216,7 @@ fun SamePersonCollisionDialog(
                 shape = MaterialTheme.shapes.extraLarge
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.action_cancel),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

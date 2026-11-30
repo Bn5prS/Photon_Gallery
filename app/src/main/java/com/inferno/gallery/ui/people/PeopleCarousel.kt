@@ -177,7 +177,7 @@ private fun PersonAvatarCard(
             if (coverFile != null && coverFile.exists()) {
                 AsyncImage(
                     model = coverFile,
-                    contentDescription = person.name ?: "Person",
+                    contentDescription = person.name ?: stringResource(R.string.person_fallback),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
@@ -197,7 +197,7 @@ private fun PersonAvatarCard(
                     } else {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                            contentDescription = "Person",
+                            contentDescription = stringResource(R.string.person_fallback),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(32.dp)
                         )

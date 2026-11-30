@@ -477,7 +477,7 @@ fun GalleryScreen(
                         modifier = Modifier.size(56.dp)
                     )
                     Text(
-                        text = "Scanning media…",
+                        text = stringResource(R.string.scanning_media),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -503,11 +503,11 @@ fun GalleryScreen(
                 else -> ImageVector.vectorResource(R.drawable.ic_ms_image)
             }
             val (title, subtitle) = when (bucketName) {
-                "Trash" -> "Trash is empty" to "Deleted photos will appear here."
-                "Favorites" -> "No favorites yet" to "Tap ❤️ on any photo to save it here."
-                "search_text", "search_smart" -> "No results found" to "No matching photos or videos found."
-                null -> "No photos yet" to "Photos and videos on your device will appear here."
-                else -> "Album is empty" to "\"$bucketName\" has no photos or videos."
+                "Trash" -> stringResource(R.string.empty_trash_title) to stringResource(R.string.empty_trash_sub)
+                "Favorites" -> stringResource(R.string.empty_favorites_title) to stringResource(R.string.empty_favorites_sub)
+                "search_text", "search_smart" -> stringResource(R.string.no_search_results) to stringResource(R.string.empty_search_sub)
+                null -> stringResource(R.string.empty_photos_title) to stringResource(R.string.empty_photos_sub)
+                else -> stringResource(R.string.empty_album_title) to stringResource(R.string.empty_album_sub, bucketName)
             }
             PhotonEmptyState(
                 icon = emptyIcon,

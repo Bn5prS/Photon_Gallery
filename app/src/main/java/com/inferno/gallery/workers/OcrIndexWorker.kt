@@ -14,6 +14,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.inferno.gallery.R
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
 import android.graphics.BitmapFactory
@@ -42,20 +43,20 @@ class OcrIndexWorker(
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
-        createForegroundInfo("Preparing…")
+        createForegroundInfo(applicationContext.getString(R.string.worker_ocr_preparing))
 
     private fun createForegroundInfo(progress: String): ForegroundInfo {
         val context = applicationContext
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Text Indexing",
+            context.getString(R.string.worker_ocr_channel_name),
             NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "Shows progress while indexing photos for text search" }
+        ).apply { description = context.getString(R.string.worker_ocr_channel_desc) }
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .createNotificationChannel(channel)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Text (OCR) Indexing")
+            .setContentTitle(context.getString(R.string.worker_ocr_notif_title))
             .setContentText(progress)
             .setSmallIcon(android.R.drawable.ic_menu_gallery)
             .setOngoing(true)
@@ -171,10 +172,10 @@ class OcrIndexWorker(
             isIndexing = true,
             progress = 0,
             total = 0,
-            currentImageName = "Initializing..."
+            currentImageName = applicationContext.getString(R.string.worker_ocr_initializing)
         )
         try {
-            safeSetForeground("Starting…")
+            safeSetForeground(applicationContext.getString(R.string.worker_ocr_starting))
 
             val db = DatabaseProvider.getDatabase(applicationContext)
             val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
@@ -228,7 +229,7 @@ class OcrIndexWorker(
                 isIndexing = true,
                 progress = alreadyIndexed,
                 total = totalImageCount,
-                currentImageName = "Starting..."
+                currentImageName = applicationContext.getString(R.string.worker_ocr_starting)
             )
 
             setProgress(workDataOf(
@@ -382,7 +383,13 @@ class OcrIndexWorker(
                             "current_image" to embedded.entity.name,
                             "recent_uris" to recentUris.toTypedArray()
                         ))
-                        safeSetForeground("$current / $totalImageCount images")
+                        safeSetForeground(
+                            applicationContext.getString(
+                                R.string.worker_ocr_images_progress,
+                                current,
+                                totalImageCount
+                            )
+                        )
                     }
 
                     flush()

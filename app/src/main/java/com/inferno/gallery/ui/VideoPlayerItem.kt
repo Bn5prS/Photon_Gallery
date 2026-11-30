@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -1172,7 +1173,7 @@ fun VideoPlayerItemWithResolvedUri(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(if (isPlaying) R.drawable.ic_ms_pause else R.drawable.ic_ms_play_arrow),
-                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1233,7 +1234,7 @@ fun VideoPlayerItemWithResolvedUri(
                     ) {
                         Icon(
                             imageVector = if (isMuted) ImageVector.vectorResource(R.drawable.ic_ms_volume_off) else ImageVector.vectorResource(R.drawable.ic_ms_volume_up),
-                            contentDescription = if (isMuted) "Unmute" else "Mute",
+                            contentDescription = stringResource(if (isMuted) R.string.cd_unmute else R.string.cd_mute),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1254,7 +1255,7 @@ fun VideoPlayerItemWithResolvedUri(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                            contentDescription = "Video Controls",
+                            contentDescription = stringResource(R.string.cd_video_controls),
                             tint = if (hasCustomSettings) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1312,7 +1313,7 @@ private fun DoubleTapSeekFeedbackPill(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "-${seconds}s",
+                    text = stringResource(R.string.video_seek_backward_s, seconds),
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum"
@@ -1320,7 +1321,7 @@ private fun DoubleTapSeekFeedbackPill(
                 )
             } else {
                 Text(
-                    text = "+${seconds}s",
+                    text = stringResource(R.string.video_seek_forward_s, seconds),
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum"

@@ -230,18 +230,20 @@ fun DisplayAndSortBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "GROUP BY",
+                            text = stringResource(R.string.group_by_header).uppercase(),
                             style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = when {
-                                !isDateSortActive -> "Date sorts only"
-                                activeGroupBy == TimelineGroupBy.Day -> "Daily headers"
-                                activeGroupBy == TimelineGroupBy.Month -> "Monthly sections"
-                                else -> "Yearly overview"
-                            },
+                            text = stringResource(
+                                when {
+                                    !isDateSortActive -> R.string.group_by_date_only
+                                    activeGroupBy == TimelineGroupBy.Day -> R.string.group_by_daily
+                                    activeGroupBy == TimelineGroupBy.Month -> R.string.group_by_monthly
+                                    else -> R.string.group_by_yearly
+                                }
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -251,19 +253,19 @@ fun DisplayAndSortBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SortPill(
-                            label = "Day",
+                            label = stringResource(R.string.group_by_day),
                             isSelected = activeGroupBy == TimelineGroupBy.Day,
                             onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Day) },
                             modifier = Modifier.weight(1f)
                         )
                         SortPill(
-                            label = "Month",
+                            label = stringResource(R.string.group_by_month),
                             isSelected = activeGroupBy == TimelineGroupBy.Month,
                             onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Month) },
                             modifier = Modifier.weight(1f)
                         )
                         SortPill(
-                            label = "Year",
+                            label = stringResource(R.string.group_by_year),
                             isSelected = activeGroupBy == TimelineGroupBy.Year,
                             onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Year) },
                             modifier = Modifier.weight(1f)

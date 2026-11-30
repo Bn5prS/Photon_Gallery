@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,7 +64,7 @@ fun FloatingTipCard(
     message: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "Quick Tip",
+    title: String? = null,
     @DrawableRes iconResId: Int = R.drawable.ic_ms_auto_fix_high,
     delayMillis: Long = 400L
 ) {
@@ -130,7 +131,7 @@ fun FloatingTipCard(
                     verticalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
                 ) {
                     Text(
-                        text = title,
+                        text = title ?: stringResource(R.string.quick_tip),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -154,7 +155,7 @@ fun FloatingTipCard(
                         modifier = Modifier.height(36.dp)
                     ) {
                         Text(
-                            text = "Got it",
+                            text = stringResource(R.string.tip_got_it),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -166,7 +167,7 @@ fun FloatingTipCard(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                            contentDescription = "Dismiss",
+                            contentDescription = stringResource(R.string.cd_dismiss),
                             modifier = Modifier.size(IconSizeTokens.S),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )

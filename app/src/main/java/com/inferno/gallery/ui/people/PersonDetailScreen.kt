@@ -197,7 +197,7 @@ fun PersonDetailScreen(
                     }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_error_msg, e.message ?: ""), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -226,7 +226,7 @@ fun PersonDetailScreen(
             onDismissRequest = { showFeaturePhotoPicker = false },
             onPhotoSelected = { media ->
                 viewModel.setMediaAsCover(personId, media.id)
-                Toast.makeText(context, "Feature photo updated", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(R.string.toast_feature_photo_updated), Toast.LENGTH_SHORT).show()
                 showFeaturePhotoPicker = false
             }
         )
@@ -271,7 +271,7 @@ fun PersonDetailScreen(
                         strokeWidth = 3.dp
                     )
                     Text(
-                        text = "Merging groups...",
+                        text = stringResource(R.string.people_merging_groups),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -282,7 +282,7 @@ fun PersonDetailScreen(
 
     val currentCollision = collisionTarget
     if (currentCollision != null) {
-        val targetName = currentCollision.name ?: "Person #${currentCollision.id}"
+        val targetName = currentCollision.name ?: stringResource(R.string.search_filter_person_numbered, currentCollision.id)
         SamePersonCollisionDialog(
             existingPersonName = targetName,
             onDismissRequest = { if (!isMerging) collisionTarget = null },
@@ -292,10 +292,10 @@ fun PersonDetailScreen(
                     isMerging = false
                     collisionTarget = null
                     if (success) {
-                        Toast.makeText(context, "Merged into $targetName", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merged_into, targetName), Toast.LENGTH_SHORT).show()
                         onBack()
                     } else {
-                        Toast.makeText(context, "Failed to merge person", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merge_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -321,8 +321,8 @@ fun PersonDetailScreen(
 
     val currentCandidate = mergeCandidate
     if (currentCandidate != null) {
-        val sourceName = person?.name ?: "Person #$personId"
-        val targetName = currentCandidate.name ?: "Person #${currentCandidate.id}"
+        val sourceName = person?.name ?: stringResource(R.string.search_filter_person_numbered, personId)
+        val targetName = currentCandidate.name ?: stringResource(R.string.search_filter_person_numbered, currentCandidate.id)
         MergePersonDialog(
             sourceName = sourceName,
             targetName = targetName,
@@ -333,10 +333,10 @@ fun PersonDetailScreen(
                     isMerging = false
                     mergeCandidate = null
                     if (success) {
-                        Toast.makeText(context, "Merged into $targetName", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merged_into, targetName), Toast.LENGTH_SHORT).show()
                         onBack()
                     } else {
-                        Toast.makeText(context, "Failed to merge person", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_merge_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -353,17 +353,22 @@ fun PersonDetailScreen(
             onSelectTargetPerson = { target ->
                 showMovePhotosPicker = false
                 val count = selectedMediaIds.size
-                val targetName = target.name ?: "Person #${target.id}"
+                val targetName = target.name ?: resources.getString(R.string.search_filter_person_numbered, target.id)
                 viewModel.moveMediaToPerson(
                     sourcePersonId = personId,
                     targetPersonId = target.id,
                     mediaIds = selectedMediaIds.toList()
                 ) { success ->
                     if (success) {
-                        Toast.makeText(context, "Moved $count photo(s) to $targetName", Toast.LENGTH_SHORT).show()
+                        val msg = if (count == 1) {
+                            resources.getString(R.string.toast_moved_photos_to_person_one, targetName)
+                        } else {
+                            resources.getString(R.string.toast_moved_photos_to_person_many, count, targetName)
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         selectedMediaIds = emptySet()
                     } else {
-                        Toast.makeText(context, "Failed to move photos", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_move_photos_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
             },
@@ -376,10 +381,15 @@ fun PersonDetailScreen(
                     mediaIds = selectedMediaIds.toList()
                 ) { success ->
                     if (success) {
-                        Toast.makeText(context, "Moved $count photo(s) to $newName", Toast.LENGTH_SHORT).show()
+                        val msg = if (count == 1) {
+                            resources.getString(R.string.toast_moved_photos_to_person_one, newName)
+                        } else {
+                            resources.getString(R.string.toast_moved_photos_to_person_many, count, newName)
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         selectedMediaIds = emptySet()
                     } else {
-                        Toast.makeText(context, "Failed to move photos", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.toast_move_photos_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -487,7 +497,12 @@ fun PersonDetailScreen(
                         onClick = {
                             showRemovePhotosDialog = false
                             viewModel.removeMediaFromPerson(personId, idsSnapshot)
-                            Toast.makeText(context, "Removed $count photo(s) from this cluster", Toast.LENGTH_SHORT).show()
+                            val msg = if (count == 1) {
+                                resources.getString(R.string.toast_removed_from_cluster_one)
+                            } else {
+                                resources.getString(R.string.toast_removed_from_cluster_many, count)
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             selectedMediaIds = emptySet()
                         },
                         shape = ShapeLarge,
@@ -670,7 +685,7 @@ fun PersonDetailScreen(
                 title = {
                     if (isSelectionMode) {
                         Text(
-                            text = "${selectedMediaIds.size} selected",
+                            text = stringResource(R.string.selected_count, selectedMediaIds.size),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -690,7 +705,9 @@ fun PersonDetailScreen(
                             imageVector = ImageVector.vectorResource(
                                 if (isSelectionMode) R.drawable.ic_ms_close else R.drawable.ic_ms_arrow_back
                             ),
-                            contentDescription = if (isSelectionMode) "Clear selection" else "Back",
+                            contentDescription = stringResource(
+                                if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back
+                            ),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(IconSizeTokens.L)
                         )
@@ -704,7 +721,7 @@ fun PersonDetailScreen(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_swap_horiz),
-                                contentDescription = "Move to different cluster",
+                                contentDescription = stringResource(R.string.people_cd_move_cluster),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(IconSizeTokens.L)
                             )
@@ -716,7 +733,7 @@ fun PersonDetailScreen(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_remove),
-                                contentDescription = "Remove from cluster",
+                                contentDescription = stringResource(R.string.people_cd_remove_cluster),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(IconSizeTokens.L)
                             )
@@ -770,7 +787,9 @@ fun PersonDetailScreen(
                                     imageVector = ImageVector.vectorResource(
                                         if (p.isFavorite) R.drawable.ic_ms_star_filled else R.drawable.ic_ms_star
                                     ),
-                                    contentDescription = if (p.isFavorite) "Remove from favorites" else "Add to favorites",
+                                    contentDescription = stringResource(
+                                        if (p.isFavorite) R.string.people_cd_remove_favorite else R.string.people_cd_add_favorite
+                                    ),
                                     tint = if (p.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(IconSizeTokens.L)
                                 )
@@ -780,7 +799,7 @@ fun PersonDetailScreen(
                                 IconButton(onClick = { showMenu = true }) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
-                                        contentDescription = "More options",
+                                        contentDescription = stringResource(R.string.cd_more_options),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(IconSizeTokens.L)
                                     )
@@ -795,7 +814,9 @@ fun PersonDetailScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = if (p.name.isNullOrBlank()) "Add name" else "Rename",
+                                                text = stringResource(
+                                                    if (p.name.isNullOrBlank()) R.string.people_add_name else R.string.people_rename
+                                                ),
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         },
@@ -815,7 +836,7 @@ fun PersonDetailScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = "Change feature photo",
+                                                text = stringResource(R.string.people_change_feature_photo),
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         },
@@ -836,7 +857,7 @@ fun PersonDetailScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = "Merge with another person",
+                                                text = stringResource(R.string.people_merge_with_another),
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         },
@@ -857,7 +878,7 @@ fun PersonDetailScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = "Hide from People",
+                                                text = stringResource(R.string.people_hide_from_people),
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         },
@@ -1003,7 +1024,7 @@ fun PersonDetailScreen(
                             if (coverFile != null && coverFile.exists()) {
                                 AsyncImage(
                                     model = coverFile,
-                                    contentDescription = person?.name ?: "Person",
+                                    contentDescription = person?.name ?: stringResource(R.string.person_fallback),
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -1056,14 +1077,18 @@ fun PersonDetailScreen(
                             )
                             Spacer(modifier = Modifier.width(SpacingTokens.S))
                             Text(
-                                text = "Add name",
+                                text = stringResource(R.string.people_add_name),
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
                     }
 
                     Text(
-                        text = "${mediaList.size} ${if (mediaList.size == 1) "photo" else "photos"}",
+                        text = if (mediaList.size == 1) {
+                            stringResource(R.string.photo_count_single, mediaList.size)
+                        } else {
+                            stringResource(R.string.photo_count_multiple, mediaList.size)
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1132,7 +1157,7 @@ fun PersonDetailScreen(
                 shadowElevation = 8.dp
             ) {
                 Text(
-                    text = "$gridCols columns",
+                    text = stringResource(R.string.columns_count, gridCols),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -1164,7 +1189,7 @@ fun PersonDetailScreen(
             // Share
             com.inferno.gallery.ui.components.LayeredToolTile(
                 icon = ImageVector.vectorResource(R.drawable.ic_ms_share),
-                contentDescription = "Share",
+                contentDescription = stringResource(R.string.action_share),
                 onClick = {
                     if (selectedMedia.isNotEmpty()) {
                         coroutineScope.launch {
@@ -1181,7 +1206,7 @@ fun PersonDetailScreen(
             // Copy
             com.inferno.gallery.ui.components.LayeredToolTile(
                 icon = ImageVector.vectorResource(R.drawable.ic_ms_content_copy),
-                contentDescription = "Copy",
+                contentDescription = stringResource(R.string.action_copy),
                 onClick = { showCopySheet = true },
                 tileShape = com.inferno.gallery.ui.components.LayeredToolPillDefaults.segmentShape(1, 6),
                 modifier = Modifier.weight(1f)
@@ -1190,7 +1215,7 @@ fun PersonDetailScreen(
             // Move
             com.inferno.gallery.ui.components.LayeredToolTile(
                 icon = ImageVector.vectorResource(R.drawable.ic_ms_drive_file_move),
-                contentDescription = "Move",
+                contentDescription = stringResource(R.string.action_move),
                 onClick = { showMoveSheet = true },
                 tileShape = com.inferno.gallery.ui.components.LayeredToolPillDefaults.segmentShape(2, 6),
                 modifier = Modifier.weight(1f)
@@ -1204,7 +1229,7 @@ fun PersonDetailScreen(
             ) {
                 com.inferno.gallery.ui.components.LayeredToolTile(
                     icon = ImageVector.vectorResource(R.drawable.ic_ms_add),
-                    contentDescription = "Create",
+                    contentDescription = stringResource(R.string.action_create),
                     onClick = { createMenuExpanded = true },
                     tileShape = com.inferno.gallery.ui.components.LayeredToolPillDefaults.segmentShape(3, 6),
                     modifier = Modifier.fillMaxSize()
@@ -1227,7 +1252,7 @@ fun PersonDetailScreen(
                                 val uris = selectedMedia.map { it.uriString }
                                 onCreateCollage?.invoke(uris)
                             } else {
-                                Toast.makeText(context, "Collage supports up to 8 images", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.toast_collage_max_8), Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
@@ -1245,7 +1270,7 @@ fun PersonDetailScreen(
                                 val uris = selectedMedia.map { it.uriString }
                                 onCreateStitch?.invoke(uris)
                             } else {
-                                Toast.makeText(context, "Select between 2 and 10 images to stitch", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.toast_stitch_range_2_10), Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
@@ -1255,7 +1280,7 @@ fun PersonDetailScreen(
             // Delete
             com.inferno.gallery.ui.components.LayeredToolTile(
                 icon = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                contentDescription = "Delete",
+                contentDescription = stringResource(R.string.action_delete),
                 tint = com.inferno.gallery.ui.theme.LocalHarmonizedColors.current.error,
                 onClick = {
                     if (confirmDeleteEnabled) {
@@ -1276,7 +1301,7 @@ fun PersonDetailScreen(
             ) {
                 com.inferno.gallery.ui.components.LayeredToolTile(
                     icon = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
-                    contentDescription = "More",
+                    contentDescription = stringResource(R.string.cd_more),
                     onClick = { moreMenuExpanded = true },
                     tileShape = com.inferno.gallery.ui.components.LayeredToolPillDefaults.segmentShape(5, 6),
                     modifier = Modifier.fillMaxSize()
@@ -1393,7 +1418,7 @@ private fun PersonMediaTile(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                            contentDescription = "Selected",
+                            contentDescription = stringResource(R.string.cd_selected),
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1413,7 +1438,7 @@ private fun PersonMediaTile(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                            contentDescription = "Video",
+                            contentDescription = stringResource(R.string.cd_video),
                             tint = MaterialTheme.colorScheme.surfaceContainerLowest,
                             modifier = Modifier.size(IconSizeTokens.S)
                         )

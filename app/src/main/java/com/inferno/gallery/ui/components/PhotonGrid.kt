@@ -889,7 +889,7 @@ fun OptimizedThumbnailCell(
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_burst_mode),
-                        contentDescription = "Photo stack",
+                        contentDescription = stringResource(R.string.stack_popup_title),
                         tint = Color.White,
                         modifier = Modifier.size(iconSize)
                     )
@@ -939,7 +939,7 @@ fun OptimizedThumbnailCell(
             ) {
                 Icon(
                     imageVector = checkIconVector,
-                    contentDescription = "Selected",
+                    contentDescription = stringResource(R.string.cd_selected),
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(checkIconSize)
                 )
@@ -978,7 +978,7 @@ fun OptimizedThumbnailCell(
             ) {
                 Icon(
                     imageVector = favoriteIconVector,
-                    contentDescription = "Favorite",
+                    contentDescription = stringResource(R.string.cd_favorite),
                     tint = com.inferno.gallery.ui.theme.LocalHarmonizedColors.current.favorite,
                     modifier = Modifier.size(heartSize)
                 )
@@ -1003,43 +1003,43 @@ fun SearchMatchBadge(
     val config = when (matchType) {
         "OCR" -> MatchBadgeConfig(
             R.drawable.ic_ms_text_fields,
-            "OCR",
+            stringResource(R.string.match_badge_ocr),
             MaterialTheme.colorScheme.tertiaryContainer,
             MaterialTheme.colorScheme.onTertiaryContainer
         )
         "NAME" -> MatchBadgeConfig(
             R.drawable.ic_ms_description,
-            "Name",
+            stringResource(R.string.match_badge_name),
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer
         )
         "FORMAT" -> MatchBadgeConfig(
             R.drawable.ic_ms_image,
-            matchSnippet?.take(8) ?: "Format",
+            matchSnippet?.take(8) ?: stringResource(R.string.match_badge_format),
             MaterialTheme.colorScheme.surfaceContainerHighest,
             MaterialTheme.colorScheme.onSurface
         )
         "SEMANTIC" -> MatchBadgeConfig(
             R.drawable.ic_ms_auto_fix_high,
-            "Semantic",
+            stringResource(R.string.match_badge_semantic),
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer
         )
         "ALBUM" -> MatchBadgeConfig(
             R.drawable.ic_ms_photo_album,
-            "Album",
+            stringResource(R.string.match_badge_album),
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant
         )
         "LOCATION" -> MatchBadgeConfig(
             R.drawable.ic_ms_location_on,
-            "Location",
+            stringResource(R.string.match_badge_location),
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer
         )
         "DATE" -> MatchBadgeConfig(
             R.drawable.ic_ms_calendar_month,
-            "Date",
+            stringResource(R.string.match_badge_date),
             MaterialTheme.colorScheme.surfaceContainerHigh,
             MaterialTheme.colorScheme.onSurface
         )
