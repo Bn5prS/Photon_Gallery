@@ -113,11 +113,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class CleanerTab(val label: String) {
-    ALL("All"),
-    SIMILAR("Similar"),
-    EXACT("Exact"),
-    BLURRY("Blurry")
+private enum class CleanerTab(
+    @param:androidx.annotation.StringRes val labelRes: Int,
+    @param:androidx.annotation.StringRes val emptySubRes: Int
+) {
+    ALL(R.string.cleaner_tab_all, R.string.cleaner_empty_clean_sub),
+    SIMILAR(R.string.cleaner_tab_similar, R.string.cleaner_empty_tab_sub_similar),
+    EXACT(R.string.cleaner_tab_exact, R.string.cleaner_empty_tab_sub_exact),
+    BLURRY(R.string.cleaner_tab_blurry, R.string.cleaner_empty_tab_sub_blurry)
 }
 
 private data class InspectPhotoTarget(
@@ -257,7 +260,10 @@ fun DuplicateCleanerScreen(
                         )
                         if (hasAnyFindings) {
                             Text(
-                                text = "${Formatter.formatShortFileSize(context, totalReclaimableAvailable)} reclaimable",
+                                text = stringResource(
+                                    R.string.cleaner_reclaimable,
+                                    Formatter.formatShortFileSize(context, totalReclaimableAvailable)
+                                ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
@@ -275,7 +281,7 @@ fun DuplicateCleanerScreen(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.cd_back),
                             modifier = Modifier.size(IconSizeTokens.L)
                         )
                     }
@@ -300,7 +306,7 @@ fun DuplicateCleanerScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Smart Select",
+                                    text = stringResource(R.string.cleaner_smart_select),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1
                                 )
@@ -327,7 +333,7 @@ fun DuplicateCleanerScreen(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                                contentDescription = "Rescan",
+                                contentDescription = stringResource(R.string.cd_rescan),
                                 modifier = Modifier.size(IconSizeTokens.L)
                             )
                         }
@@ -377,14 +383,14 @@ fun DuplicateCleanerScreen(
                                 ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                        contentDescription = "Clear selection",
+                                        contentDescription = stringResource(R.string.cd_clear_selection),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
                                 Column {
                                     Text(
-                                        text = "${selectedItemIds.size} selected",
+                                        text = stringResource(R.string.selected_count, selectedItemIds.size),
                                         style = MaterialTheme.typography.titleSmall.copy(
                                             fontWeight = FontWeight.Bold,
                                             fontFeatureSettings = "tnum"
@@ -392,7 +398,10 @@ fun DuplicateCleanerScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Free ${Formatter.formatShortFileSize(context, selectedReclaimableBytes)}",
+                                        text = stringResource(
+                                            R.string.cleaner_free_size,
+                                            Formatter.formatShortFileSize(context, selectedReclaimableBytes)
+                                        ),
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -445,7 +454,7 @@ fun DuplicateCleanerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = state.stage.ifBlank { "Analyzing library…" },
+                            text = state.stage.ifBlank { stringResource(R.string.cleaner_stage_analyzing_lib) },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -520,7 +529,7 @@ fun DuplicateCleanerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = tab.label,
+                                    text = stringResource(tab.labelRes),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -579,16 +588,21 @@ fun DuplicateCleanerScreen(
                             }
 
                             Text(
-                                text = "Scanning library…",
+                                text = stringResource(R.string.cleaner_stage_scanning_lib),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
 
                             Text(
                                 text = if (state.total > 0) {
-                                    "${state.stage.ifBlank { "Analyzing" }} (${state.processed} of ${state.total})"
+                                    stringResource(
+                                        R.string.cleaner_stage_progress,
+                                        state.stage.ifBlank { stringResource(R.string.cleaner_stage_analyzing) },
+                                        state.processed,
+                                        state.total
+                                    )
                                 } else {
-                                    "Checking duplicates, burst shots, and blurry photos offline"
+                                    stringResource(R.string.cleaner_scanning_offline_sub)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -617,11 +631,15 @@ fun DuplicateCleanerScreen(
                     } else {
                         PhotonEmptyState(
                             icon = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
-                            title = if (hasAnyFindings) "None in ${activeTab.label}" else "Library looks clean",
-                            subtitle = if (hasAnyFindings) {
-                                "No ${activeTab.label.lowercase()} items detected."
+                            title = if (hasAnyFindings) {
+                                stringResource(R.string.cleaner_empty_tab_title, stringResource(activeTab.labelRes))
                             } else {
-                                "No duplicate, burst, or blurry shots found."
+                                stringResource(R.string.cleaner_empty_clean_title)
+                            },
+                            subtitle = if (hasAnyFindings) {
+                                stringResource(activeTab.emptySubRes)
+                            } else {
+                                stringResource(R.string.cleaner_empty_clean_sub)
                             }
                         )
                     }
@@ -641,8 +659,8 @@ fun DuplicateCleanerScreen(
                         if (multipleSectionsVisible) {
                             item(key = "section_similar") {
                                 QuietSectionHeader(
-                                    title = "Similar & burst",
-                                    trailing = "${similarGroups.size} groups"
+                                    title = stringResource(R.string.cleaner_section_similar),
+                                    trailing = stringResource(R.string.cleaner_groups_count, similarGroups.size)
                                 )
                             }
                         }
@@ -660,12 +678,14 @@ fun DuplicateCleanerScreen(
                         if (multipleSectionsVisible) {
                             item(key = "section_exact") {
                                 QuietSectionHeader(
-                                    title = "Exact copies",
-                                    trailing = "${exactDuplicates.size} sets"
+                                    title = stringResource(R.string.cleaner_section_exact),
+                                    trailing = stringResource(R.string.cleaner_sets_count, exactDuplicates.size)
                                 )
                             }
                         }
                         items(exactDuplicates, key = { it.fileHash }) { group ->
+                            val badgeOriginalCopy = stringResource(R.string.cleaner_badge_original_copy)
+                            val badgeExactCopy = stringResource(R.string.cleaner_badge_exact_copy)
                             ExactDuplicateSection(
                                 group = group,
                                 selectedItemIds = selectedItemIds,
@@ -673,7 +693,7 @@ fun DuplicateCleanerScreen(
                                 onInspect = { item, isKeep ->
                                     inspectingPhoto = InspectPhotoTarget(
                                         item = item,
-                                        badge = if (isKeep) "Original copy" else "Exact copy"
+                                        badge = if (isKeep) badgeOriginalCopy else badgeExactCopy
                                     )
                                 }
                             )
@@ -684,8 +704,12 @@ fun DuplicateCleanerScreen(
                         if (multipleSectionsVisible) {
                             item(key = "section_blurry") {
                                 QuietSectionHeader(
-                                    title = "Blurry shots",
-                                    trailing = "${blurryPhotos.size} photos"
+                                    title = stringResource(R.string.cleaner_section_blurry),
+                                    trailing = if (blurryPhotos.size == 1) {
+                                        stringResource(R.string.photo_count_single, blurryPhotos.size)
+                                    } else {
+                                        stringResource(R.string.photo_count_multiple, blurryPhotos.size)
+                                    }
                                 )
                             }
                         }
@@ -694,6 +718,7 @@ fun DuplicateCleanerScreen(
                             items = blurryRows,
                             key = { row -> "blurry_row_${row.first().item.id}" }
                         ) { rowItems ->
+                            val badgeLowSharpness = stringResource(R.string.cleaner_badge_low_sharpness)
                             BlurryPhotoRow(
                                 rowItems = rowItems,
                                 selectedItemIds = selectedItemIds,
@@ -703,7 +728,7 @@ fun DuplicateCleanerScreen(
                                         item = entry.item,
                                         pixelCount = entry.pixelCount,
                                         sharpness = entry.sharpness,
-                                        badge = "Low sharpness"
+                                        badge = badgeLowSharpness
                                     )
                                 }
                             )
@@ -716,6 +741,7 @@ fun DuplicateCleanerScreen(
 
     // Side-by-Side Comparison Sheet for Similar / Burst groups
     comparingGroup?.let { (group, initialCandidateId) ->
+        val badgeBestShot = stringResource(R.string.stack_best_shot_cover)
         SimilarComparisonSheet(
             group = group,
             initialCandidateId = initialCandidateId,
@@ -726,7 +752,7 @@ fun DuplicateCleanerScreen(
                     item = entry.item,
                     pixelCount = entry.pixelCount,
                     sharpness = entry.sharpness,
-                    badge = if (entry.isBestShot) "Best Shot" else null
+                    badge = if (entry.isBestShot) badgeBestShot else null
                 )
             },
             onDismiss = { comparingGroup = null }
@@ -760,13 +786,17 @@ fun DuplicateCleanerScreen(
             },
             title = {
                 Text(
-                    text = if (count == 1) "Move 1 photo to Trash?" else "Move $count photos to Trash?",
+                    text = if (count == 1) {
+                        stringResource(R.string.cleaner_confirm_trash_one)
+                    } else {
+                        stringResource(R.string.cleaner_confirm_trash_many, count)
+                    },
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                 )
             },
             text = {
                 Text(
-                    text = "This will free up $sizeStr. You can still restore these items from Trash later.",
+                    text = stringResource(R.string.cleaner_confirm_trash_sub, sizeStr),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -860,7 +890,11 @@ private fun SimilarGroupSection(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = if (group.isBurst) "Burst · ${group.items.size}" else "${group.items.size} similar",
+                        text = if (group.isBurst) {
+                            stringResource(R.string.cleaner_burst_count, group.items.size)
+                        } else {
+                            stringResource(R.string.cleaner_similar_count, group.items.size)
+                        },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -882,7 +916,7 @@ private fun SimilarGroupSection(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "Compare",
+                        text = stringResource(R.string.cleaner_action_compare),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
@@ -914,7 +948,7 @@ private fun SimilarGroupSection(
                         uri = item.resolvedUri,
                         contentDescription = item.name,
                         isSelectedForTrash = isSelected,
-                        topBadge = if (entry.isBestShot && !isSelected) "Best" else null,
+                        topBadge = if (entry.isBestShot && !isSelected) stringResource(R.string.cleaner_badge_best) else null,
                         isPrimaryBadge = entry.isBestShot,
                         primaryLine = line1,
                         secondaryLine = line2,
@@ -959,12 +993,15 @@ private fun ExactDuplicateSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${group.items.size} exact copies",
+                    text = stringResource(R.string.cleaner_exact_copies_count, group.items.size),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Free ${Formatter.formatShortFileSize(context, reclaimableBytes)}",
+                    text = stringResource(
+                        R.string.cleaner_free_size,
+                        Formatter.formatShortFileSize(context, reclaimableBytes)
+                    ),
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -980,7 +1017,7 @@ private fun ExactDuplicateSection(
                 items(group.items, key = { it.id }) { item ->
                     val isSelected = item.id in selectedItemIds
                     val isOriginal = item == group.items.first()
-                    val folderLabel = item.bucketName.ifBlank { "Device" }
+                    val folderLabel = item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) }
                     val dateLabel = formatShortDate(item.dateAdded)
                     val metaLine = listOf(
                         Formatter.formatShortFileSize(context, item.size),
@@ -991,7 +1028,7 @@ private fun ExactDuplicateSection(
                         uri = item.resolvedUri,
                         contentDescription = item.name,
                         isSelectedForTrash = isSelected,
-                        topBadge = if (isOriginal && !isSelected) "Keep" else null,
+                        topBadge = if (isOriginal && !isSelected) stringResource(R.string.cleaner_badge_keep) else null,
                         isPrimaryBadge = isOriginal,
                         primaryLine = folderLabel,
                         secondaryLine = metaLine,
@@ -1161,7 +1198,7 @@ private fun CleanupPhotoColumnTile(
                 if (isSelectedForTrash) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                        contentDescription = "Marked for Trash",
+                        contentDescription = stringResource(R.string.cleaner_cd_marked_trash),
                         tint = MaterialTheme.colorScheme.onError,
                         modifier = Modifier.size(14.dp)
                     )
@@ -1237,19 +1274,19 @@ private fun SimilarComparisonSheet(
             ) {
                 Column {
                     Text(
-                        text = "Compare shots",
+                        text = stringResource(R.string.cleaner_compare_title),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Tap a photo to zoom · ${group.items.size} in group",
+                        text = stringResource(R.string.cleaner_compare_sub, group.items.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 TextButton(onClick = onDismiss) {
                     Text(
-                        text = "Done",
+                        text = stringResource(R.string.action_done),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
@@ -1263,7 +1300,7 @@ private fun SimilarComparisonSheet(
                 ComparePhotoPanel(
                     entry = bestShot,
                     peer = activeCandidate,
-                    label = "Best Shot",
+                    label = stringResource(R.string.stack_best_shot_cover),
                     isHighlightedBest = true,
                     isSelectedForTrash = bestShot.item.id in selectedItemIds,
                     onToggleTrash = { onToggleSelection(bestShot.item) },
@@ -1273,7 +1310,7 @@ private fun SimilarComparisonSheet(
                 ComparePhotoPanel(
                     entry = activeCandidate,
                     peer = bestShot,
-                    label = "Candidate",
+                    label = stringResource(R.string.cleaner_candidate),
                     isHighlightedBest = false,
                     isSelectedForTrash = activeCandidate.item.id in selectedItemIds,
                     onToggleTrash = { onToggleSelection(activeCandidate.item) },
@@ -1405,18 +1442,18 @@ private fun ComparePhotoPanel(
             // Crisp comparison specs (winning metrics highlighted subtly in primary)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 CompareSpecRow(
-                    key = "Size",
+                    key = stringResource(R.string.cleaner_spec_size),
                     value = Formatter.formatShortFileSize(context, entry.item.size),
                     highlight = false
                 )
                 CompareSpecRow(
-                    key = "Detail",
+                    key = stringResource(R.string.cleaner_spec_detail),
                     value = "$mpText · $sharpnessWord",
                     highlight = isSharper || isHigherRes
                 )
                 CompareSpecRow(
-                    key = "Folder",
-                    value = entry.item.bucketName.ifBlank { "Device" },
+                    key = stringResource(R.string.cleaner_spec_folder),
+                    value = entry.item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) },
                     highlight = false
                 )
             }
@@ -1442,7 +1479,7 @@ private fun ComparePhotoPanel(
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = if (isSelectedForTrash) "Trash" else "Keep",
+                    text = stringResource(if (isSelectedForTrash) R.string.cleaner_action_trash else R.string.cleaner_badge_keep),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1
                 )
@@ -1523,7 +1560,7 @@ private fun CleanupInspectSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     val meta = buildList {
-                        add(target.item.bucketName.ifBlank { "Device" })
+                        add(target.item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) })
                         add(Formatter.formatShortFileSize(context, target.item.size))
                         formatMegapixels(target.pixelCount).takeIf { it.isNotBlank() }?.let { add(it) }
                         formatSharpnessWord(target.sharpness).takeIf { it.isNotBlank() }?.let { add(it) }
@@ -1538,7 +1575,7 @@ private fun CleanupInspectSheet(
                     )
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Close")
+                    Text(stringResource(R.string.action_close))
                 }
             }
 
@@ -1630,7 +1667,7 @@ private fun CleanupInspectSheet(
                             .padding(10.dp)
                     ) {
                         Text(
-                            text = String.format(Locale.US, "%.1f× · Reset", zoomScale),
+                            text = stringResource(R.string.cleaner_zoom_reset, zoomScale),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
@@ -1662,7 +1699,9 @@ private fun CleanupInspectSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isSelectedForTrash) "Keep this photo" else "Mark for Trash",
+                    text = stringResource(
+                        if (isSelectedForTrash) R.string.cleaner_keep_this_photo else R.string.cleaner_mark_for_trash
+                    ),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                 )
             }
@@ -1677,10 +1716,11 @@ private fun formatMegapixels(pixelCount: Long): String {
     return String.format(Locale.US, "%.1f MP", pixelCount / 1_000_000.0)
 }
 
+@Composable
 private fun formatSharpnessWord(sharpness: Float): String = when {
-    sharpness >= 32f -> "Crisp"
-    sharpness >= 16f -> "Good"
-    sharpness > 0f -> "Soft"
+    sharpness >= 32f -> stringResource(R.string.cleaner_sharpness_crisp)
+    sharpness >= 16f -> stringResource(R.string.cleaner_sharpness_good)
+    sharpness > 0f -> stringResource(R.string.cleaner_sharpness_soft)
     else -> ""
 }
 

@@ -1,7 +1,9 @@
 package com.inferno.gallery.ui.theme
 
+import androidx.annotation.StringRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import com.inferno.gallery.R
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 
@@ -21,6 +23,7 @@ import com.materialkolor.dynamicColorScheme
 data class PresetThemePalette(
     val id: String,
     val name: String,
+    @param:StringRes val nameRes: Int,
     val quadrantColors: List<Color>,
     val lightColorScheme: ColorScheme,
     val darkColorScheme: ColorScheme,
@@ -59,6 +62,7 @@ data class PresetThemePalette(
 private fun createPresetPalette(
     id: String,
     name: String,
+    @StringRes nameRes: Int,
     seedColor: Color,
     quadrantColors: List<Color>,
 ): PresetThemePalette {
@@ -77,6 +81,7 @@ private fun createPresetPalette(
     return PresetThemePalette(
         id = id,
         name = name,
+        nameRes = nameRes,
         quadrantColors = quadrantColors,
         lightColorScheme = light,
         darkColorScheme = dark,
@@ -90,6 +95,7 @@ object ThemePalettes {
     val DefaultPhotonBlue = createPresetPalette(
         id = "default_blue",
         name = "Photon Blue",
+        nameRes = R.string.palette_photon_blue,
         seedColor = Color(0xFF0066FF),
         quadrantColors = listOf(
             Color(0xFF82B1FF), // Bright Royal Blue
@@ -102,6 +108,7 @@ object ThemePalettes {
     val SkyBlue = createPresetPalette(
         id = "sky_blue",
         name = "Sky Blue",
+        nameRes = R.string.palette_sky_blue,
         seedColor = Color(0xFF0288D1),
         quadrantColors = listOf(
             Color(0xFF81D4FA), // Clear Summer Sky
@@ -114,6 +121,7 @@ object ThemePalettes {
     val SunnyYellow = createPresetPalette(
         id = "sunny_yellow",
         name = "Sunny Yellow",
+        nameRes = R.string.palette_sunny_yellow,
         seedColor = Color(0xFFFFB300),
         quadrantColors = listOf(
             Color(0xFFFFEE58), // Bright Sunny Lemon
@@ -126,6 +134,7 @@ object ThemePalettes {
     val PurplePink = createPresetPalette(
         id = "purple_pink",
         name = "Purple Pink",
+        nameRes = R.string.palette_purple_pink,
         seedColor = Color(0xFFE91E63),
         quadrantColors = listOf(
             Color(0xFFFF80AB), // Neon Pink
@@ -139,6 +148,7 @@ object ThemePalettes {
     val RichGold = createPresetPalette(
         id = "rich_gold",
         name = "Rich Gold",
+        nameRes = R.string.palette_rich_gold,
         seedColor = Color(0xFFD4AF37),
         quadrantColors = listOf(
             Color(0xFFFFE082), // Shimmering Gold
@@ -151,6 +161,7 @@ object ThemePalettes {
     val EmeraldMint = createPresetPalette(
         id = "emerald_mint",
         name = "Emerald Mint",
+        nameRes = R.string.palette_emerald_mint,
         seedColor = Color(0xFF00C853),
         quadrantColors = listOf(
             Color(0xFF69F0AE), // Crisp Mint
@@ -163,6 +174,7 @@ object ThemePalettes {
     val CrimsonRuby = createPresetPalette(
         id = "crimson_ruby",
         name = "Crimson Ruby",
+        nameRes = R.string.palette_crimson_ruby,
         seedColor = Color(0xFFD32F2F),
         quadrantColors = listOf(
             Color(0xFFFF5252), // Bright Ruby Coral
@@ -175,6 +187,7 @@ object ThemePalettes {
     val SunsetOrange = createPresetPalette(
         id = "sunset_orange",
         name = "Sunset Orange",
+        nameRes = R.string.palette_sunset_orange,
         seedColor = Color(0xFFFF6D00),
         quadrantColors = listOf(
             Color(0xFFFFAB40), // Juicy Tangerine
@@ -188,6 +201,7 @@ object ThemePalettes {
     val RoyalAmethyst = createPresetPalette(
         id = "royal_amethyst",
         name = "Royal Amethyst",
+        nameRes = R.string.palette_royal_amethyst,
         seedColor = Color(0xFF7C4DFF),
         quadrantColors = listOf(
             Color(0xFFB388FF), // Electric Lavender
@@ -200,6 +214,7 @@ object ThemePalettes {
     val AquaTurquoise = createPresetPalette(
         id = "aqua_turquoise",
         name = "Aqua Turquoise",
+        nameRes = R.string.palette_aqua_turquoise,
         seedColor = Color(0xFF00B4D8),
         quadrantColors = listOf(
             Color(0xFF84FFFF), // Seafoam Aqua
@@ -212,6 +227,7 @@ object ThemePalettes {
     val ElectricLime = createPresetPalette(
         id = "electric_lime",
         name = "Electric Lime",
+        nameRes = R.string.palette_electric_lime,
         seedColor = Color(0xFFAEEA00),
         quadrantColors = listOf(
             Color(0xFFEEFF41), // Luminous Citron
@@ -224,6 +240,7 @@ object ThemePalettes {
     val BubblegumPink = createPresetPalette(
         id = "bubblegum_pink",
         name = "Bubblegum Pink",
+        nameRes = R.string.palette_bubblegum_pink,
         seedColor = Color(0xFFF06292),
         quadrantColors = listOf(
             Color(0xFFFF80AB), // Cotton Candy
@@ -237,6 +254,7 @@ object ThemePalettes {
     val DesertPeach = createPresetPalette(
         id = "desert_peach",
         name = "Desert Peach",
+        nameRes = R.string.palette_desert_peach,
         seedColor = Color(0xFFE07A5F),
         quadrantColors = listOf(
             Color(0xFFFFB4A8), // Warm Coral Peach
@@ -249,6 +267,7 @@ object ThemePalettes {
     val SageForest = createPresetPalette(
         id = "sage_forest",
         name = "Sage Forest",
+        nameRes = R.string.palette_sage_forest,
         seedColor = Color(0xFF3B693E),
         quadrantColors = listOf(
             Color(0xFFA2D59E), // Fresh Sage Green
@@ -261,6 +280,7 @@ object ThemePalettes {
     val MidnightIndigo = createPresetPalette(
         id = "midnight_indigo",
         name = "Midnight Indigo",
+        nameRes = R.string.palette_midnight_indigo,
         seedColor = Color(0xFF3949AB),
         quadrantColors = listOf(
             Color(0xFF9FA8DA), // Twilight Blue
@@ -273,6 +293,7 @@ object ThemePalettes {
     val SilverSlate = createPresetPalette(
         id = "silver_slate",
         name = "Silver Slate",
+        nameRes = R.string.palette_silver_slate,
         seedColor = Color(0xFF78909C),
         quadrantColors = listOf(
             Color(0xFFECEFF1), // Silver Frost

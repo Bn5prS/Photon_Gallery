@@ -414,7 +414,7 @@ fun getAdjustToolLabel(tool: AdjustTool): String {
     return when (tool) {
         AdjustTool.BRIGHTNESS -> stringResource(R.string.editor_adjust_brightness)
         AdjustTool.CONTRAST -> stringResource(R.string.editor_adjust_contrast)
-        AdjustTool.TONE -> stringResource(R.string.editor_adjust_highlights)
+        AdjustTool.TONE -> stringResource(R.string.editor_adjust_tone)
         AdjustTool.WHITE_POINT -> stringResource(R.string.editor_adjust_white_point)
         AdjustTool.HIGHLIGHTS -> stringResource(R.string.editor_adjust_highlights)
         AdjustTool.SHADOWS -> stringResource(R.string.editor_adjust_shadows)

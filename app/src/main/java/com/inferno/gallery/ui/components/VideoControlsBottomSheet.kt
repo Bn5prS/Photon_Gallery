@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -97,7 +98,7 @@ fun VideoControlsBottomSheet(
                     modifier = Modifier.size(IconSizeTokens.M)
                 )
                 Text(
-                    text = "Video Controls",
+                    text = stringResource(R.string.video_controls_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -125,13 +126,13 @@ fun VideoControlsBottomSheet(
                             modifier = Modifier.size(IconSizeTokens.S)
                         )
                         Text(
-                            text = "Playback Speed",
+                            text = stringResource(R.string.video_playback_speed),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = if (playbackSpeed == 1.0f) "Normal" else "${playbackSpeed}×",
+                        text = if (playbackSpeed == 1.0f) stringResource(R.string.video_speed_normal) else "${playbackSpeed}×",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -194,7 +195,7 @@ fun VideoControlsBottomSheet(
                             modifier = Modifier.size(IconSizeTokens.S)
                         )
                         Text(
-                            text = "Rotation",
+                            text = stringResource(R.string.video_rotation_label),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -251,7 +252,7 @@ fun VideoControlsBottomSheet(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_rotate_right),
-                            contentDescription = "Rotate 90 degrees",
+                            contentDescription = stringResource(R.string.cd_rotate_90),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -282,12 +283,12 @@ fun VideoControlsBottomSheet(
                     )
                     Column {
                         Text(
-                            text = "Loop Playback",
+                            text = stringResource(R.string.video_loop_playback),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Restart video automatically when finished",
+                            text = stringResource(R.string.video_loop_playback_sub),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -328,12 +329,15 @@ fun VideoControlsBottomSheet(
                     )
                     Column {
                         Text(
-                            text = "Aspect Mode",
+                            text = stringResource(R.string.video_aspect_mode),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) "Entire video visible" else "Cropped to fill screen",
+                            text = stringResource(
+                                if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) R.string.video_aspect_fit_sub
+                                else R.string.video_aspect_fill_sub
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -353,7 +357,7 @@ fun VideoControlsBottomSheet(
                             .clickable { onResizeModeChange(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
                     ) {
                         Text(
-                            text = "Fit",
+                            text = stringResource(R.string.video_aspect_fit),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (isFit) FontWeight.Bold else FontWeight.Medium
                             ),
@@ -371,7 +375,7 @@ fun VideoControlsBottomSheet(
                             .clickable { onResizeModeChange(AspectRatioFrameLayout.RESIZE_MODE_ZOOM) }
                     ) {
                         Text(
-                            text = "Fill",
+                            text = stringResource(R.string.video_aspect_fill),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (isZoom) FontWeight.Bold else FontWeight.Medium
                             ),

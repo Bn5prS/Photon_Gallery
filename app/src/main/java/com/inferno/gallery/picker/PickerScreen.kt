@@ -191,19 +191,19 @@ fun PickerScreen(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                            contentDescription = "Cancel"
+                            contentDescription = stringResource(R.string.action_cancel)
                         )
                     }
 
                     Column {
                         Text(
-                            text = if (allowMultiple) "Select Media" else "Choose an Item",
+                            text = if (allowMultiple) stringResource(R.string.picker_select_media) else stringResource(R.string.picker_choose_item),
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (allowMultiple) {
                             Text(
-                                text = "${selectedUris.size} selected",
+                                text = stringResource(R.string.selected_count, selectedUris.size),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -268,7 +268,7 @@ fun PickerScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No media found",
+                        text = stringResource(R.string.picker_no_media),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -337,7 +337,7 @@ fun PickerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${selectedUris.size} selected",
+                        text = stringResource(R.string.selected_count, selectedUris.size),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -364,7 +364,7 @@ fun PickerScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Done",
+                                text = stringResource(R.string.action_done),
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
@@ -434,7 +434,7 @@ private fun PickerGridTile(
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_movie),
-                        contentDescription = "Video",
+                        contentDescription = stringResource(R.string.cd_video),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(12.dp)
                     )
@@ -465,7 +465,7 @@ private fun PickerGridTile(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                                contentDescription = "Selected",
+                                contentDescription = stringResource(R.string.cd_selected),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(14.dp)
                             )

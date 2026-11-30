@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -241,7 +242,7 @@ private fun FilterBrowsingView(
             contentPadding = PaddingValues(horizontal = 28.dp, vertical = 10.dp)
         ) {
             Text(
-                text = "Done",
+                text = stringResource(R.string.editor_action_done),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
             )
         }
@@ -298,7 +299,7 @@ private fun FilterThumbnailItem(
             if (previewBitmap != null) {
                 Image(
                     bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = preset.label,
+                    contentDescription = preset.localizedLabel(),
                     contentScale = ContentScale.Crop,
                     colorFilter = ColorFilter.colorMatrix(matrix),
                     modifier = Modifier.fillMaxSize()
@@ -323,7 +324,7 @@ private fun FilterThumbnailItem(
                     if (preset == FilterPreset.ORIGINAL || filterStrength >= 99.5f) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_ms_thin_check),
-                            contentDescription = "Selected",
+                            contentDescription = stringResource(R.string.cd_selected),
                             tint = Color.White,
                             modifier = Modifier
                                 .padding(4.dp)
@@ -345,7 +346,7 @@ private fun FilterThumbnailItem(
 
         // Preset Label Below Thumbnail
         Text(
-            text = preset.label,
+            text = preset.localizedLabel(),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             ),
@@ -392,13 +393,13 @@ private fun FilterScrubbingView(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_arrow_back),
-                    contentDescription = "Collapse intensity slider",
+                    contentDescription = stringResource(R.string.editor_cd_collapse_intensity),
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
 
             Text(
-                text = selectedPreset.label,
+                text = selectedPreset.localizedLabel(),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
@@ -424,4 +425,22 @@ private fun FilterScrubbingView(
             onDone = onDone
         )
     }
+}
+
+@Composable
+private fun FilterPreset.localizedLabel(): String = when (this) {
+    FilterPreset.ORIGINAL -> stringResource(R.string.editor_action_original)
+    FilterPreset.LITE -> stringResource(R.string.filter_lite)
+    FilterPreset.PLAYA -> stringResource(R.string.filter_playa)
+    FilterPreset.HONEY -> stringResource(R.string.filter_honey)
+    FilterPreset.ISLA -> stringResource(R.string.filter_isla)
+    FilterPreset.DESERT -> stringResource(R.string.filter_desert)
+    FilterPreset.CLAY -> stringResource(R.string.filter_clay)
+    FilterPreset.PALMA -> stringResource(R.string.filter_palma)
+    FilterPreset.METRO -> stringResource(R.string.filter_metro)
+    FilterPreset.EIFFEL -> stringResource(R.string.filter_eiffel)
+    FilterPreset.MODENA -> stringResource(R.string.filter_modena)
+    FilterPreset.BREEZE -> stringResource(R.string.filter_breeze)
+    FilterPreset.VOGUE -> stringResource(R.string.filter_vogue)
+    FilterPreset.ONYX -> stringResource(R.string.filter_onyx)
 }

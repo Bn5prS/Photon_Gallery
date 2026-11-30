@@ -92,7 +92,7 @@ fun PlacesListScreen(
             TopAppBar(
                 title = {
                     Text(
-                        "Places",
+                        stringResource(R.string.places_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 },
@@ -106,7 +106,7 @@ fun PlacesListScreen(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.action_back),
                             modifier = Modifier.size(IconSizeTokens.L)
                         )
                     }
@@ -194,14 +194,14 @@ fun PlacesListScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "World Map View",
+                                            text = stringResource(R.string.places_world_map_view),
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                             color = Color.White
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "Explore all ${placesClusters.sumOf { it.itemCount }} geotagged memories across the globe",
+                                        text = stringResource(R.string.places_world_map_sub, placesClusters.sumOf { it.itemCount }),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color.White.copy(alpha = 0.85f),
                                         maxLines = 2,
@@ -223,7 +223,7 @@ fun PlacesListScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Locations (${placesClusters.size})",
+                            text = stringResource(R.string.places_locations_count, placesClusters.size),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -318,7 +318,10 @@ private fun PlaceGridCard(
 
         // Subtitle
         Text(
-            text = "${place.itemCount} photos",
+            text = stringResource(
+                if (place.itemCount == 1) R.string.photo_count_single else R.string.photo_count_multiple,
+                place.itemCount
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
             maxLines = 1,

@@ -5,6 +5,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.inferno.gallery.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -305,14 +306,17 @@ class VaultAuthManager {
      */
     fun authenticateWithBiometrics(
         activity: FragmentActivity,
-        title: String = "Private Space",
-        subtitle: String = "Authenticate to access hidden photos",
-        negativeButtonText: String = "Use PIN",
+        title: String = "",
+        subtitle: String = "",
+        negativeButtonText: String = "",
         unlockSession: Boolean = true,
         onSuccess: () -> Unit = {},
         onNegativeButton: () -> Unit = {},
         onFailure: (String) -> Unit = {}
     ) {
+        val resolvedTitle = title.ifEmpty { activity.getString(R.string.vault_title) }
+        val resolvedSubtitle = subtitle.ifEmpty { activity.getString(R.string.vault_auth_subtitle) }
+        val resolvedNegativeText = negativeButtonText.ifEmpty { activity.getString(R.string.auth_use_pin) }
         val hasCustomPin = isPinConfigured(activity)
         val biometricManager = BiometricManager.from(activity)
 
@@ -358,15 +362,15 @@ class VaultAuthManager {
         )
 
         val promptInfoBuilder = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(title)
-            .setSubtitle(subtitle)
+            .setTitle(resolvedTitle)
+            .setSubtitle(resolvedSubtitle)
 
         if (hasCustomPin) {
             // Strictly enforce BIOMETRIC_STRONG without DEVICE_CREDENTIAL.
             // BiometricPrompt requires negative button text when DEVICE_CREDENTIAL is not used.
             promptInfoBuilder
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .setNegativeButtonText(negativeButtonText)
+                .setNegativeButtonText(resolvedNegativeText)
         } else {
             // Fallback when no custom PIN has been configured
             promptInfoBuilder.setAllowedAuthenticators(
@@ -380,9 +384,9 @@ class VaultAuthManager {
 
     fun authenticate(
         activity: FragmentActivity,
-        title: String = "Private Space",
-        subtitle: String = "Authenticate to access hidden photos",
-        negativeButtonText: String = "Use PIN",
+        title: String = "",
+        subtitle: String = "",
+        negativeButtonText: String = "",
         unlockSession: Boolean = true,
         onSuccess: () -> Unit = {},
         onNegativeButton: () -> Unit = {},
@@ -413,17 +417,21 @@ class VaultAuthManager {
         if (!isPinConfigured(activity)) {
             android.widget.Toast.makeText(
                 activity,
-                "Set up your Private Space PIN first in Collections → Private Space",
+                activity.getString(R.string.vault_setup_pin_first),
                 android.widget.Toast.LENGTH_LONG
             ).show()
             return
         }
-        val countLabel = "$itemCount item${if (itemCount != 1) "s" else ""}"
+        val subtitleText = if (itemCount == 1) {
+            activity.getString(R.string.vault_move_auth_subtitle_one)
+        } else {
+            activity.getString(R.string.vault_move_auth_subtitle_many, itemCount)
+        }
         authenticateWithBiometrics(
             activity = activity,
-            title = "Move to Private Space",
-            subtitle = "Authenticate to move $countLabel to Private Space",
-            negativeButtonText = "Use PIN",
+            title = activity.getString(R.string.vault_move_auth_title),
+            subtitle = subtitleText,
+            negativeButtonText = activity.getString(R.string.auth_use_pin),
             unlockSession = false,
             onSuccess = onAuthenticated,
             onNegativeButton = { onRequirePinDialog(onAuthenticated) },

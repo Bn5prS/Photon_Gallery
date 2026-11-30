@@ -208,7 +208,7 @@ fun CustomizeToolbarsScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${currentActiveIds.size}/6 tools",
+                            text = stringResource(R.string.toolbar_tools_count, currentActiveIds.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )

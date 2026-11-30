@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -116,7 +117,7 @@ fun MarkupTextEditorDialog(
                         colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = stringResource(R.string.action_cancel),
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -133,7 +134,7 @@ fun MarkupTextEditorDialog(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_delete),
-                                contentDescription = "Delete",
+                                contentDescription = stringResource(R.string.action_delete),
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -176,7 +177,7 @@ fun MarkupTextEditorDialog(
                         )
                     ) {
                         Text(
-                            text = "Done",
+                            text = stringResource(R.string.action_done),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -225,7 +226,7 @@ fun MarkupTextEditorDialog(
                                 Box(contentAlignment = Alignment.Center) {
                                     if (textValue.isEmpty()) {
                                         Text(
-                                            text = "Type text here…",
+                                            text = stringResource(R.string.markup_text_hint),
                                             style = TextStyle(
                                                 color = if (hasBackgroundBox) selectedColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.55f),
                                                 fontSize = 28.sp,
@@ -278,14 +279,14 @@ fun MarkupTextEditorDialog(
                                         else -> R.drawable.ic_ms_thin_format_align_center
                                     }
                                 ),
-                                contentDescription = "Text Alignment",
+                                contentDescription = stringResource(R.string.markup_text_alignment_cd),
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = when (textAlign) {
-                                    TextAlign.Left -> "Align: Left"
-                                    TextAlign.Right -> "Align: Right"
-                                    else -> "Align: Center"
+                                    TextAlign.Left -> stringResource(R.string.markup_align_left)
+                                    TextAlign.Right -> stringResource(R.string.markup_align_right)
+                                    else -> stringResource(R.string.markup_align_center)
                                 },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                             )
@@ -311,11 +312,11 @@ fun MarkupTextEditorDialog(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_border_all),
-                                contentDescription = "Background Box",
+                                contentDescription = stringResource(R.string.markup_bg_box_cd),
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = if (hasBackgroundBox) "Box: Fill" else "Box: None",
+                                text = stringResource(if (hasBackgroundBox) R.string.markup_box_fill else R.string.markup_box_none),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }

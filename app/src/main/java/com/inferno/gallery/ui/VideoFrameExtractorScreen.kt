@@ -438,13 +438,13 @@ fun VideoFrameExtractorScreen(
         }
     }
 
-    val metadataSubtitle = remember(videoWidth, videoHeight, detectedFps) {
+    val metadataSubtitle = remember(videoWidth, videoHeight, detectedFps, resources) {
         val resLabel = when {
             videoWidth <= 0 || videoHeight <= 0 -> null
             maxOf(videoWidth, videoHeight) >= 3840 -> "4K (${videoWidth}×${videoHeight})"
             else -> "${videoWidth}×${videoHeight}"
         }
-        val fpsLabel = "${detectedFps.roundToInt()} fps"
+        val fpsLabel = resources.getString(R.string.video_fps_format, detectedFps.roundToInt())
         if (resLabel != null) "$resLabel • $fpsLabel" else fpsLabel
     }
 
@@ -628,7 +628,7 @@ fun VideoFrameExtractorScreen(
                     border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
                 ) {
                     Text(
-                        text = String.format(Locale.US, "%.1f×  Reset", previewScale),
+                        text = stringResource(R.string.video_zoom_reset, previewScale),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
@@ -662,9 +662,9 @@ fun VideoFrameExtractorScreen(
                         )
                         Text(
                             text = if (savedCount == 1) {
-                                "Saved ${exportFormat.label} to Gallery"
+                                stringResource(R.string.video_frame_saved_format, exportFormat.label)
                             } else {
-                                "Saved $savedCount frames to Gallery"
+                                stringResource(R.string.video_frame_saved_count, savedCount)
                             },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                         )
@@ -721,7 +721,7 @@ fun VideoFrameExtractorScreen(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ) {
                         Text(
-                            text = "Frame $currentFrameNumber",
+                            text = stringResource(R.string.video_frame_number, currentFrameNumber),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum"
@@ -779,7 +779,7 @@ fun VideoFrameExtractorScreen(
                             imageVector = ImageVector.vectorResource(
                                 if (isPlaying) R.drawable.ic_ms_pause else R.drawable.ic_ms_play_arrow
                             ),
-                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -859,9 +859,9 @@ fun VideoFrameExtractorScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (savedCount == 0) {
-                                    "Save Frame (${exportFormat.label})"
+                                    stringResource(R.string.video_save_frame_fmt, exportFormat.label)
                                 } else {
-                                    "Save Another ($savedCount)"
+                                    stringResource(R.string.video_save_another_fmt, savedCount)
                                 },
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 maxLines = 1,

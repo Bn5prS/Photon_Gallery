@@ -98,7 +98,7 @@ fun MoreStudio(
             )
 
             Text(
-                text = "${apps.size} available",
+                text = stringResource(R.string.editor_more_apps_available, apps.size),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -247,7 +247,7 @@ private fun SystemShareTile(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_share),
-                    contentDescription = "System Share",
+                    contentDescription = stringResource(R.string.editor_more_system_share),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp)
                 )
@@ -257,7 +257,7 @@ private fun SystemShareTile(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = "Share",
+            text = stringResource(R.string.action_share),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
@@ -335,7 +335,8 @@ private fun launchExternalApp(context: Context, imageUri: Uri, app: ExternalEdit
         }
         context.startActivity(intent)
     } catch (e: Exception) {
-        Toast.makeText(context, "Could not launch ${app.label}: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        val msg = e.localizedMessage ?: context.getString(R.string.err_unknown)
+        Toast.makeText(context, context.getString(R.string.editor_more_launch_failed, app.label, msg), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -353,13 +354,14 @@ private fun launchSystemChooser(context: Context, imageUri: Uri) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val hostActivity = com.inferno.gallery.ui.utils.ShareUtils.findActivity(context)
-        val chooser = Intent.createChooser(sendIntent, "Edit or share photo with...").apply {
+        val chooser = Intent.createChooser(sendIntent, context.getString(R.string.editor_more_chooser_title)).apply {
             if (hostActivity == null) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
         (hostActivity ?: context).startActivity(chooser)
     } catch (e: Exception) {
-        Toast.makeText(context, "Could not launch chooser: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        val msg = e.localizedMessage ?: context.getString(R.string.err_unknown)
+        Toast.makeText(context, context.getString(R.string.editor_more_chooser_failed, msg), Toast.LENGTH_SHORT).show()
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -107,19 +108,34 @@ fun MarkupBottomDock(
                         penStrokeWidth,
                         onPenStrokeWidthChanged,
                         0.004f..0.030f,
-                        listOf("Fine" to 0.006f, "Normal" to 0.010f, "Bold" to 0.018f, "Heavy" to 0.026f)
+                        listOf(
+                            stringResource(R.string.markup_size_fine) to 0.006f,
+                            stringResource(R.string.markup_size_normal) to 0.010f,
+                            stringResource(R.string.markup_size_bold) to 0.018f,
+                            stringResource(R.string.markup_size_heavy) to 0.026f
+                        )
                     )
                     MarkupTool.HIGHLIGHTER -> Quadruple(
                         highlighterStrokeWidth,
                         onHighlighterStrokeWidthChanged,
                         0.020f..0.080f,
-                        listOf("Thin" to 0.025f, "Normal" to 0.040f, "Wide" to 0.060f, "Max" to 0.080f)
+                        listOf(
+                            stringResource(R.string.markup_size_thin) to 0.025f,
+                            stringResource(R.string.markup_size_normal) to 0.040f,
+                            stringResource(R.string.markup_size_wide) to 0.060f,
+                            stringResource(R.string.markup_size_max) to 0.080f
+                        )
                     )
                     MarkupTool.ARROW -> Quadruple(
                         arrowStrokeWidth,
                         onArrowStrokeWidthChanged,
                         0.006f..0.035f,
-                        listOf("Fine" to 0.008f, "Normal" to 0.014f, "Bold" to 0.022f, "Heavy" to 0.030f)
+                        listOf(
+                            stringResource(R.string.markup_size_fine) to 0.008f,
+                            stringResource(R.string.markup_size_normal) to 0.014f,
+                            stringResource(R.string.markup_size_bold) to 0.022f,
+                            stringResource(R.string.markup_size_heavy) to 0.030f
+                        )
                     )
                     else -> Quadruple(penStrokeWidth, onPenStrokeWidthChanged, 0.004f..0.030f, emptyList())
                 }
@@ -136,10 +152,10 @@ fun MarkupBottomDock(
                     ) {
                         Text(
                             text = when (activeTool) {
-                                MarkupTool.PEN -> "Pen Thickness"
-                                MarkupTool.HIGHLIGHTER -> "Highlighter Width"
-                                MarkupTool.ARROW -> "Arrow Thickness"
-                                else -> "Thickness"
+                                MarkupTool.PEN -> stringResource(R.string.markup_pen_thickness)
+                                MarkupTool.HIGHLIGHTER -> stringResource(R.string.markup_highlighter_width)
+                                MarkupTool.ARROW -> stringResource(R.string.markup_arrow_thickness)
+                                else -> stringResource(R.string.markup_thickness)
                             },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -215,7 +231,7 @@ fun MarkupBottomDock(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Size: ${((selectedText?.scale ?: 1.0f) * 100).roundToInt()}%",
+                        text = stringResource(R.string.markup_size_pct, ((selectedText?.scale ?: 1.0f) * 100).roundToInt()),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.width(76.dp)
@@ -245,15 +261,15 @@ fun MarkupBottomDock(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Size:",
+                        text = stringResource(R.string.markup_size_colon),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     val eraserPresets = listOf(
-                        "Small" to 0.025f,
-                        "Medium" to 0.045f,
-                        "Large" to 0.080f
+                        stringResource(R.string.markup_size_small) to 0.025f,
+                        stringResource(R.string.markup_size_medium) to 0.045f,
+                        stringResource(R.string.markup_size_large) to 0.080f
                     )
                     for ((label, sizeVal) in eraserPresets) {
                         val isSelected = kotlin.math.abs(eraserRadius - sizeVal) < 0.008f
@@ -282,7 +298,7 @@ fun MarkupBottomDock(
 
                     // Clear All action button
                     MarkupActionChip(
-                        label = "Clear All",
+                        label = stringResource(R.string.action_clear_all),
                         iconRes = R.drawable.ic_ms_thin_delete,
                         isSelected = false,
                         isDestructive = true,
@@ -300,7 +316,7 @@ fun MarkupBottomDock(
                 ) {
                     item {
                         MarkupActionChip(
-                            label = "Add",
+                            label = stringResource(R.string.action_add),
                             iconRes = R.drawable.ic_ms_thin_add,
                             isSelected = false,
                             onClick = onAddTextClick
@@ -310,7 +326,7 @@ fun MarkupBottomDock(
                     if (selectedText != null) {
                         item {
                             MarkupActionChip(
-                                label = "Size",
+                                label = stringResource(R.string.markup_size_label),
                                 iconRes = R.drawable.ic_ms_thin_open_in_full,
                                 isSelected = showSizeSlider,
                                 onClick = { showSizeSlider = !showSizeSlider }
@@ -328,7 +344,7 @@ fun MarkupBottomDock(
 
                         item {
                             MarkupActionChip(
-                                label = if (selectedText.hasBackgroundBox) "Box On" else "Box Off",
+                                label = stringResource(if (selectedText.hasBackgroundBox) R.string.markup_box_on else R.string.markup_box_off),
                                 iconRes = R.drawable.ic_ms_thin_border_all,
                                 isSelected = selectedText.hasBackgroundBox,
                                 onClick = onToggleBoxClick
@@ -337,7 +353,7 @@ fun MarkupBottomDock(
 
                         item {
                             MarkupActionChip(
-                                label = "Edit",
+                                label = stringResource(R.string.action_edit),
                                 iconRes = R.drawable.ic_ms_thin_edit,
                                 isSelected = false,
                                 onClick = onEditTextClick
@@ -346,7 +362,7 @@ fun MarkupBottomDock(
 
                         item {
                             MarkupActionChip(
-                                label = "Delete",
+                                label = stringResource(R.string.action_delete),
                                 iconRes = R.drawable.ic_ms_thin_delete,
                                 isSelected = false,
                                 isDestructive = true,
@@ -364,7 +380,7 @@ fun MarkupBottomDock(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MarkupToolItem(
-                    label = "Pen",
+                    label = stringResource(R.string.editor_markup_pen),
                     iconRes = R.drawable.ic_ms_thin_edit,
                     isSelected = activeTool == MarkupTool.PEN,
                     onClick = {
@@ -374,7 +390,7 @@ fun MarkupBottomDock(
                 )
 
                 MarkupToolItem(
-                    label = "Highlighter",
+                    label = stringResource(R.string.editor_markup_highlighter),
                     iconRes = R.drawable.ic_ms_thin_auto_fix_high,
                     isSelected = activeTool == MarkupTool.HIGHLIGHTER,
                     onClick = {
@@ -384,7 +400,7 @@ fun MarkupBottomDock(
                 )
 
                 MarkupToolItem(
-                    label = "Arrow",
+                    label = stringResource(R.string.editor_markup_arrow),
                     iconRes = R.drawable.ic_ms_thin_north_west,
                     isSelected = activeTool == MarkupTool.ARROW,
                     onClick = {
@@ -394,7 +410,7 @@ fun MarkupBottomDock(
                 )
 
                 MarkupToolItem(
-                    label = "Eraser",
+                    label = stringResource(R.string.editor_markup_eraser),
                     iconRes = R.drawable.ic_ms_thin_ink_eraser,
                     isSelected = activeTool == MarkupTool.ERASER,
                     onClick = {
@@ -404,7 +420,7 @@ fun MarkupBottomDock(
                 )
 
                 MarkupToolItem(
-                    label = "Text",
+                    label = stringResource(R.string.editor_markup_text),
                     iconRes = R.drawable.ic_ms_thin_text_fields,
                     isSelected = activeTool == MarkupTool.TEXT,
                     onClick = {
@@ -464,7 +480,7 @@ fun MarkupBottomDock(
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_open_in_full),
-                                    contentDescription = "Size",
+                                    contentDescription = stringResource(R.string.markup_size_label),
                                     modifier = Modifier.size(IconSizeTokens.S)
                                 )
                             }

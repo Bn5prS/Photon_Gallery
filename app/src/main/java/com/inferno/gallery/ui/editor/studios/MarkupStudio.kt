@@ -2,6 +2,7 @@ package com.inferno.gallery.ui.editor.studios
 
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -254,10 +255,10 @@ private fun MarkupCarouselView(
 ) {
     val view = LocalView.current
     val tools = listOf(
-        MarkupToolTileData(MarkupTool.PEN, "Pen", R.drawable.ic_ms_thin_edit),
-        MarkupToolTileData(MarkupTool.HIGHLIGHTER, "Highlighter", R.drawable.ic_ms_thin_auto_fix_high),
-        MarkupToolTileData(MarkupTool.REDACT, "Redact", R.drawable.ic_ms_thin_visibility_off),
-        MarkupToolTileData(MarkupTool.TEXT, "Text", R.drawable.ic_ms_thin_text_fields)
+        MarkupToolTileData(MarkupTool.PEN, R.string.editor_markup_pen, R.drawable.ic_ms_thin_edit),
+        MarkupToolTileData(MarkupTool.HIGHLIGHTER, R.string.editor_markup_highlighter, R.drawable.ic_ms_thin_auto_fix_high),
+        MarkupToolTileData(MarkupTool.REDACT, R.string.editor_markup_redact, R.drawable.ic_ms_thin_visibility_off),
+        MarkupToolTileData(MarkupTool.TEXT, R.string.editor_markup_text, R.drawable.ic_ms_thin_text_fields)
     )
 
     Row(
@@ -277,7 +278,7 @@ private fun MarkupCarouselView(
             }
 
             MarkupSquircleItem(
-                label = item.label,
+                label = stringResource(item.labelRes),
                 iconRes = item.iconRes,
                 isModified = isModified,
                 onClick = {
@@ -291,7 +292,7 @@ private fun MarkupCarouselView(
 
 private data class MarkupToolTileData(
     val tool: MarkupTool,
-    val label: String,
+    @param:StringRes val labelRes: Int,
     @param:DrawableRes val iconRes: Int
 )
 
@@ -432,7 +433,7 @@ private fun ActiveDrawingModeView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RedactModePill(
-                        label = "Mosaic",
+                        label = stringResource(R.string.markup_redact_mosaic),
                         iconRes = R.drawable.ic_ms_thin_grid_view,
                         isSelected = redactMode == RedactMode.MOSAIC,
                         onClick = {
@@ -535,11 +536,10 @@ private fun ActiveDrawingModeView(
             }
         } else {
             // In Redact Mosaic or Blur mode: show privacy guidance pill
-            val guidanceText = if (redactMode == RedactMode.BLUR) {
-                "Draw over faces or sensitive info to smoothly blur"
-            } else {
-                "Draw over faces, IDs, numbers or sensitive info to pixelate"
-            }
+            val guidanceText = stringResource(
+                if (redactMode == RedactMode.BLUR) R.string.markup_redact_blur_hint
+                else R.string.markup_redact_mosaic_hint
+            )
             Surface(
                 shape = ShapeFull,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -589,13 +589,13 @@ private fun ActiveDrawingModeView(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_close),
-                    contentDescription = "Cancel",
+                    contentDescription = stringResource(R.string.editor_action_cancel),
                     modifier = Modifier.size(22.dp)
                 )
             }
 
             Text(
-                text = "Markup",
+                text = stringResource(R.string.editor_tab_markup),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -614,7 +614,7 @@ private fun ActiveDrawingModeView(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_check),
-                    contentDescription = "Apply",
+                    contentDescription = stringResource(R.string.editor_cd_apply),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -668,12 +668,12 @@ private fun ActiveTextModeView(
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_add),
-                        contentDescription = "Add Text",
+                        contentDescription = stringResource(R.string.markup_add_text),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Add Text",
+                        text = stringResource(R.string.markup_add_text),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
@@ -701,11 +701,11 @@ private fun ActiveTextModeView(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_edit),
-                            contentDescription = "Edit Text",
+                            contentDescription = stringResource(R.string.markup_edit_text),
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Edit",
+                            text = stringResource(R.string.action_edit),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
@@ -732,11 +732,11 @@ private fun ActiveTextModeView(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_delete),
-                            contentDescription = "Delete Text",
+                            contentDescription = stringResource(R.string.markup_delete_text),
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Delete",
+                            text = stringResource(R.string.action_delete),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
@@ -766,13 +766,13 @@ private fun ActiveTextModeView(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_close),
-                    contentDescription = "Cancel",
+                    contentDescription = stringResource(R.string.editor_action_cancel),
                     modifier = Modifier.size(22.dp)
                 )
             }
 
             Text(
-                text = "Text",
+                text = stringResource(R.string.editor_markup_text),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -791,7 +791,7 @@ private fun ActiveTextModeView(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_check),
-                    contentDescription = "Apply",
+                    contentDescription = stringResource(R.string.editor_cd_apply),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -956,8 +956,9 @@ fun getMarkupToolLabel(tool: MarkupTool): String {
     return when (tool) {
         MarkupTool.PEN -> stringResource(R.string.editor_markup_pen)
         MarkupTool.HIGHLIGHTER -> stringResource(R.string.editor_markup_highlighter)
+        MarkupTool.ARROW -> stringResource(R.string.editor_markup_arrow)
+        MarkupTool.ERASER -> stringResource(R.string.editor_markup_eraser)
         MarkupTool.REDACT -> stringResource(R.string.editor_markup_redact)
         MarkupTool.TEXT -> stringResource(R.string.editor_markup_text)
-        else -> tool.label
     }
 }

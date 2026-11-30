@@ -11,6 +11,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.inferno.gallery.R
 import com.inferno.gallery.data.ai.FaceModelRegistry
 import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.db.DatabaseProvider
@@ -41,21 +42,21 @@ class FaceModelDownloadWorker(
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
-        createForegroundInfo("Preparing face recognition model download…")
+        createForegroundInfo(applicationContext.getString(R.string.worker_face_dl_preparing))
 
     private fun createForegroundInfo(progress: String, progressPercent: Int = -1): ForegroundInfo {
         val context = applicationContext
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Face Model Downloads",
+            context.getString(R.string.worker_face_dl_channel_name),
             NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "Shows progress while downloading face recognition models" }
+        ).apply { description = context.getString(R.string.worker_face_dl_channel_desc) }
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.createNotificationChannel(channel)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Face Recognition Setup")
+            .setContentTitle(context.getString(R.string.worker_face_dl_notif_title))
             .setContentText(progress)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)

@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -250,13 +251,13 @@ fun UpdateLogContent(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text(
-                                text = "Update Log",
+                                text = stringResource(R.string.about_update_log),
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Every Photon Gallery release, newest first",
+                                text = stringResource(R.string.update_log_header_sub),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -271,7 +272,7 @@ fun UpdateLogContent(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ) {
                         Text(
-                            text = "Installed v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}",
+                            text = stringResource(R.string.update_log_installed_badge, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
@@ -300,7 +301,7 @@ fun UpdateLogContent(
         }
 
         Text(
-            text = "${installedEntries.size} releases shipped since Aug 2026",
+            text = stringResource(R.string.update_log_releases_count, installedEntries.size),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier
@@ -397,7 +398,7 @@ private fun UpdateLogTimelineItem(
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ) {
                             Text(
-                                text = "Build ${entry.buildCode}",
+                                text = stringResource(R.string.update_log_build_badge, entry.buildCode),
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
@@ -410,7 +411,7 @@ private fun UpdateLogTimelineItem(
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             ) {
                                 Text(
-                                    text = "LATEST",
+                                    text = stringResource(R.string.update_log_badge_latest),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
@@ -422,7 +423,7 @@ private fun UpdateLogTimelineItem(
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             ) {
                                 Text(
-                                    text = "BETA",
+                                    text = stringResource(R.string.update_log_badge_beta),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
@@ -563,7 +564,7 @@ private fun PendingUpdateTimelineItem(
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                         ) {
                             Text(
-                                text = "AVAILABLE",
+                                text = stringResource(R.string.update_log_badge_available),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
@@ -581,7 +582,7 @@ private fun PendingUpdateTimelineItem(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Ready to install — update from Check for Updates",
+                            text = stringResource(R.string.update_log_ready_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

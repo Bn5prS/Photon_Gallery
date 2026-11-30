@@ -46,6 +46,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -132,7 +133,7 @@ fun AlbumShapePickerSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Album Shape",
+                        text = stringResource(R.string.album_shape_sheet_title),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
@@ -150,7 +151,7 @@ fun AlbumShapePickerSheet(
                 IconButton(onClick = onDismissRequest) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.action_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(IconSizeTokens.L)
                     )
@@ -226,7 +227,7 @@ fun AlbumShapePickerSheet(
                         modifier = Modifier.padding(horizontal = SpacingTokens.S, vertical = 2.dp)
                     ) {
                         Text(
-                            text = activeItem.displayName,
+                            text = stringResource(activeItem.nameRes),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = SpacingTokens.M, vertical = 4.dp)
@@ -307,7 +308,7 @@ fun AlbumShapePickerSheet(
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = item.displayName,
+                                text = stringResource(item.nameRes),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 ),
@@ -344,7 +345,7 @@ fun AlbumShapePickerSheet(
                         shape = ShapeFull
                     ) {
                         Text(
-                            text = "Reset Shape",
+                            text = stringResource(R.string.action_reset_shape_btn),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -356,7 +357,7 @@ fun AlbumShapePickerSheet(
                     shape = ShapeFull
                 ) {
                     Text(
-                        text = "Done",
+                        text = stringResource(R.string.action_done),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }

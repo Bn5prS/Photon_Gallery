@@ -17,6 +17,7 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.print.pdf.PrintedPdfDocument
 import android.widget.Toast
+import com.inferno.gallery.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +33,7 @@ object PhotoPrintHelper {
     fun printPhoto(context: Context, uri: Uri, jobName: String) {
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager == null) {
-            Toast.makeText(context, "Print service unavailable", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_print_unavailable), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -125,7 +126,7 @@ object PhotoPrintHelper {
                         }
                         callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
                     } catch (e: Exception) {
-                        callback.onWriteFailed(e.message ?: "Failed to render photo for print")
+                        callback.onWriteFailed(e.message ?: context.getString(R.string.print_render_failed))
                     } finally {
                         bitmap?.recycle()
                         pdf?.close()
@@ -144,6 +145,6 @@ object PhotoPrintHelper {
         val attributes = PrintAttributes.Builder()
             .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
             .build()
-        printManager.print(jobName.ifBlank { "Photon Photo" }, adapter, attributes)
+        printManager.print(jobName.ifBlank { context.getString(R.string.print_job_default_name) }, adapter, attributes)
     }
 }

@@ -163,7 +163,7 @@ fun SearchScreen(
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
-                    contentDescription = "Search",
+                    contentDescription = stringResource(R.string.nav_search),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
@@ -193,7 +193,7 @@ fun SearchScreen(
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) {
                                 Text(
-                                    text = "Search photos, people, text…",
+                                    text = stringResource(R.string.search_bar_hint),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                     maxLines = 1,
@@ -214,7 +214,7 @@ fun SearchScreen(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                            contentDescription = "Clear search",
+                            contentDescription = stringResource(R.string.cd_clear_search),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -241,7 +241,7 @@ fun SearchScreen(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                                contentDescription = "Filters",
+                                contentDescription = stringResource(R.string.cd_filters),
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -262,7 +262,7 @@ fun SearchScreen(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                            contentDescription = "Filters",
+                            contentDescription = stringResource(R.string.cd_filters),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -417,7 +417,7 @@ private fun EmptySearchState(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "People",
+                        text = stringResource(R.string.people_title),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -456,7 +456,7 @@ private fun EmptySearchState(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Recent searches",
+                        text = stringResource(R.string.search_recent_title),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -469,7 +469,7 @@ private fun EmptySearchState(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "Clear all",
+                            text = stringResource(R.string.action_clear_all),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -497,7 +497,7 @@ private fun EmptySearchState(
                             ) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_history),
-                                    contentDescription = "Recent",
+                                    contentDescription = stringResource(R.string.cd_recent),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -519,7 +519,7 @@ private fun EmptySearchState(
                                 ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_north_west),
-                                        contentDescription = "Insert query",
+                                        contentDescription = stringResource(R.string.cd_insert_query),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -602,18 +602,18 @@ private fun SemanticStatusBanner(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     val title = when {
-                        status.isModelDownloading -> "Downloading AI search model…"
-                        !status.modelDownloaded -> "Visual AI search not set up"
-                        status.isIndexing -> "Indexing photos for AI search"
-                        status.indexedCount == 0 -> "Index photos for visual search"
-                        else -> "${status.indexedCount} of ${status.totalCount} photos AI-indexed"
+                        status.isModelDownloading -> stringResource(R.string.search_banner_downloading_title)
+                        !status.modelDownloaded -> stringResource(R.string.search_banner_not_setup_title)
+                        status.isIndexing -> stringResource(R.string.search_banner_indexing_title)
+                        status.indexedCount == 0 -> stringResource(R.string.search_banner_unindexed_title)
+                        else -> stringResource(R.string.search_banner_partial_title, status.indexedCount, status.totalCount)
                     }
                     val subtitle = when {
-                        status.isModelDownloading -> "${status.modelDownloadProgress}% complete"
-                        !status.modelDownloaded -> "Download on-device model (~386 MB) to search scenes & objects"
-                        status.isIndexing -> "${status.indexedCount} / ${status.totalCount} photos ready (${(progress * 100).toInt()}%)"
-                        status.indexedCount == 0 -> "Run quick on-device indexing to search any scene naturally"
-                        else -> "${status.totalCount - status.indexedCount} remaining photos won't appear in visual results yet"
+                        status.isModelDownloading -> stringResource(R.string.search_banner_downloading_sub, status.modelDownloadProgress)
+                        !status.modelDownloaded -> stringResource(R.string.search_banner_not_setup_sub)
+                        status.isIndexing -> stringResource(R.string.search_banner_indexing_sub, status.indexedCount, status.totalCount, (progress * 100).toInt())
+                        status.indexedCount == 0 -> stringResource(R.string.search_banner_unindexed_sub)
+                        else -> stringResource(R.string.search_banner_partial_sub, status.totalCount - status.indexedCount)
                     }
                     Text(
                         text = title,
@@ -641,7 +641,7 @@ private fun SemanticStatusBanner(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = if (!status.modelDownloaded) "Set up" else "Index",
+                            text = stringResource(if (!status.modelDownloaded) R.string.search_banner_btn_setup else R.string.search_banner_btn_index),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
@@ -697,21 +697,22 @@ private fun NoResultsState(
 ) {
     val customSubtitle = when {
         activeFilterCount > 0 && query.isBlank() ->
-            "No media matched all $activeFilterCount active filters. Try removing a filter."
+            stringResource(R.string.search_empty_filters_only, activeFilterCount)
         activeFilterCount > 0 ->
-            "No results matched “$query” with $activeFilterCount active ${if (activeFilterCount == 1) "filter" else "filters"}."
+            if (activeFilterCount == 1) stringResource(R.string.search_empty_query_with_filters_one, query)
+            else stringResource(R.string.search_empty_query_with_filters_many, query, activeFilterCount)
         !smartSearchStatus.modelDownloaded ->
-            "Exact filenames and text matched nothing. Set up on-device AI search in Settings to search scenes like “$query”."
+            stringResource(R.string.search_empty_no_model, query)
         smartSearchStatus.totalCount > 0 && smartSearchStatus.indexedCount == 0 && !smartSearchStatus.isIndexing ->
-            "Visual AI indexing hasn't run yet. Index your photos or try file/date keywords."
+            stringResource(R.string.search_empty_not_indexed)
         smartSearchStatus.isIndexing ->
-            "Visual AI indexing is still running (${smartSearchStatus.indexedCount} / ${smartSearchStatus.totalCount}). Some scenes aren't indexed yet."
+            stringResource(R.string.search_empty_still_indexing, smartSearchStatus.indexedCount, smartSearchStatus.totalCount)
         else -> stringResource(R.string.search_no_results_subtitle)
     }
 
     PhotonEmptyState(
         icon = ImageVector.vectorResource(R.drawable.ic_ms_search),
-        title = if (query.isBlank() && activeFilterCount > 0) "No matching media" else stringResource(R.string.search_no_results_title, query),
+        title = if (query.isBlank() && activeFilterCount > 0) stringResource(R.string.search_empty_no_matching_media) else stringResource(R.string.search_no_results_title, query),
         subtitle = customSubtitle,
         shape = ExpressiveShapes.Clover8Leaf,
         modifier = Modifier.fillMaxSize(),
@@ -736,7 +737,7 @@ private fun NoResultsState(
                         )
                     ) {
                         Text(
-                            text = "Set up AI search",
+                            text = stringResource(R.string.search_btn_setup_ai),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
@@ -752,7 +753,7 @@ private fun NoResultsState(
                         )
                     ) {
                         Text(
-                            text = "Index photos",
+                            text = stringResource(R.string.search_btn_index_photos),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
@@ -864,41 +865,59 @@ private fun SearchResultsList(
     val locItems = remember(ftsResults) { ftsResults.filter { it.matchType == "LOCATION" } }
     val dateItems = remember(ftsResults) { ftsResults.filter { it.matchType == "DATE" } }
 
-    val categories = remember(ocrCount, nameCount, formatCount, semanticCount, albumCount, locationCount, dateCount, totalMatches, matchingAlbums.size, matchingPeople.size) {
+    val catAllLabel = stringResource(R.string.search_cat_all)
+    val catPeopleLabel = stringResource(R.string.people_title)
+    val catOcrLabel = stringResource(R.string.search_cat_ocr)
+    val catNameLabel = stringResource(R.string.search_cat_file_name)
+    val catFormatLabel = stringResource(R.string.search_cat_format)
+    val catVisualLabel = stringResource(R.string.search_cat_visual)
+    val catAlbumsLabel = stringResource(R.string.search_cat_albums)
+    val catLocationLabel = stringResource(R.string.search_cat_location)
+    val catDateLabel = stringResource(R.string.search_cat_date)
+
+    val categories = remember(
+        ocrCount, nameCount, formatCount, semanticCount, albumCount, locationCount, dateCount,
+        totalMatches, matchingAlbums.size, matchingPeople.size,
+        catAllLabel, catPeopleLabel, catOcrLabel, catNameLabel, catFormatLabel,
+        catVisualLabel, catAlbumsLabel, catLocationLabel, catDateLabel
+    ) {
         val list = mutableListOf<SearchFilterCategory>()
         val total = totalMatches + matchingAlbums.size + matchingPeople.size
-        list.add(SearchFilterCategory("ALL", "All", total))
-        if (matchingPeople.isNotEmpty()) list.add(SearchFilterCategory("PEOPLE", "People", matchingPeople.size))
-        if (ocrCount > 0) list.add(SearchFilterCategory("OCR", "OCR Text", ocrCount))
-        if (nameCount > 0) list.add(SearchFilterCategory("NAME", "File Name", nameCount))
-        if (formatCount > 0) list.add(SearchFilterCategory("FORMAT", "Format", formatCount))
-        if (semanticCount > 0) list.add(SearchFilterCategory("SEMANTIC", "Visual", semanticCount))
-        if (albumCount > 0) list.add(SearchFilterCategory("ALBUM", "Albums", albumCount))
-        if (locationCount > 0) list.add(SearchFilterCategory("LOCATION", "Location", locationCount))
-        if (dateCount > 0) list.add(SearchFilterCategory("DATE", "Date", dateCount))
+        list.add(SearchFilterCategory("ALL", catAllLabel, total))
+        if (matchingPeople.isNotEmpty()) list.add(SearchFilterCategory("PEOPLE", catPeopleLabel, matchingPeople.size))
+        if (ocrCount > 0) list.add(SearchFilterCategory("OCR", catOcrLabel, ocrCount))
+        if (nameCount > 0) list.add(SearchFilterCategory("NAME", catNameLabel, nameCount))
+        if (formatCount > 0) list.add(SearchFilterCategory("FORMAT", catFormatLabel, formatCount))
+        if (semanticCount > 0) list.add(SearchFilterCategory("SEMANTIC", catVisualLabel, semanticCount))
+        if (albumCount > 0) list.add(SearchFilterCategory("ALBUM", catAlbumsLabel, albumCount))
+        if (locationCount > 0) list.add(SearchFilterCategory("LOCATION", catLocationLabel, locationCount))
+        if (dateCount > 0) list.add(SearchFilterCategory("DATE", catDateLabel, dateCount))
         list
     }
 
     val summaryText = when (selectedFilter) {
         "ALL" -> when {
-            totalMatches > 0 && matchingAlbums.isNotEmpty() ->
-                "$totalMatches ${if (totalMatches == 1) "result" else "results"} · ${matchingAlbums.size} ${if (matchingAlbums.size == 1) "album" else "albums"}"
+            totalMatches > 0 && matchingAlbums.isNotEmpty() -> {
+                val resText = if (totalMatches == 1) stringResource(R.string.search_result_one) else stringResource(R.string.search_result_many, totalMatches)
+                val albText = if (matchingAlbums.size == 1) stringResource(R.string.album_count_one) else stringResource(R.string.album_count_many, matchingAlbums.size)
+                stringResource(R.string.search_summary_all_with_albums, resText, albText)
+            }
             totalMatches > 0 ->
-                "$totalMatches ${if (totalMatches == 1) "result" else "results"}"
+                if (totalMatches == 1) stringResource(R.string.search_result_one) else stringResource(R.string.search_result_many, totalMatches)
             matchingPeople.isNotEmpty() ->
-                "${matchingPeople.size} ${if (matchingPeople.size == 1) "person" else "people"}"
+                if (matchingPeople.size == 1) stringResource(R.string.search_person_one) else stringResource(R.string.search_person_many, matchingPeople.size)
             else ->
-                "${matchingAlbums.size} ${if (matchingAlbums.size == 1) "album" else "albums"}"
+                if (matchingAlbums.size == 1) stringResource(R.string.album_count_one) else stringResource(R.string.album_count_many, matchingAlbums.size)
         }
-        "PEOPLE" -> "${matchingPeople.size} ${if (matchingPeople.size == 1) "person" else "people"}"
-        "OCR" -> "$ocrCount OCR ${if (ocrCount == 1) "match" else "matches"}"
-        "NAME" -> "$nameCount file name ${if (nameCount == 1) "match" else "matches"}"
-        "FORMAT" -> "$formatCount format ${if (formatCount == 1) "match" else "matches"}"
-        "SEMANTIC" -> "$semanticCount visual ${if (semanticCount == 1) "match" else "matches"}"
-        "ALBUM" -> "$albumCount album ${if (albumCount == 1) "match" else "matches"}"
-        "LOCATION" -> "$locationCount location ${if (locationCount == 1) "match" else "matches"}"
-        "DATE" -> "$dateCount date ${if (dateCount == 1) "match" else "matches"}"
-        else -> "$totalMatches results"
+        "PEOPLE" -> if (matchingPeople.size == 1) stringResource(R.string.search_person_one) else stringResource(R.string.search_person_many, matchingPeople.size)
+        "OCR" -> if (ocrCount == 1) stringResource(R.string.search_match_ocr_one) else stringResource(R.string.search_match_ocr_many, ocrCount)
+        "NAME" -> if (nameCount == 1) stringResource(R.string.search_match_name_one) else stringResource(R.string.search_match_name_many, nameCount)
+        "FORMAT" -> if (formatCount == 1) stringResource(R.string.search_match_format_one) else stringResource(R.string.search_match_format_many, formatCount)
+        "SEMANTIC" -> if (semanticCount == 1) stringResource(R.string.search_match_visual_one) else stringResource(R.string.search_match_visual_many, semanticCount)
+        "ALBUM" -> if (albumCount == 1) stringResource(R.string.search_match_album_one) else stringResource(R.string.search_match_album_many, albumCount)
+        "LOCATION" -> if (locationCount == 1) stringResource(R.string.search_match_location_one) else stringResource(R.string.search_match_location_many, locationCount)
+        "DATE" -> if (dateCount == 1) stringResource(R.string.search_match_date_one) else stringResource(R.string.search_match_date_many, dateCount)
+        else -> if (totalMatches == 1) stringResource(R.string.search_result_one) else stringResource(R.string.search_result_many, totalMatches)
     }
 
     LazyVerticalGrid(
@@ -1438,7 +1457,7 @@ private fun AlbumSearchCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${album.itemCount} items",
+                        text = if (album.itemCount == 1) stringResource(R.string.media_count_single, 1) else stringResource(R.string.media_count_multiple, album.itemCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.85f),
                         maxLines = 1
@@ -1476,7 +1495,7 @@ private fun PersonSearchCard(
                         .data(File(cropPath))
                         .crossfade(true)
                         .build(),
-                    contentDescription = person.name ?: "Person",
+                    contentDescription = person.name ?: stringResource(R.string.person_fallback),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1496,7 +1515,7 @@ private fun PersonSearchCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = person.name ?: "Unnamed",
+            text = person.name ?: stringResource(R.string.people_unnamed),
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (person.name != null) FontWeight.SemiBold else FontWeight.Normal
             ),

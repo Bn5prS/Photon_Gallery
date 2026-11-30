@@ -932,14 +932,16 @@ fun DetailScreen(
 
         com.inferno.gallery.ui.components.PhotonDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = if (isPermanent) "Delete permanently?" else "Move to Trash?",
-            subtitle = if (isPermanent) {
-                "This file will be erased immediately and cannot be recovered."
-            } else {
-                "Kept in Trash for 30 days before permanent removal."
-            },
+            title = stringResource(
+                if (isPermanent) R.string.dialog_delete_perm_one_title else R.string.dialog_move_trash_one_title
+            ),
+            subtitle = stringResource(
+                if (isPermanent) R.string.dialog_delete_perm_one_sub else R.string.dialog_move_trash_30d_sub
+            ),
             icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_ms_delete),
-            confirmText = if (isPermanent) "Delete Forever" else "Move to Trash",
+            confirmText = stringResource(
+                if (isPermanent) R.string.action_delete_forever else R.string.stack_keep_best_confirm_action
+            ),
             isDanger = isPermanent,
             onConfirm = {
                 showDeleteConfirmDialog = false
@@ -948,7 +950,10 @@ fun DetailScreen(
                 if (dialogSkipConfirm) {
                     android.widget.Toast.makeText(
                         context,
-                        if (dialogSkipRecycleBin) "Direct permanent deletion active for this session" else "Quick trash active for this session",
+                        resources.getString(
+                            if (dialogSkipRecycleBin) R.string.toast_session_direct_delete
+                            else R.string.toast_session_quick_trash
+                        ),
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -975,11 +980,11 @@ fun DetailScreen(
                         withContext(Dispatchers.Main) {
                             if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
                                 viewModel.deleteMediaPermanentlyOptimistically(item.uri.toString())
-                                android.widget.Toast.makeText(context, "Item no longer exists", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
                             } else {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "Unable to delete: ${e.message}",
+                                    resources.getString(R.string.toast_unable_delete, e.message ?: ""),
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -1654,7 +1659,7 @@ fun DetailScreen(
                     with(sharedTransitionScope) {
                         AsyncImage(
                             model = request,
-                            contentDescription = "Full-screen photo",
+                            contentDescription = stringResource(R.string.cd_fullscreen_photo),
                             contentScale = ContentScale.Fit,
                             filterQuality = if (scale.floatValue >= 30f) FilterQuality.None else FilterQuality.Low,
                             onSuccess = { state ->
@@ -2096,7 +2101,7 @@ fun DetailScreen(
                             .size(240, 360)
                             .memoryCachePolicy(CachePolicy.ENABLED)
                             .build(),
-                        contentDescription = "Minimap map",
+                        contentDescription = stringResource(R.string.cd_minimap),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -2190,7 +2195,7 @@ fun DetailScreen(
                             }
                         } catch (e: Exception) {
                             withContext(Dispatchers.Main) {
-                                android.widget.Toast.makeText(context, "Unable to restore: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_restore, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -2217,9 +2222,9 @@ fun DetailScreen(
                             withContext(Dispatchers.Main) {
                                 if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
                                     viewModel.deleteMediaPermanentlyOptimistically(currentItem.uri.toString())
-                                    android.widget.Toast.makeText(context, "Item no longer exists", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
                                 } else {
-                                    android.widget.Toast.makeText(context, "Unable to delete: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_delete, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
@@ -2261,7 +2266,7 @@ fun DetailScreen(
             if (currentItem != null) {
                 val isMediaStoreUri = currentItem.uri.toString().startsWith("content://")
                 if (!isMediaStoreUri) {
-                    android.widget.Toast.makeText(context, "Cannot delete this item", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_cannot_delete), android.widget.Toast.LENGTH_SHORT).show()
                 } else {
                     pendingDeleteItem = currentItem
                     pendingDeletePage = pagerState.currentPage
@@ -2289,11 +2294,11 @@ fun DetailScreen(
                                     withContext(Dispatchers.Main) {
                                         if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
                                             viewModel.deleteMediaPermanentlyOptimistically(currentItem.uri.toString())
-                                            android.widget.Toast.makeText(context, "Item no longer exists", android.widget.Toast.LENGTH_SHORT).show()
+                                            android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
                                         } else {
                                             android.widget.Toast.makeText(
                                                 context,
-                                                "Unable to trash this item: ${e.message}",
+                                                resources.getString(R.string.toast_unable_trash, e.message ?: ""),
                                                 android.widget.Toast.LENGTH_SHORT
                                             ).show()
                                         }
@@ -2316,9 +2321,9 @@ fun DetailScreen(
                     putExtra("mimeType", "image/*")
                 }
                 try {
-                    context.startActivity(Intent.createChooser(intent, "Set as..."))
+                    context.startActivity(Intent.createChooser(intent, resources.getString(R.string.chooser_set_as)))
                 } catch (e: Exception) {
-                    Toast.makeText(context, "No app available to set wallpaper", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.toast_no_app_wallpaper), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -2417,7 +2422,7 @@ fun DetailScreen(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = "Go back",
+                            contentDescription = stringResource(R.string.cd_back),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -2504,7 +2509,7 @@ fun DetailScreen(
                             ) {
                                 if (currentItem != null && !currentItem.isVideo) {
                                     androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Google Lens") },
+                                        text = { Text(stringResource(R.string.google_lens_title)) },
                                         leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_google_lens), contentDescription = null) },
                                         enabled = currentItem.localExists,
                                         onClick = {
@@ -2522,9 +2527,9 @@ fun DetailScreen(
                                             coroutineScope.launch {
                                                 val exported = MotionPhotoHelper.exportMotionVideo(context, currentItem, motionPhotoInfo!!)
                                                 if (exported != null) {
-                                                    Toast.makeText(context, "Motion video saved to Movies/Photon_Motion", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(context, resources.getString(R.string.toast_motion_saved), Toast.LENGTH_SHORT).show()
                                                 } else {
-                                                    Toast.makeText(context, "Failed to export motion video", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(context, resources.getString(R.string.toast_motion_failed), Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                         }
@@ -2544,9 +2549,9 @@ fun DetailScreen(
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
                                             try {
-                                                context.startActivity(Intent.createChooser(viewIntent, "Open with"))
+                                                context.startActivity(Intent.createChooser(viewIntent, resources.getString(R.string.action_open_with)))
                                             } catch (e: Exception) {
-                                                Toast.makeText(context, "No app available to open this file", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, resources.getString(R.string.toast_no_app_open), Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     )
@@ -2671,9 +2676,9 @@ fun DetailScreen(
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                                             }
                                             try {
-                                                context.startActivity(Intent.createChooser(editIntent, "Edit Media"))
+                                                context.startActivity(Intent.createChooser(editIntent, resources.getString(R.string.chooser_edit_media)))
                                             } catch (_: Exception) {
-                                                android.widget.Toast.makeText(context, "No editor available on device", android.widget.Toast.LENGTH_SHORT).show()
+                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_no_editor), android.widget.Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     )
@@ -2942,11 +2947,11 @@ fun DetailScreen(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_motion_photos_on),
-                                contentDescription = "Motion Photo",
+                                contentDescription = stringResource(R.string.cd_motion_photo),
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "LIVE",
+                                text = stringResource(R.string.badge_live_photo),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp,
@@ -3080,7 +3085,7 @@ fun DetailScreen(
                                         pendingKeepBestBestId = null
                                         Toast.makeText(
                                             context,
-                                            "Unable to trash extra shots: ${e.message}",
+                                            resources.getString(R.string.toast_unable_trash_extras, e.message ?: ""),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -3232,7 +3237,7 @@ private fun ViewerActionButtonsRow(
                 // 1. Restore
                 ViewerToolTile(
                     icon = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                    contentDescription = "Restore",
+                    contentDescription = stringResource(R.string.action_restore),
                     onClick = onRestore,
                     tileShape = getViewerSegmentShape(index = 0, total = 2),
                     modifier = Modifier.weight(1f)
@@ -3241,7 +3246,7 @@ private fun ViewerActionButtonsRow(
                 // 2. Permanently Delete
                 ViewerToolTile(
                     icon = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                    contentDescription = "Permanently Delete",
+                    contentDescription = stringResource(R.string.cd_perm_delete),
                     onClick = onPermanentDelete,
                     tileShape = getViewerSegmentShape(index = 1, total = 2),
                     modifier = Modifier.weight(1f)

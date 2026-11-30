@@ -61,6 +61,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,8 +112,11 @@ fun ActiveSearchFilterStrip(
     ) {
         if (filters.hasDateFilter) {
             item(key = "active_filter_date") {
+                val datePillLabel = SearchDatePreset.entries.find { it.label == filters.dateLabel }?.let {
+                    stringResource(it.labelRes)
+                } ?: filters.dateLabel ?: stringResource(R.string.search_filter_date)
                 ActiveFilterPill(
-                    label = filters.dateLabel ?: "Date",
+                    label = datePillLabel,
                     iconRes = R.drawable.ic_ms_calendar_month,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -129,7 +133,7 @@ fun ActiveSearchFilterStrip(
         if (filters.mediaType != SearchMediaTypeFilter.ALL) {
             item(key = "active_filter_media") {
                 ActiveFilterPill(
-                    label = filters.mediaType.label,
+                    label = stringResource(filters.mediaType.labelRes),
                     iconRes = R.drawable.ic_ms_image,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -145,13 +149,13 @@ fun ActiveSearchFilterStrip(
 
         if (filters.personIds.isNotEmpty()) {
             item(key = "active_filter_person") {
-                val names = filters.personIds.mapNotNull { id ->
-                    peopleById[id]?.name?.takeIf { it.isNotBlank() } ?: "Person #$id"
+                val names = filters.personIds.map { id ->
+                    peopleById[id]?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.search_filter_person_numbered, id.toInt())
                 }
                 val label = when (names.size) {
-                    0 -> "People"
+                    0 -> stringResource(R.string.people_title)
                     1 -> names.first()
-                    else -> "${names.first()} +${names.size - 1}"
+                    else -> stringResource(R.string.search_filter_multi_summary, names.first(), names.size - 1)
                 }
                 ActiveFilterPill(
                     label = label,
@@ -172,11 +176,11 @@ fun ActiveSearchFilterStrip(
             item(key = "active_filter_document") {
                 val names = SearchDocumentTypeOption.entries
                     .filter { it.categoryKey in filters.documentCategories }
-                    .map { it.label }
+                    .map { stringResource(it.labelRes) }
                 val label = when (names.size) {
-                    0 -> "Document"
+                    0 -> stringResource(R.string.search_filter_doc)
                     1 -> names.first()
-                    else -> "${names.first()} +${names.size - 1}"
+                    else -> stringResource(R.string.search_filter_multi_summary, names.first(), names.size - 1)
                 }
                 ActiveFilterPill(
                     label = label,
@@ -199,7 +203,7 @@ fun ActiveSearchFilterStrip(
                 val label = if (sortedNames.size == 1) {
                     sortedNames.first()
                 } else {
-                    "${sortedNames.first()} +${sortedNames.size - 1}"
+                    stringResource(R.string.search_filter_multi_summary, sortedNames.first(), sortedNames.size - 1)
                 }
                 ActiveFilterPill(
                     label = label,
@@ -245,7 +249,7 @@ fun ActiveSearchFilterStrip(
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ) {
                     Text(
-                        text = "Clear all",
+                        text = stringResource(R.string.action_clear_all),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
@@ -305,7 +309,7 @@ fun SearchFiltersSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Filters",
+                                text = stringResource(R.string.cd_filters),
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -318,7 +322,7 @@ fun SearchFiltersSheet(
                                     shape = ShapeFull
                                 ) {
                                     Text(
-                                        text = "Reset",
+                                        text = stringResource(R.string.action_reset),
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                                     )
                                 }
@@ -335,7 +339,7 @@ fun SearchFiltersSheet(
                         ) {
                             // 1. Date
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilterSectionLabel("Date")
+                                FilterSectionLabel(stringResource(R.string.search_filter_date))
                                 val isCustomDateActive = filters.hasDateFilter &&
                                     SearchDatePreset.entries.none { it.label == filters.dateLabel }
                                 FlowRow(
@@ -345,7 +349,7 @@ fun SearchFiltersSheet(
                                     SearchDatePreset.entries.forEach { preset ->
                                         val isPicked = filters.dateLabel == preset.label
                                         SelectableFilterPill(
-                                            label = preset.label,
+                                            label = stringResource(preset.labelRes),
                                             selected = isPicked,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -367,7 +371,11 @@ fun SearchFiltersSheet(
                                         )
                                     }
                                     SelectableFilterPill(
-                                        label = if (isCustomDateActive) (filters.dateLabel ?: "Custom") else "Custom…",
+                                        label = if (isCustomDateActive) {
+                                            filters.dateLabel ?: stringResource(R.string.search_filter_custom)
+                                        } else {
+                                            stringResource(R.string.search_filter_custom_ellipsis)
+                                        },
                                         selected = isCustomDateActive,
                                         leadingIconRes = R.drawable.ic_ms_calendar_month,
                                         onClick = {
@@ -380,7 +388,7 @@ fun SearchFiltersSheet(
 
                             // 2. Media type
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilterSectionLabel("Media type")
+                                FilterSectionLabel(stringResource(R.string.search_filter_media_type))
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -390,7 +398,7 @@ fun SearchFiltersSheet(
                                         .forEach { type ->
                                             val isPicked = filters.mediaType == type
                                             SelectableFilterPill(
-                                                label = type.label,
+                                                label = stringResource(type.labelRes),
                                                 selected = isPicked,
                                                 onClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -407,7 +415,7 @@ fun SearchFiltersSheet(
 
                             // 3. Document type
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilterSectionLabel("Document type")
+                                FilterSectionLabel(stringResource(R.string.search_filter_doc_type))
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -415,7 +423,7 @@ fun SearchFiltersSheet(
                                     SearchDocumentTypeOption.entries.forEach { doc ->
                                         val isPicked = doc.categoryKey in filters.documentCategories
                                         SelectableFilterPill(
-                                            label = doc.label,
+                                            label = stringResource(doc.labelRes),
                                             selected = isPicked,
                                             showCheckWhenSelected = true,
                                             onClick = {
@@ -443,10 +451,10 @@ fun SearchFiltersSheet(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        FilterSectionLabel("People")
+                                        FilterSectionLabel(stringResource(R.string.people_title))
                                         if (filters.personIds.size > 1) {
                                             Text(
-                                                text = "Together in photo",
+                                                text = stringResource(R.string.search_filter_together),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -528,7 +536,7 @@ fun SearchFiltersSheet(
                                                 }
                                                 Spacer(modifier = Modifier.height(5.dp))
                                                 Text(
-                                                    text = person.name?.takeIf { it.isNotBlank() } ?: "Person",
+                                                    text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.person_fallback),
                                                     style = MaterialTheme.typography.labelSmall.copy(
                                                         fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium
                                                     ),
@@ -556,13 +564,13 @@ fun SearchFiltersSheet(
                                         if (hasAlbums) {
                                             val sortedAlbums = filters.albumNames.sorted()
                                             val albumSummary = when (sortedAlbums.size) {
-                                                0 -> "Any"
+                                                0 -> stringResource(R.string.search_filter_any)
                                                 1 -> sortedAlbums.first()
-                                                else -> "${sortedAlbums.first()} +${sortedAlbums.size - 1}"
+                                                else -> stringResource(R.string.search_filter_multi_summary, sortedAlbums.first(), sortedAlbums.size - 1)
                                             }
                                             FilterDrillInRow(
                                                 iconRes = R.drawable.ic_ms_photo_album,
-                                                title = "Album",
+                                                title = stringResource(R.string.search_filter_album),
                                                 value = albumSummary,
                                                 hasValue = filters.albumNames.isNotEmpty(),
                                                 onClick = {
@@ -587,8 +595,8 @@ fun SearchFiltersSheet(
                                             val hasLocation = !filters.locationName.isNullOrBlank()
                                             FilterDrillInRow(
                                                 iconRes = R.drawable.ic_ms_location_on,
-                                                title = "Location",
-                                                value = if (hasLocation) filters.locationName!! else "Any",
+                                                title = stringResource(R.string.search_filter_location),
+                                                value = if (hasLocation) filters.locationName!! else stringResource(R.string.search_filter_any),
                                                 hasValue = hasLocation,
                                                 onClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -614,7 +622,7 @@ fun SearchFiltersSheet(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = if (filters.isActive) "Show results" else "Done",
+                                text = stringResource(if (filters.isActive) R.string.search_filter_show_results else R.string.action_done),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
@@ -631,7 +639,7 @@ fun SearchFiltersSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         SubPageHeader(
-                            title = "Albums",
+                            title = stringResource(R.string.search_cat_albums),
                             hasSelection = filters.albumNames.isNotEmpty(),
                             onBack = { currentPage = SearchFilterSheetPage.MAIN },
                             onClear = { onUpdateFilters { it.copy(albumNames = emptySet()) } }
@@ -708,7 +716,7 @@ fun SearchFiltersSheet(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Done",
+                                text = stringResource(R.string.action_done),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
@@ -725,7 +733,7 @@ fun SearchFiltersSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         SubPageHeader(
-                            title = "Location",
+                            title = stringResource(R.string.search_filter_location),
                             hasSelection = !filters.locationName.isNullOrBlank(),
                             onBack = { currentPage = SearchFilterSheetPage.MAIN },
                             onClear = {
@@ -830,12 +838,12 @@ fun SearchFiltersSheet(
                     },
                     enabled = pickerState.selectedStartDateMillis != null
                 ) {
-                    Text("Apply")
+                    Text(stringResource(R.string.action_apply))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCustomDateRangePicker = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         ) {
@@ -885,7 +893,7 @@ private fun ActiveFilterPill(
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                    contentDescription = "Clear $label",
+                    contentDescription = stringResource(R.string.cd_clear_item, label),
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -1003,7 +1011,7 @@ private fun FilterDrillInRow(
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                    contentDescription = "Clear $title",
+                    contentDescription = stringResource(R.string.cd_clear_item, title),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
@@ -1036,7 +1044,7 @@ private fun SubPageHeader(
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                contentDescription = "Back to filters",
+                contentDescription = stringResource(R.string.cd_back_to_filters),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -1050,7 +1058,7 @@ private fun SubPageHeader(
         if (hasSelection) {
             TextButton(onClick = onClear, shape = ShapeFull) {
                 Text(
-                    text = "Clear",
+                    text = stringResource(R.string.action_clear),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                 )
             }

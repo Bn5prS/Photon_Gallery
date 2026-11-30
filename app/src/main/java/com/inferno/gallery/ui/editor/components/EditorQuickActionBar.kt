@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.inferno.gallery.R
@@ -48,7 +49,7 @@ import com.inferno.gallery.R
 @Composable
 fun EditorQuickActionBar(
     onStraighten: () -> Unit,
-    currentAspect: String = "Freeform",
+    currentAspect: String = stringResource(R.string.editor_crop_freeform),
     onAspectClick: () -> Unit,
     onCompareChange: ((Boolean) -> Unit)? = null,
     onCompareDown: (() -> Unit)? = null,
@@ -95,7 +96,7 @@ fun EditorQuickActionBar(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_straighten),
-                    contentDescription = "Straighten",
+                    contentDescription = stringResource(R.string.editor_crop_straighten),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
@@ -125,7 +126,7 @@ fun EditorQuickActionBar(
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_keyboard_arrow_down),
-                    contentDescription = "Select aspect ratio",
+                    contentDescription = stringResource(R.string.editor_cd_select_aspect),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
@@ -152,7 +153,7 @@ fun EditorQuickActionBar(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_compare),
-                    contentDescription = "Hold to compare with original",
+                    contentDescription = stringResource(R.string.editor_cd_compare),
                     tint = if (isComparing) MaterialTheme.colorScheme.onPrimaryContainer
                            else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
@@ -166,7 +167,7 @@ fun EditorQuickActionBar(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_rotate_90_degrees_ccw),
-                    contentDescription = "Rotate 90 degrees",
+                    contentDescription = stringResource(R.string.editor_cd_rotate_90),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )

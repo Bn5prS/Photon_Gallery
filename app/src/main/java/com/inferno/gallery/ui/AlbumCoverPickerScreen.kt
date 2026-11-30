@@ -57,6 +57,7 @@ import com.inferno.gallery.ui.utils.tick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import com.inferno.gallery.R
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -127,13 +128,13 @@ fun AlbumCoverPickerScreen(
             TopAppBar(
                 title = {
                     Text(
-                        "Change Cover",
+                        stringResource(R.string.action_change_cover),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                 },
                 navigationIcon = {
                     FilledTonalIconButton(onClick = onBack) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = "Back")
+                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -162,7 +163,7 @@ fun AlbumCoverPickerScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "No photos in this album",
+                        stringResource(R.string.empty_album_photos),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

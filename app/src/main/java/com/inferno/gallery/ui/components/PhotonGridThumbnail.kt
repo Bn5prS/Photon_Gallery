@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -226,7 +227,7 @@ fun BoxScope.PhotonGridThumbnail(
                     imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(
                         com.inferno.gallery.R.drawable.ic_ms_motion_photos_on
                     ),
-                    contentDescription = "Motion photo",
+                    contentDescription = stringResource(com.inferno.gallery.R.string.cd_motion_photo),
                     tint = androidx.compose.ui.graphics.Color.White,
                     modifier = Modifier.size(iconSize)
                 )

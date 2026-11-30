@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -325,7 +326,7 @@ fun AutoStudio(
                 contentPadding = PaddingValues(horizontal = 28.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = "Done",
+                    text = stringResource(R.string.editor_action_done),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                 )
             }
@@ -395,7 +396,7 @@ private fun AutoSuggestionCard(
             if (previewBitmap != null) {
                 Image(
                     bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = suggestion.type.title,
+                    contentDescription = suggestion.type.localizedTitle(),
                     contentScale = ContentScale.Crop,
                     colorFilter = ColorFilter.colorMatrix(matrix),
                     modifier = Modifier.fillMaxSize()
@@ -419,7 +420,7 @@ private fun AutoSuggestionCard(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_ms_thin_check),
-                        contentDescription = "Applied",
+                        contentDescription = stringResource(R.string.editor_cd_applied),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .padding(3.dp)
@@ -447,7 +448,7 @@ private fun AutoSuggestionCard(
             )
 
             Text(
-                text = suggestion.type.title,
+                text = suggestion.type.localizedTitle(),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                 ),
@@ -462,4 +463,12 @@ private fun AutoSuggestionCard(
             )
         }
     }
+}
+
+@Composable
+private fun AutoSuggestionType.localizedTitle(): String = when (this) {
+    AutoSuggestionType.ENHANCE -> stringResource(R.string.preset_enhance)
+    AutoSuggestionType.DYNAMIC -> stringResource(R.string.preset_dynamic)
+    AutoSuggestionType.WARM -> stringResource(R.string.preset_warm)
+    AutoSuggestionType.COOL -> stringResource(R.string.preset_cool)
 }

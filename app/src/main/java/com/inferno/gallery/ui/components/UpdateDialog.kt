@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -369,7 +370,13 @@ fun ChangelogCard(changelog: String, modifier: Modifier = Modifier) {
                                         }
                                     }
                                     Text(
-                                        text = section.title,
+                                        text = when (section.title) {
+                                            "Features & Enhancements" -> stringResource(R.string.changelog_sec_features)
+                                            "Fixes & Improvements" -> stringResource(R.string.changelog_sec_fixes)
+                                            "What's New" -> stringResource(R.string.changelog_sec_whats_new)
+                                            "Other Changes" -> stringResource(R.string.changelog_sec_other)
+                                            else -> section.title
+                                        },
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                                     )
                                 }
@@ -528,14 +535,14 @@ fun UpdateDialog() {
                         }
                         Spacer(modifier = Modifier.height(SpacingTokens.L))
                         Text(
-                            text = "Checking for Updates…",
+                            text = stringResource(R.string.update_dialog_checking),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(SpacingTokens.XS))
                         Text(
-                            text = "Connecting to GitHub releases",
+                            text = stringResource(R.string.update_dialog_connecting),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -570,7 +577,7 @@ fun UpdateDialog() {
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Text(
-                                        text = "Update Available",
+                                        text = stringResource(R.string.update_dialog_available),
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -629,7 +636,7 @@ fun UpdateDialog() {
                                             ) {
                                                 Icon(
                                                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_open_in_new),
-                                                    contentDescription = "Open GitHub release",
+                                                    contentDescription = stringResource(R.string.update_dialog_open_release_cd),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -655,7 +662,7 @@ fun UpdateDialog() {
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "What's New",
+                                        text = stringResource(R.string.update_dialog_whats_new),
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -713,7 +720,7 @@ fun UpdateDialog() {
                                     )
                                 ) {
                                     Text(
-                                        text = "Later",
+                                        text = stringResource(R.string.update_dialog_later),
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                                     )
                                 }
@@ -739,7 +746,7 @@ fun UpdateDialog() {
                                     )
                                     Spacer(modifier = Modifier.width(SpacingTokens.XS))
                                     Text(
-                                        text = "Update Now",
+                                        text = stringResource(R.string.update_dialog_update_now),
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                                     )
                                 }
@@ -787,7 +794,7 @@ fun UpdateDialog() {
                         }
                         Spacer(modifier = Modifier.height(SpacingTokens.L))
                         Text(
-                            text = "Downloading Update…",
+                            text = stringResource(R.string.update_dialog_downloading),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -835,7 +842,7 @@ fun UpdateDialog() {
                             shape = ShapeFull
                         ) {
                             Text(
-                                text = "Cancel",
+                                text = stringResource(R.string.action_cancel),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -860,13 +867,13 @@ fun UpdateDialog() {
                         }
                         Spacer(modifier = Modifier.height(SpacingTokens.L))
                         Text(
-                            text = "Ready to Install",
+                            text = stringResource(R.string.update_dialog_ready),
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(SpacingTokens.XS))
                         Text(
-                            text = "Download complete. Tap below to launch installer.",
+                            text = stringResource(R.string.update_dialog_ready_sub),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -885,7 +892,7 @@ fun UpdateDialog() {
                                 shape = ShapeFull
                             ) {
                                 Text(
-                                    text = "Later",
+                                    text = stringResource(R.string.update_dialog_later),
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                                 )
                             }
@@ -908,7 +915,7 @@ fun UpdateDialog() {
                                 )
                                 Spacer(modifier = Modifier.width(SpacingTokens.XS))
                                 Text(
-                                    text = "Install Now",
+                                    text = stringResource(R.string.update_dialog_install_now),
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
@@ -933,13 +940,13 @@ fun UpdateDialog() {
                         }
                         Spacer(modifier = Modifier.height(SpacingTokens.L))
                         Text(
-                            text = "You're Up to Date!",
+                            text = stringResource(R.string.update_dialog_uptodate_title),
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(SpacingTokens.XS))
                         Text(
-                            text = "Photon Gallery ${state.currentVersion} is currently the newest version available.",
+                            text = stringResource(R.string.update_dialog_uptodate_sub, state.currentVersion),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = SpacingTokens.S)
@@ -954,7 +961,7 @@ fun UpdateDialog() {
                                 .pressScale()
                         ) {
                             Text(
-                                text = "OK",
+                                text = stringResource(R.string.update_dialog_ok),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
@@ -978,7 +985,7 @@ fun UpdateDialog() {
                         }
                         Spacer(modifier = Modifier.height(SpacingTokens.L))
                         Text(
-                            text = "Update Check Failed",
+                            text = stringResource(R.string.update_dialog_error_title),
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -999,7 +1006,7 @@ fun UpdateDialog() {
                                 .pressScale()
                         ) {
                             Text(
-                                text = "Dismiss",
+                                text = stringResource(R.string.update_dialog_dismiss),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }

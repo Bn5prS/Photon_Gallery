@@ -23,6 +23,7 @@ import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
+import com.inferno.gallery.R
 import com.inferno.gallery.data.ai.FaceClusteringManager
 import com.inferno.gallery.data.ai.FaceNormalizer
 import com.inferno.gallery.data.ai.FacePoint
@@ -52,21 +53,21 @@ class FaceIndexWorker(
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
-        createForegroundInfo("Preparing face scanning…")
+        createForegroundInfo(applicationContext.getString(R.string.worker_face_preparing))
 
     private fun createForegroundInfo(progress: String, current: Int = 0, total: Int = 0): ForegroundInfo {
         val context = applicationContext
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Face Recognition Indexing",
+            context.getString(R.string.worker_face_channel_name),
             NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "Shows progress while scanning and organizing faces in your gallery" }
+        ).apply { description = context.getString(R.string.worker_face_channel_desc) }
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.createNotificationChannel(channel)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Face Recognition")
+            .setContentTitle(context.getString(R.string.worker_face_notif_title))
             .setContentText(progress)
             .setSmallIcon(android.R.drawable.ic_menu_gallery)
             .setOngoing(true)
@@ -164,7 +165,11 @@ class FaceIndexWorker(
             }
 
             val alreadyIndexed = (totalPhotos - unindexedIds.size).coerceAtLeast(0)
-            safeSetForeground("Scanning faces: $alreadyIndexed of $totalPhotos…", alreadyIndexed, totalPhotos)
+            safeSetForeground(
+                context.getString(R.string.worker_face_scanning_counts, alreadyIndexed, totalPhotos),
+                alreadyIndexed,
+                totalPhotos
+            )
 
             com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
                 isIndexing = true,
@@ -232,7 +237,11 @@ class FaceIndexWorker(
                     )
                     if (processedCount % 5 == 0 || processedCount == unindexedIds.size) {
                         setProgress(workDataOf("processed" to currentProgress, "total" to totalPhotos))
-                        safeSetForeground("Scanning: $photoName ($currentProgress / $totalPhotos)", currentProgress, totalPhotos)
+                        safeSetForeground(
+                            context.getString(R.string.worker_face_scanning_item, photoName, currentProgress, totalPhotos),
+                            currentProgress,
+                            totalPhotos
+                        )
                     }
                 }
 

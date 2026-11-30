@@ -88,6 +88,7 @@ fun AllAlbumsScreen(
     val customShapes by galleryViewModel.albumCustomShapes.collectAsState()
     var shapePickerBucket by remember { mutableStateOf<AlbumBucket?>(null) }
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
     val showEmptyAlbums by galleryViewModel.showEmptyAlbums.collectAsState()
 
@@ -112,7 +113,7 @@ fun AllAlbumsScreen(
                         horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
                     ) {
                         Text(
-                            text = "All Albums",
+                            text = stringResource(R.string.all_albums),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                         )
                         if (allDisplayAlbums.isNotEmpty()) {
@@ -140,7 +141,7 @@ fun AllAlbumsScreen(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.action_back),
                             modifier = Modifier.size(IconSizeTokens.L)
                         )
                     }
@@ -204,7 +205,7 @@ fun AllAlbumsScreen(
                     ) { bucket ->
                 val isPinned = bucket.bucketName in userPinnedNames
                 val displayBucketName = when (bucket.bucketName) {
-                    "Screenrecordings", "Screenrecords", "ScreenRecord" -> "Screen recordings"
+                    "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
                     else -> bucket.bucketName
                 }
                 val albumShape = remember(customShapes, bucket.bucketName) {
@@ -251,7 +252,12 @@ fun AllAlbumsScreen(
                         if (bucket.bucketName != "All") {
                             val isUserPinned = bucket.bucketName in userPinnedNames
                             DropdownMenuItem(
-                                text = { Text(if (isUserPinned) "Unpin Album" else "Pin Album", style = MaterialTheme.typography.bodyMedium) },
+                                text = {
+                                    Text(
+                                        stringResource(if (isUserPinned) R.string.action_unpin_album else R.string.action_pin_album),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(if (isUserPinned) R.drawable.ic_ms_pin_off else R.drawable.ic_ms_pin),
@@ -263,7 +269,7 @@ fun AllAlbumsScreen(
                                     showPinMenu = false
                                     galleryViewModel.togglePinAlbum(bucket.bucketName) { success ->
                                         if (!success) {
-                                            Toast.makeText(context, "Maximum 15 albums can be pinned", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }

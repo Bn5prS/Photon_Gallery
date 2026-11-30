@@ -267,31 +267,31 @@ suspend fun extractDetailedExif(context: Context, item: GalleryItem): DetailedEx
                     }
                 }
 
-                addVideoTag("Duration", MediaMetadataRetriever.METADATA_KEY_DURATION) { ms ->
+                addVideoTag(context.getString(R.string.exif_vtag_duration), MediaMetadataRetriever.METADATA_KEY_DURATION) { ms ->
                     val sec = (ms.toLongOrNull() ?: 0L) / 1000
                     String.format(Locale.US, "%02d:%02d (%s ms)", sec / 60, sec % 60, ms)
                 }
-                addVideoTag("Video Resolution", MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) { w ->
+                addVideoTag(context.getString(R.string.exif_vtag_resolution), MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) { w ->
                     val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) ?: "?"
                     "$w × $h px"
                 }
-                addVideoTag("Video Bitrate", MediaMetadataRetriever.METADATA_KEY_BITRATE) { bps ->
+                addVideoTag(context.getString(R.string.exif_vtag_bitrate), MediaMetadataRetriever.METADATA_KEY_BITRATE) { bps ->
                     val kbps = (bps.toLongOrNull() ?: 0L) / 1000
                     "$kbps kbps"
                 }
-                addVideoTag("Video Rotation", MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) { "${it}°" }
-                addVideoTag("MIME Type", MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
-                addVideoTag("Capture Frame Rate", MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE) { "${it} fps" }
-                addVideoTag("Creation Date", MediaMetadataRetriever.METADATA_KEY_DATE)
-                addVideoTag("Location", MediaMetadataRetriever.METADATA_KEY_LOCATION)
-                addVideoTag("Track Count", MediaMetadataRetriever.METADATA_KEY_NUM_TRACKS)
+                addVideoTag(context.getString(R.string.exif_vtag_rotation), MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) { "${it}°" }
+                addVideoTag(context.getString(R.string.exif_vtag_mime), MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+                addVideoTag(context.getString(R.string.exif_vtag_fps), MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE) { "${it} fps" }
+                addVideoTag(context.getString(R.string.exif_vtag_date), MediaMetadataRetriever.METADATA_KEY_DATE)
+                addVideoTag(context.getString(R.string.exif_vtag_location), MediaMetadataRetriever.METADATA_KEY_LOCATION)
+                addVideoTag(context.getString(R.string.exif_vtag_tracks), MediaMetadataRetriever.METADATA_KEY_NUM_TRACKS)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    addVideoTag("Color Standard", MediaMetadataRetriever.METADATA_KEY_COLOR_STANDARD)
-                    addVideoTag("Color Transfer", MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)
-                    addVideoTag("Color Range", MediaMetadataRetriever.METADATA_KEY_COLOR_RANGE)
+                    addVideoTag(context.getString(R.string.exif_vtag_color_std), MediaMetadataRetriever.METADATA_KEY_COLOR_STANDARD)
+                    addVideoTag(context.getString(R.string.exif_vtag_color_transfer), MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)
+                    addVideoTag(context.getString(R.string.exif_vtag_color_range), MediaMetadataRetriever.METADATA_KEY_COLOR_RANGE)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    addVideoTag("Frame Count", MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
+                    addVideoTag(context.getString(R.string.exif_vtag_frame_count), MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
                 }
             }
         } catch (_: Exception) {}
@@ -323,48 +323,55 @@ suspend fun extractDetailedExif(context: Context, item: GalleryItem): DetailedEx
 
             val flashVal = exif.getAttributeInt(ExifInterface.TAG_FLASH, -1)
             if (flashVal != -1 && flash == null) {
-                flash = if (flashVal and 1 != 0) "Fired" else "Did not fire"
+                flash = context.getString(if (flashVal and 1 != 0) R.string.exif_flash_fired else R.string.exif_flash_no_fire)
             }
 
             val wbVal = exif.getAttributeInt(ExifInterface.TAG_WHITE_BALANCE, -1)
             if (wbVal != -1 && whiteBalance == null) {
-                whiteBalance = if (wbVal == ExifInterface.WHITE_BALANCE_AUTO.toInt()) "Auto" else "Manual"
+                whiteBalance = context.getString(
+                    if (wbVal == ExifInterface.WHITE_BALANCE_AUTO.toInt()) R.string.exif_val_auto
+                    else R.string.exif_val_manual
+                )
             }
 
             val expModeVal = exif.getAttributeInt(ExifInterface.TAG_EXPOSURE_MODE, -1)
             if (expModeVal != -1 && exposureMode == null) {
-                exposureMode = when (expModeVal) {
-                    ExifInterface.EXPOSURE_MODE_AUTO.toInt() -> "Auto Exposure"
-                    ExifInterface.EXPOSURE_MODE_MANUAL.toInt() -> "Manual Exposure"
-                    else -> "Auto Bracket"
-                }
+                exposureMode = context.getString(
+                    when (expModeVal) {
+                        ExifInterface.EXPOSURE_MODE_AUTO.toInt() -> R.string.exif_exp_auto
+                        ExifInterface.EXPOSURE_MODE_MANUAL.toInt() -> R.string.exif_exp_manual
+                        else -> R.string.exif_exp_bracket
+                    }
+                )
             }
 
             val meterVal = exif.getAttributeInt(ExifInterface.TAG_METERING_MODE, -1)
             if (meterVal != -1 && meteringMode == null) {
-                meteringMode = when (meterVal) {
-                    1 -> "Average"
-                    2 -> "Center-weighted Average"
-                    3 -> "Spot"
-                    4 -> "Multi-spot"
-                    5 -> "Pattern / Multi-segment"
-                    6 -> "Partial"
-                    else -> "Other"
-                }
+                meteringMode = context.getString(
+                    when (meterVal) {
+                        1 -> R.string.exif_meter_avg
+                        2 -> R.string.exif_meter_center
+                        3 -> R.string.exif_meter_spot
+                        4 -> R.string.exif_meter_multispot
+                        5 -> R.string.exif_meter_pattern
+                        6 -> R.string.exif_meter_partial
+                        else -> R.string.exif_meter_other
+                    }
+                )
             }
 
             val csVal = exif.getAttributeInt(ExifInterface.TAG_COLOR_SPACE, -1)
             if (csVal != -1 && colorSpaceStr == null) {
-                colorSpaceStr = if (csVal == 1) "sRGB" else "Adobe RGB / Wide Gamut"
+                colorSpaceStr = if (csVal == 1) "sRGB" else "Adobe RGB"
             }
 
             val orientVal = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
             orientationStr = when (orientVal) {
-                ExifInterface.ORIENTATION_NORMAL -> "0° (Normal)"
-                ExifInterface.ORIENTATION_ROTATE_90 -> "90° CW"
+                ExifInterface.ORIENTATION_NORMAL -> context.getString(R.string.exif_orient_normal_0)
+                ExifInterface.ORIENTATION_ROTATE_90 -> context.getString(R.string.exif_orient_cw_90)
                 ExifInterface.ORIENTATION_ROTATE_180 -> "180°"
-                ExifInterface.ORIENTATION_ROTATE_270 -> "270° CW"
-                else -> "Normal"
+                ExifInterface.ORIENTATION_ROTATE_270 -> context.getString(R.string.exif_orient_cw_270)
+                else -> context.getString(R.string.exif_orient_normal)
             }
 
             if (imgW <= 0) imgW = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)
@@ -399,7 +406,7 @@ suspend fun extractDetailedExif(context: Context, item: GalleryItem): DetailedEx
         } catch (_: Exception) {}
     }
 
-    val resStr = if (imgW > 0 && imgH > 0) "$imgW × $imgH px" else "Unknown Resolution"
+    val resStr = if (imgW > 0 && imgH > 0) "$imgW × $imgH px" else context.getString(R.string.exif_unknown_resolution)
     val mpStr = if (imgW > 0 && imgH > 0) {
         val mp = (imgW.toLong() * imgH.toLong()) / 1_000_000.0
         String.format(Locale.US, "%.1f MP", mp)
@@ -414,14 +421,14 @@ suspend fun extractDetailedExif(context: Context, item: GalleryItem): DetailedEx
 
     val extension = item.name.substringAfterLast(".", "").uppercase(Locale.US)
     val formatDesc = when {
-        item.isVideo -> "Video ($extension)"
-        extension in listOf("JPG", "JPEG") -> "JPEG Image"
-        extension == "PNG" -> "PNG Image"
-        extension == "WEBP" -> "WebP Image"
-        extension == "HEIC" -> "HEIF / HEIC Image"
-        extension in listOf("DNG", "RAW", "CR2", "NEF") -> "RAW Digital Negative"
-        extension == "GIF" -> "Animated GIF"
-        else -> "$extension File"
+        item.isVideo -> context.getString(R.string.exif_fmt_video, extension)
+        extension in listOf("JPG", "JPEG") -> context.getString(R.string.exif_fmt_jpeg)
+        extension == "PNG" -> context.getString(R.string.exif_fmt_png)
+        extension == "WEBP" -> context.getString(R.string.exif_fmt_webp)
+        extension == "HEIC" -> context.getString(R.string.exif_fmt_heic)
+        extension in listOf("DNG", "RAW", "CR2", "NEF") -> context.getString(R.string.exif_fmt_raw)
+        extension == "GIF" -> context.getString(R.string.exif_fmt_gif)
+        else -> context.getString(R.string.exif_fmt_file, extension)
     }
 
     val album = item.path.substringBeforeLast("/", "").substringAfterLast("/", "Gallery")
@@ -682,7 +689,7 @@ fun ExifDetailsSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Info & Metadata",
+                            text = stringResource(R.string.exif_sheet_title),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -738,7 +745,7 @@ fun ExifDetailsSheet(
                             contentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_close), contentDescription = "Close")
+                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_close), contentDescription = stringResource(R.string.action_close))
                     }
                 }
             }
@@ -826,7 +833,7 @@ fun ExifDetailsSheet(
                                                         .data(File(cropPath))
                                                         .crossfade(true)
                                                         .build(),
-                                                    contentDescription = person.name ?: "Person",
+                                                    contentDescription = person.name ?: stringResource(R.string.person_fallback),
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
@@ -846,7 +853,7 @@ fun ExifDetailsSheet(
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
-                                            text = person.name ?: "Unnamed",
+                                            text = person.name ?: stringResource(R.string.people_unnamed),
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontWeight = if (person.name != null) FontWeight.SemiBold else FontWeight.Normal
                                             ),
@@ -858,7 +865,11 @@ fun ExifDetailsSheet(
                                         )
                                         if (person.personId != null) {
                                             Text(
-                                                text = "${person.faceCount} ${if (person.faceCount == 1) "photo" else "photos"}",
+                                                text = stringResource(
+                                                    if (person.faceCount == 1) R.string.photo_count_single
+                                                    else R.string.photo_count_multiple,
+                                                    person.faceCount
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                                 maxLines = 1,
@@ -923,7 +934,7 @@ fun ExifDetailsSheet(
                             if (extra.isNotEmpty()) "$resStr ($extra)" else resStr
                         } else if ((localExifData?.width ?: 0) > 0 && (localExifData?.height ?: 0) > 0) {
                             "${localExifData!!.width} × ${localExifData!!.height}"
-                        } else "Unknown"
+                        } else stringResource(R.string.exif_unknown)
 
                         DetailKeyValueRowTight(
                             icon = ImageVector.vectorResource(R.drawable.ic_ms_aspect_ratio),
@@ -962,7 +973,9 @@ fun ExifDetailsSheet(
                         // Color Space & Format
                         val isHdr = isUltraHdr || localExifData?.isUltraHdr == true
                         val colorSpace = localExifData?.colorSpace ?: "sRGB"
-                        val formatDesc = localExifData?.formatDescription ?: (if (galleryItem.isVideo) "Video" else "Image")
+                        val formatDesc = localExifData?.formatDescription ?: stringResource(
+                            if (galleryItem.isVideo) R.string.exif_media_video else R.string.exif_media_image
+                        )
                         val formatDisplay = if (isHdr) "$colorSpace • $formatDesc • Ultra HDR" else "$colorSpace • $formatDesc"
                         DetailKeyValueRowTight(
                             icon = ImageVector.vectorResource(if (isHdr) R.drawable.ic_ms_hdr_on else R.drawable.ic_ms_palette),
@@ -1024,7 +1037,7 @@ fun ExifDetailsSheet(
                             if (cameraName.isNotBlank()) {
                                 DetailKeyValueRowTight(
                                     icon = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
-                                    label = "Camera",
+                                    label = stringResource(R.string.exif_camera_label),
                                     value = cameraName
                                 )
                             }
@@ -1033,7 +1046,7 @@ fun ExifDetailsSheet(
                             localExifData?.lensModel?.let { lens ->
                                 DetailKeyValueRowTight(
                                     icon = ImageVector.vectorResource(R.drawable.ic_ms_center_focus_strong),
-                                    label = "Lens",
+                                    label = stringResource(R.string.exif_lens_label),
                                     value = lens
                                 )
                             }
@@ -1056,7 +1069,7 @@ fun ExifDetailsSheet(
                             val focal = localExifData?.focalLength
                             val focal35 = localExifData?.focalLength35mm
                             val focalStr = if (focal != null && focal35 != null) {
-                                "$focal ($focal35 equiv.)"
+                                stringResource(R.string.exif_focal_equiv, focal, focal35)
                             } else focal ?: focal35
                             if (focalStr != null) {
                                 DetailKeyValueRowTight(
@@ -1191,7 +1204,7 @@ fun ExifDetailsSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "No EXIF, GPS, or camera metadata — only file & codec headers remain",
+                                text = stringResource(R.string.exif_clean_banner),
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
                             )
                         }
@@ -1419,7 +1432,10 @@ fun StripExifConfirmationDialog(
                 )
             ) {
                 Text(
-                    text = if (selectedOption == ExifStripAction.OVERWRITE_ORIGINAL) "Overwrite" else "Save Copy",
+                    text = stringResource(
+                        if (selectedOption == ExifStripAction.OVERWRITE_ORIGINAL) R.string.exif_strip_btn_overwrite
+                        else R.string.exif_strip_btn_copy
+                    ),
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1490,8 +1506,10 @@ private fun DeepMetadataInspectorSheet(
                     )
                     val hasSensitiveTags = remember(allTags) { allTags.any { isSensitiveMetadataCategory(it.category) } }
                     Text(
-                        text = if (hasSensitiveTags) "${filteredTags.size} tags available"
-                               else "${filteredTags.size} tags • format & codec headers only",
+                        text = stringResource(
+                            if (hasSensitiveTags) R.string.exif_tags_available else R.string.exif_tags_clean_only,
+                            filteredTags.size
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1578,19 +1596,20 @@ private fun DeepMetadataInspectorSheet(
                     FilterChip(
                         selected = selectedCategory == null,
                         onClick = { selectedCategory = null },
-                        label = { Text("All (${allTags.size})") }
+                        label = { Text(stringResource(R.string.exif_chip_all, allTags.size)) }
                     )
                 }
                 items(categories) { category ->
                     val count = remember(category, allTags) {
                         allTags.count { it.category.equals(category, ignoreCase = true) }
                     }
+                    val displayCat = localizeExifCategory(category)
                     FilterChip(
                         selected = selectedCategory == category,
                         onClick = {
                             selectedCategory = if (selectedCategory == category) null else category
                         },
-                        label = { Text("$category ($count)") }
+                        label = { Text("$displayCat ($count)") }
                     )
                 }
             }
@@ -1604,7 +1623,11 @@ private fun DeepMetadataInspectorSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (searchQuery.isNotBlank()) "No metadata tags match \"$searchQuery\"" else "No tags in this category",
+                        text = if (searchQuery.isNotBlank()) {
+                            stringResource(R.string.exif_empty_search, searchQuery)
+                        } else {
+                            stringResource(R.string.exif_empty_category)
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1632,13 +1655,13 @@ private fun DeepMetadataInspectorSheet(
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             clipboard.setPrimaryClip(ClipData.newPlainText(tagItem.tag, tagItem.value))
-                                            Toast.makeText(context, "${tagItem.tag} copied!", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, resources.getString(R.string.toast_tag_copied, tagItem.tag), Toast.LENGTH_SHORT).show()
                                         },
                                         onLongClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             clipboard.setPrimaryClip(ClipData.newPlainText(tagItem.tag, "[${tagItem.category}] ${tagItem.tag} = ${tagItem.value}"))
-                                            Toast.makeText(context, "${tagItem.tag} entry copied!", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, resources.getString(R.string.toast_tag_entry_copied, tagItem.tag), Toast.LENGTH_SHORT).show()
                                         }
                                     )
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1851,4 +1874,22 @@ private fun formatDetailedSize(sizeBytes: Long): String {
         sizeBytes < 1024 * 1024 * 1024 -> String.format(Locale.US, "%.2f MB", sizeBytes / (1024.0 * 1024.0))
         else -> String.format(Locale.US, "%.2f GB", sizeBytes / (1024.0 * 1024.0 * 1024.0))
     }
+}
+
+@Composable
+private fun localizeExifCategory(category: String): String = when {
+    category == "Exif SubIFD (Optics & Shot)" -> stringResource(R.string.exif_cat_subifd)
+    category == "Exif IFD0 (Device & Hardware)" -> stringResource(R.string.exif_cat_ifd0)
+    category == "GPS & Location" -> stringResource(R.string.exif_cat_gps)
+    category == "MakerNote" -> stringResource(R.string.exif_cat_makernote)
+    category.startsWith("MakerNote (") && category.endsWith(")") ->
+        stringResource(R.string.exif_cat_makernote_brand, category.removePrefix("MakerNote (").removeSuffix(")"))
+    category == "XMP & Computational Photo" -> stringResource(R.string.exif_cat_xmp)
+    category == "Color & ICC Profile" -> stringResource(R.string.exif_cat_icc)
+    category == "IPTC & Editorial" -> stringResource(R.string.exif_cat_iptc)
+    category == "Photoshop & Adjustments" -> stringResource(R.string.exif_cat_photoshop)
+    category == "Video & Audio Tracks" -> stringResource(R.string.exif_cat_video_audio)
+    category == "Thumbnail Metadata" -> stringResource(R.string.exif_cat_thumbnail)
+    category == "File & Format" -> stringResource(R.string.exif_cat_file_format)
+    else -> category
 }

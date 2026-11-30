@@ -1,6 +1,7 @@
 package com.inferno.gallery.ui.editor.studios
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +49,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -475,8 +477,48 @@ fun ToolSearchSheet(
     modifier: Modifier = Modifier
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    val filteredTools = remember(searchQuery) {
-        ToolSearchCatalog.filterTools(searchQuery)
+    val localizedCatalog = ToolSearchCatalog.ALL_TOOLS.map { tool ->
+        Triple(
+            tool,
+            localizedToolName(tool) to localizedToolDescription(tool),
+            localizedTabLabel(tool.tab)
+        )
+    }
+    val filteredTools = remember(searchQuery, localizedCatalog) {
+        val trimmed = searchQuery.trim().lowercase()
+        if (trimmed.isEmpty()) {
+            ToolSearchCatalog.ALL_TOOLS
+        } else {
+            val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) {
+                ToolSearchCatalog.ALL_TOOLS
+            } else {
+                val baseMatches = ToolSearchCatalog.filterTools(searchQuery).map { it.id }.toSet()
+                localizedCatalog.filter { (tool, nameDesc, tabLabel) ->
+                    tool.id in baseMatches || tokens.all { token ->
+                        nameDesc.first.lowercase().contains(token) ||
+                            nameDesc.second.lowercase().contains(token) ||
+                            tabLabel.lowercase().contains(token) ||
+                            tool.name.lowercase().contains(token) ||
+                            tool.description.lowercase().contains(token) ||
+                            tool.tab.label.lowercase().contains(token) ||
+                            tool.keywords.any { it.lowercase().contains(token) }
+                    }
+                }.sortedByDescending { (tool, nameDesc, tabLabel) ->
+                    var score = 0
+                    val locName = nameDesc.first.lowercase()
+                    val engName = tool.name.lowercase()
+                    if (locName == trimmed || engName == trimmed) score += 100
+                    else if (locName.startsWith(trimmed) || engName.startsWith(trimmed)) score += 50
+                    else if (locName.contains(trimmed) || engName.contains(trimmed)) score += 25
+                    if (tool.keywords.any { it.equals(trimmed, ignoreCase = true) }) score += 40
+                    else if (tool.keywords.any { it.contains(trimmed, ignoreCase = true) }) score += 20
+                    if (nameDesc.second.contains(trimmed, ignoreCase = true) || tool.description.contains(trimmed, ignoreCase = true)) score += 10
+                    if (tabLabel.contains(trimmed, ignoreCase = true) || tool.tab.label.contains(trimmed, ignoreCase = true)) score += 5
+                    score
+                }.map { it.first }
+            }
+        }
     }
 
     val focusRequester = remember { FocusRequester() }
@@ -509,7 +551,7 @@ fun ToolSearchSheet(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_ms_thin_arrow_back),
-                        contentDescription = "Close search",
+                        contentDescription = stringResource(R.string.tool_search_close_cd),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -521,7 +563,7 @@ fun ToolSearchSheet(
                     onValueChange = { searchQuery = it },
                     placeholder = {
                         Text(
-                            text = "Search editing tools",
+                            text = stringResource(R.string.tool_search_hint),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -543,7 +585,7 @@ fun ToolSearchSheet(
                             IconButton(onClick = { searchQuery = "" }) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_ms_thin_close),
-                                    contentDescription = "Clear search",
+                                    contentDescription = stringResource(R.string.cd_clear_search),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -601,7 +643,7 @@ fun ToolSearchSheet(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
-                            text = "No editing tools found",
+                            text = stringResource(R.string.tool_search_empty_title),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -609,7 +651,7 @@ fun ToolSearchSheet(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = "Try searching for brightness, crop, filters, or pen",
+                            text = stringResource(R.string.tool_search_empty_sub),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -661,6 +703,9 @@ private fun ToolListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val toolName = localizedToolName(tool)
+    val toolDescription = localizedToolDescription(tool)
+    val tabLabel = localizedTabLabel(tool.tab)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -682,7 +727,7 @@ private fun ToolListItem(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         painter = painterResource(id = tool.iconRes),
-                        contentDescription = tool.name,
+                        contentDescription = toolName,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp)
                     )
@@ -694,7 +739,7 @@ private fun ToolListItem(
             // Tool label and description
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = tool.name,
+                    text = toolName,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -702,7 +747,7 @@ private fun ToolListItem(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = tool.description,
+                    text = toolDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -719,7 +764,7 @@ private fun ToolListItem(
                 modifier = Modifier.clip(CircleShape)
             ) {
                 Text(
-                    text = tool.tab.label,
+                    text = tabLabel,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -727,4 +772,114 @@ private fun ToolListItem(
             }
         }
     }
+}
+
+@Composable
+private fun localizedTabLabel(tab: EditorTab): String = when (tab) {
+    EditorTab.AUTO -> stringResource(R.string.editor_tab_suggestions)
+    EditorTab.CROP -> stringResource(R.string.editor_tab_crop)
+    EditorTab.ADJUST -> stringResource(R.string.editor_tab_adjust)
+    EditorTab.FILTERS -> stringResource(R.string.editor_tab_filters)
+    EditorTab.MARKUP -> stringResource(R.string.editor_tab_markup)
+    EditorTab.MORE -> stringResource(R.string.editor_tab_more)
+}
+
+@Composable
+private fun localizedToolName(tool: EditorToolItem): String {
+    @StringRes val res = when (tool.id) {
+        "auto_enhance" -> R.string.preset_enhance
+        "auto_dynamic" -> R.string.preset_dynamic
+        "crop_aspect" -> R.string.tool_name_crop_aspect
+        "straighten" -> R.string.editor_crop_straighten
+        "rotate" -> R.string.editor_crop_rotate
+        "mirror" -> R.string.editor_crop_mirror
+        "perspective" -> R.string.editor_perspective
+        "reset_crop" -> R.string.tool_name_reset_crop
+        "brightness" -> R.string.editor_adjust_brightness
+        "contrast" -> R.string.editor_adjust_contrast
+        "tone" -> R.string.editor_adjust_tone_hdr
+        "white_point" -> R.string.editor_adjust_white_point
+        "highlights" -> R.string.editor_adjust_highlights
+        "shadows" -> R.string.editor_adjust_shadows
+        "black_point" -> R.string.editor_adjust_black_point
+        "saturation" -> R.string.editor_adjust_saturation
+        "warmth" -> R.string.editor_adjust_warmth
+        "tint" -> R.string.editor_adjust_tint
+        "skin_tone" -> R.string.editor_adjust_skin_tone
+        "blue_tone" -> R.string.editor_adjust_deep_blue
+        "vignette" -> R.string.editor_adjust_vignette
+        "filters_overview" -> R.string.editor_tab_filters
+        "filter_original" -> R.string.editor_action_original
+        "filter_lite" -> R.string.filter_lite
+        "filter_playa" -> R.string.filter_playa
+        "filter_honey" -> R.string.filter_honey
+        "filter_isla" -> R.string.filter_isla
+        "filter_desert" -> R.string.filter_desert
+        "filter_clay" -> R.string.filter_clay
+        "filter_palma" -> R.string.filter_palma
+        "filter_metro" -> R.string.filter_metro
+        "filter_eiffel" -> R.string.filter_eiffel
+        "filter_modena" -> R.string.filter_modena
+        "filter_breeze" -> R.string.filter_breeze
+        "filter_vogue" -> R.string.filter_vogue
+        "filter_onyx" -> R.string.filter_onyx
+        "markup_pen" -> R.string.editor_markup_pen
+        "markup_highlighter" -> R.string.editor_markup_highlighter
+        "markup_arrow" -> R.string.editor_markup_arrow
+        "markup_eraser" -> R.string.editor_markup_eraser
+        "markup_redact" -> R.string.editor_markup_redact
+        "markup_text" -> R.string.editor_markup_text
+        else -> null
+    }
+    return if (res != null) stringResource(res) else tool.name
+}
+
+@Composable
+private fun localizedToolDescription(tool: EditorToolItem): String {
+    @StringRes val res = when (tool.id) {
+        "auto_enhance" -> R.string.tool_desc_auto_enhance
+        "auto_dynamic" -> R.string.tool_desc_auto_dynamic
+        "crop_aspect" -> R.string.tool_desc_crop_aspect
+        "straighten" -> R.string.tool_desc_straighten
+        "rotate" -> R.string.tool_desc_rotate
+        "mirror" -> R.string.tool_desc_mirror
+        "perspective" -> R.string.tool_desc_perspective
+        "reset_crop" -> R.string.tool_desc_reset_crop
+        "brightness" -> R.string.tool_desc_brightness
+        "contrast" -> R.string.tool_desc_contrast
+        "tone" -> R.string.tool_desc_tone
+        "white_point" -> R.string.tool_desc_white_point
+        "highlights" -> R.string.tool_desc_highlights
+        "shadows" -> R.string.tool_desc_shadows
+        "black_point" -> R.string.tool_desc_black_point
+        "saturation" -> R.string.tool_desc_saturation
+        "warmth" -> R.string.tool_desc_warmth
+        "tint" -> R.string.tool_desc_tint
+        "skin_tone" -> R.string.tool_desc_skin_tone
+        "blue_tone" -> R.string.tool_desc_blue_tone
+        "vignette" -> R.string.tool_desc_vignette
+        "filters_overview" -> R.string.tool_desc_filters_overview
+        "filter_original" -> R.string.tool_desc_filter_original
+        "filter_lite" -> R.string.tool_desc_filter_lite
+        "filter_playa" -> R.string.tool_desc_filter_playa
+        "filter_honey" -> R.string.tool_desc_filter_honey
+        "filter_isla" -> R.string.tool_desc_filter_isla
+        "filter_desert" -> R.string.tool_desc_filter_desert
+        "filter_clay" -> R.string.tool_desc_filter_clay
+        "filter_palma" -> R.string.tool_desc_filter_palma
+        "filter_metro" -> R.string.tool_desc_filter_metro
+        "filter_eiffel" -> R.string.tool_desc_filter_eiffel
+        "filter_modena" -> R.string.tool_desc_filter_modena
+        "filter_breeze" -> R.string.tool_desc_filter_breeze
+        "filter_vogue" -> R.string.tool_desc_filter_vogue
+        "filter_onyx" -> R.string.tool_desc_filter_onyx
+        "markup_pen" -> R.string.tool_desc_markup_pen
+        "markup_highlighter" -> R.string.tool_desc_markup_highlighter
+        "markup_arrow" -> R.string.tool_desc_markup_arrow
+        "markup_eraser" -> R.string.tool_desc_markup_eraser
+        "markup_redact" -> R.string.tool_desc_markup_redact
+        "markup_text" -> R.string.tool_desc_markup_text
+        else -> null
+    }
+    return if (res != null) stringResource(res) else tool.description
 }

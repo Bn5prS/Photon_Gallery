@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -161,7 +162,7 @@ fun MemoriesSpotlightCard(
             ) {
                 // Section Header: Clean "Memories" typography matching timeline date headers
                 Text(
-                    text = "Memories",
+                    text = stringResource(R.string.memories_title),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold
                     ),
@@ -188,10 +189,11 @@ fun MemoriesSpotlightCard(
         } else {
             // Ambient Collapsed Memories Banner Pill
             val firstGroup = memoryGroups.first()
+            val firstTitle = localizedMemoryTitle(firstGroup)
             val bannerText = if (memoryGroups.size > 1) {
-                "${firstGroup.title} (+${memoryGroups.size - 1})"
+                "$firstTitle (+${memoryGroups.size - 1})"
             } else {
-                firstGroup.title
+                firstTitle
             }
 
             Surface(
@@ -261,7 +263,7 @@ fun MemoriesSpotlightCard(
                             }
                     ) {
                         Text(
-                            text = "Show",
+                            text = stringResource(R.string.action_show),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -424,7 +426,7 @@ private fun CompactMemoryReelCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = group.title,
+                    text = localizedMemoryTitle(group),
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
@@ -436,7 +438,11 @@ private fun CompactMemoryReelCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${group.items.size} photos",
+                    text = stringResource(
+                        if (group.items.size == 1) R.string.photo_count_single
+                        else R.string.photo_count_multiple,
+                        group.items.size
+                    ),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
@@ -612,14 +618,19 @@ private fun SpotlightMemoryCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = group.title,
+                    text = localizedMemoryTitle(group),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val photosText = stringResource(
+                    if (group.items.size == 1) R.string.photo_count_single
+                    else R.string.photo_count_multiple,
+                    group.items.size
+                )
                 Text(
-                    text = "${group.formattedDate} • ${group.items.size} photos",
+                    text = stringResource(R.string.memories_card_date_photos, localizedMemoryDate(group), photosText),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Medium
                     ),
@@ -630,4 +641,33 @@ private fun SpotlightMemoryCard(
             }
         }
     }
+}
+
+@Composable
+internal fun localizedMemoryTitle(group: MemoryDayGroup): String = when {
+    group.title == "Recent Highlights" ||
+        group.key == "memory_recent_highlights" ||
+        group.key == "memory_fallback_recent_general" ->
+        stringResource(R.string.memories_recent_highlights)
+    group.key.startsWith("memory_anniversary_") && group.isExactDay ->
+        if (group.yearsAgo == 1) stringResource(R.string.memories_1_year_ago_today)
+        else stringResource(R.string.memories_years_ago_today, group.yearsAgo)
+    group.key.startsWith("memory_anniversary_") ->
+        if (group.yearsAgo == 1) stringResource(R.string.memories_1_year_ago_week)
+        else stringResource(R.string.memories_years_ago_week, group.yearsAgo)
+    group.title.endsWith(" Last Year") ->
+        stringResource(R.string.memories_month_last_year, group.title.removeSuffix(" Last Year"))
+    group.title.startsWith("Flashback: ") ->
+        stringResource(R.string.memories_flashback, group.title.removePrefix("Flashback: "))
+    group.title.startsWith("Moments from ") ->
+        stringResource(R.string.memories_moments_from, group.title.removePrefix("Moments from "))
+    else -> group.title
+}
+
+@Composable
+internal fun localizedMemoryDate(group: MemoryDayGroup): String = when {
+    group.key.startsWith("memory_month_") ->
+        if (group.yearsAgo == 1) stringResource(R.string.memories_1_year_ago)
+        else stringResource(R.string.memories_years_ago, group.yearsAgo)
+    else -> group.formattedDate
 }

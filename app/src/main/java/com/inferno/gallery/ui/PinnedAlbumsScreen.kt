@@ -83,6 +83,7 @@ fun PinnedAlbumsScreen(
     var albumToDelete by remember { mutableStateOf<AlbumBucket?>(null) }
     var showDisplaySortSheet by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
 
     Scaffold(
@@ -234,7 +235,7 @@ fun PinnedAlbumsScreen(
                     key = { "pinned_${it.bucketName}" }
                 ) { bucket ->
                     val displayBucketName = when (bucket.bucketName) {
-                        "Screenrecordings", "Screenrecords", "ScreenRecord" -> "Screen recordings"
+                        "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
                         else -> bucket.bucketName
                     }
                     var showCardMenu by remember { mutableStateOf(false) }
@@ -285,7 +286,7 @@ fun PinnedAlbumsScreen(
                             onTogglePin = {
                                 galleryViewModel.togglePinAlbum(bucket.bucketName) { success ->
                                     if (!success) {
-                                        Toast.makeText(context, "Unable to unpin album", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, resources.getString(R.string.toast_unable_unpin_album), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             },
