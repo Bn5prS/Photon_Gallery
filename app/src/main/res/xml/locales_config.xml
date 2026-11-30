@@ -5,5 +5,7 @@
     <locale android:name="pt-BR"/>
     <locale android:name="fr"/>
     <locale android:name="de"/>
+    <locale android:name="zh-CN"/>
+    <locale android:name="zh-TW"/>
 </locale-config>
 

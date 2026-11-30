@@ -61,7 +61,9 @@ val APP_SUPPORTED_LANGUAGES = listOf(
     SupportedLanguage("es", "Español", "🇪🇸"),
     SupportedLanguage("pt-BR", "Português (Brasil)", "🇧🇷"),
     SupportedLanguage("fr", "Français", "🇫🇷"),
-    SupportedLanguage("de", "Deutsch", "🇩🇪")
+    SupportedLanguage("de", "Deutsch", "🇩🇪"),
+    SupportedLanguage("zh-CN", "简体中文", "🇨🇳"),
+    SupportedLanguage("zh-TW", "繁體中文", "🇹🇼")
 )
 
 fun getCurrentAppLanguageTag(context: Context): String {
@@ -78,12 +80,32 @@ fun getCurrentAppLanguageTag(context: Context): String {
     }
 }
 
+private val TRADITIONAL_CHINESE_REGIONS = setOf("TW", "HK", "MO")
+
+private fun canonicalChineseTag(tag: String): String? {
+    val cleaned = tag.trim().replace('_', '-')
+    if (cleaned.isEmpty()) return null
+    val locale = Locale.forLanguageTag(cleaned)
+    if (!locale.language.equals("zh", ignoreCase = true)) return null
+    return when {
+        locale.script.equals("Hant", ignoreCase = true) -> "zh-TW"
+        locale.script.equals("Hans", ignoreCase = true) -> "zh-CN"
+        locale.country.uppercase(Locale.ROOT) in TRADITIONAL_CHINESE_REGIONS -> "zh-TW"
+        else -> "zh-CN"
+    }
+}
+
 fun isLanguageSelected(currentTag: String, langTag: String): Boolean {
     if (langTag.isEmpty()) {
         return currentTag.isEmpty()
     }
     if (currentTag.isEmpty()) {
         return false
+    }
+    val currentZh = canonicalChineseTag(currentTag)
+    val targetZh = canonicalChineseTag(langTag)
+    if (currentZh != null || targetZh != null) {
+        return currentZh != null && currentZh == targetZh
     }
     return currentTag.equals(langTag, ignoreCase = true) ||
             currentTag.startsWith("$langTag-", ignoreCase = true) ||
@@ -338,7 +360,7 @@ fun LanguageSelectionDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "System Language Settings ↗",
+                            text = stringResource(R.string.language_system_settings_link),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
                             color = MaterialTheme.colorScheme.primary
                         )
