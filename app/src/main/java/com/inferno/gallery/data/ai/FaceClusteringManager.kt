@@ -661,7 +661,7 @@ class FaceClusteringManager(private val context: Context) {
             if (sourcePersonId == targetPersonId || mediaIds.isEmpty()) return@withContext
             ensureCacheLoaded()
 
-            faceDao.reassignFacesForMedia(mediaIds, sourcePersonId, targetPersonId)
+            faceDao.reassignFacesForMediaChunked(mediaIds, sourcePersonId, targetPersonId)
 
             val sourceFaces = faceDao.getFacesByPersonId(sourcePersonId)
             val sourceMediaCount = faceDao.countDistinctMediaForPerson(sourcePersonId)
@@ -853,10 +853,7 @@ class FaceClusteringManager(private val context: Context) {
             if (validMediaIds.isEmpty()) return@withContext 0
             ensureCacheLoaded()
 
-            val targetFaces = ArrayList<FaceEntity>()
-            validMediaIds.chunked(500).forEach { chunk ->
-                targetFaces.addAll(faceDao.getFacesForMediaAndPerson(chunk, personId))
-            }
+            val targetFaces = faceDao.getFacesForMediaAndPersonChunked(validMediaIds, personId)
             if (targetFaces.isEmpty()) return@withContext 0
 
             val cropPathsToDelete = targetFaces.mapNotNull { it.cropCachePath?.takeIf { p -> p.isNotBlank() } }.toSet()

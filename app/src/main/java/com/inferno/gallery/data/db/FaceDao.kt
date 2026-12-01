@@ -139,6 +139,14 @@ interface FaceDao {
     @Query("UPDATE faces SET personId = NULL WHERE mediaId IN (:mediaIds) AND personId = :personId")
     suspend fun unassignFacesFromPerson(mediaIds: List<Long>, personId: Long)
 
+    @Transaction
+    suspend fun unassignFacesFromPersonChunked(mediaIds: List<Long>, personId: Long) {
+        if (mediaIds.isEmpty()) return
+        mediaIds.distinct().chunked(500).forEach { chunk ->
+            unassignFacesFromPerson(chunk, personId)
+        }
+    }
+
     @Query("SELECT cropCachePath FROM faces WHERE mediaId = :mediaId AND personId = :personId LIMIT 1")
     suspend fun getCropCachePathForMedia(mediaId: Long, personId: Long): String?
 
@@ -340,7 +348,9 @@ interface FaceDao {
 
     @Transaction
     suspend fun deleteMergeSuggestionsForPersonsChunked(personIds: List<Long>) {
-        personIds.chunked(500).forEach { chunk ->
+        if (personIds.isEmpty()) return
+        // Query binds :personIds twice (personIdA OR personIdB), so 450 * 2 = 900 <= SQLite's 999 limit.
+        personIds.distinct().chunked(450).forEach { chunk ->
             deleteMergeSuggestionsForPersons(chunk)
         }
     }
@@ -370,6 +380,14 @@ interface FaceDao {
 
     @Query("UPDATE faces SET personId = :targetPersonId WHERE mediaId IN (:mediaIds) AND personId = :sourcePersonId")
     suspend fun reassignFacesForMedia(mediaIds: List<Long>, sourcePersonId: Long, targetPersonId: Long)
+
+    @Transaction
+    suspend fun reassignFacesForMediaChunked(mediaIds: List<Long>, sourcePersonId: Long, targetPersonId: Long) {
+        if (mediaIds.isEmpty()) return
+        mediaIds.distinct().chunked(500).forEach { chunk ->
+            reassignFacesForMedia(chunk, sourcePersonId, targetPersonId)
+        }
+    }
 
     @Query("""
         SELECT COUNT(id) FROM core_media 
@@ -413,15 +431,28 @@ interface FaceDao {
     @Query("SELECT * FROM faces WHERE personId IN (:personIds)")
     suspend fun getFacesByPersonIds(personIds: List<Long>): List<FaceEntity>
 
+    @Transaction
+    suspend fun getFacesByPersonIdsChunked(personIds: List<Long>): List<FaceEntity> {
+        if (personIds.isEmpty()) return emptyList()
+        return personIds.distinct().chunked(500).flatMap { getFacesByPersonIds(it) }
+    }
+
     @Query("SELECT * FROM faces WHERE mediaId IN (:mediaIds) AND personId = :personId")
     suspend fun getFacesForMediaAndPerson(mediaIds: List<Long>, personId: Long): List<FaceEntity>
+
+    @Transaction
+    suspend fun getFacesForMediaAndPersonChunked(mediaIds: List<Long>, personId: Long): List<FaceEntity> {
+        if (mediaIds.isEmpty()) return emptyList()
+        return mediaIds.distinct().chunked(500).flatMap { getFacesForMediaAndPerson(it, personId) }
+    }
 
     @Query("DELETE FROM faces WHERE personId IN (:personIds)")
     suspend fun deleteFacesByPersonIds(personIds: List<Long>)
 
     @Transaction
     suspend fun deleteFacesByPersonIdsChunked(personIds: List<Long>) {
-        personIds.chunked(500).forEach { chunk ->
+        if (personIds.isEmpty()) return
+        personIds.distinct().chunked(500).forEach { chunk ->
             deleteFacesByPersonIds(chunk)
         }
     }
@@ -431,7 +462,8 @@ interface FaceDao {
 
     @Transaction
     suspend fun deleteFacesForMediaAndPersonChunked(mediaIds: List<Long>, personId: Long) {
-        mediaIds.chunked(500).forEach { chunk ->
+        if (mediaIds.isEmpty()) return
+        mediaIds.distinct().chunked(500).forEach { chunk ->
             deleteFacesForMediaAndPerson(chunk, personId)
         }
     }

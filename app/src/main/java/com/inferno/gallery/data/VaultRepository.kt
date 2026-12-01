@@ -269,7 +269,7 @@ class VaultRepository(
                 db.mediaDao().deleteByUrisChunked(uriVariants.distinct())
             }
             if (mediaIds.isNotEmpty()) {
-                db.mediaDao().deleteByIds(mediaIds)
+                db.mediaDao().deleteByIdsChunked(mediaIds)
                 for (id in mediaIds) {
                     db.embeddingDao().deleteEmbedding(id)
                     db.embeddingStatusDao().deleteStatus(id)
@@ -621,7 +621,8 @@ class VaultRepository(
      * Permanently delete items from vault (no restore).
      */
     suspend fun deleteFromVault(ids: List<Long>) = withContext(Dispatchers.IO) {
-        val items = vaultDao.getByIds(ids)
+        if (ids.isEmpty()) return@withContext
+        val items = vaultDao.getByIdsChunked(ids)
         for (item in items) {
             try {
                 File(vaultDir, item.vaultFileName).delete()
@@ -631,7 +632,7 @@ class VaultRepository(
                 android.util.Log.e("VaultRepository", "Failed to delete vault file: ${item.vaultFileName}", e)
             }
         }
-        vaultDao.deleteByIds(ids)
+        vaultDao.deleteByIdsChunked(ids)
         persistManifest()
     }
 

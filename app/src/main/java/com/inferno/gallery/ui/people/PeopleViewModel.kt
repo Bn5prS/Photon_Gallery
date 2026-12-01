@@ -414,7 +414,7 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
 
     fun removeMediaFromPerson(personId: Long, mediaIds: List<Long>) {
         viewModelScope.launch(Dispatchers.IO) {
-            faceDao.unassignFacesFromPerson(mediaIds, personId)
+            faceDao.unassignFacesFromPersonChunked(mediaIds, personId)
             val remaining = faceDao.getFaceCountForPerson(personId)
             if (remaining == 0) {
                 faceDao.deletePerson(personId)

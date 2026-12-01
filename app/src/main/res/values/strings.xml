@@ -1965,4 +1965,5 @@ You will not be able to scan or cluster new faces until you download it again. E
     <string name="editor_toast_save_error">Error saving: %1$s</string>
     <string name="editor_reset_angle">Reset angle</string>
     <string name="editor_cd_crop_preview">Crop preview</string>
+    <string name="toast_share_strip_failed">Unable to remove metadata safely; sharing cancelled to protect your privacy</string>
 </resources>

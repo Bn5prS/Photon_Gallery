@@ -37,6 +37,8 @@ import androidx.navigation.navArgument
 
 import com.inferno.gallery.ui.editor.PhotonEditorScreen
 import com.inferno.gallery.ui.theme.MotionTokens
+import com.inferno.gallery.ui.utils.decodeNavUriList
+import com.inferno.gallery.ui.utils.encodeNavUriList
 import com.inferno.gallery.ui.utils.popBackStackSafely
 
 /**
@@ -245,19 +247,11 @@ fun NavigationGraph(
                         )
                     },
                     onCreateCollage = { uriStrings ->
-                        val joined = uriStrings.joinToString("|")
-                        val encoded = android.util.Base64.encodeToString(
-                            joined.toByteArray(Charsets.UTF_8),
-                            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP
-                        )
+                        val encoded = encodeNavUriList(uriStrings)
                         navController.navigate("collage?uris=$encoded")
                     },
                     onCreateStitch = { uriStrings ->
-                        val joined = uriStrings.joinToString("|")
-                        val encoded = android.util.Base64.encodeToString(
-                            joined.toByteArray(Charsets.UTF_8),
-                            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP
-                        )
+                        val encoded = encodeNavUriList(uriStrings)
                         navController.navigate("stitch?uris=$encoded")
                     },
                     onOpenEditor = { uri ->
@@ -362,14 +356,7 @@ fun NavigationGraph(
                     navArgument("uris") { type = NavType.StringType }
                 )
             ) { backStackEntry ->
-                val encoded = backStackEntry.arguments?.getString("uris") ?: ""
-                val joined = try {
-                    String(
-                        android.util.Base64.decode(encoded, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP),
-                        Charsets.UTF_8
-                    )
-                } catch (e: Exception) { "" }
-                val uris = joined.split("|").filter { it.isNotBlank() }
+                val uris = decodeNavUriList(backStackEntry.arguments?.getString("uris"))
                 CollageScreen(
                     initialUris = uris,
                     onBack = { navController.popBackStackSafely(backStackEntry) }
@@ -381,14 +368,7 @@ fun NavigationGraph(
                     navArgument("uris") { type = NavType.StringType }
                 )
             ) { backStackEntry ->
-                val encoded = backStackEntry.arguments?.getString("uris") ?: ""
-                val joined = try {
-                    String(
-                        android.util.Base64.decode(encoded, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP),
-                        Charsets.UTF_8
-                    )
-                } catch (e: Exception) { "" }
-                val uris = joined.split("|").filter { it.isNotBlank() }
+                val uris = decodeNavUriList(backStackEntry.arguments?.getString("uris"))
                 StitchScreen(
                     initialUris = uris,
                     onBack = { navController.popBackStackSafely(backStackEntry) }
@@ -557,11 +537,11 @@ fun NavigationGraph(
                         )
                     },
                     onCreateCollage = { uris ->
-                        val encoded = android.net.Uri.encode(uris.joinToString(","))
+                        val encoded = encodeNavUriList(uris)
                         navController.navigate("collage?uris=$encoded")
                     },
                     onCreateStitch = { uris ->
-                        val encoded = android.net.Uri.encode(uris.joinToString(","))
+                        val encoded = encodeNavUriList(uris)
                         navController.navigate("stitch?uris=$encoded")
                     }
                 )

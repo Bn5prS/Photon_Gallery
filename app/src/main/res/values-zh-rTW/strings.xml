@@ -1965,4 +1965,5 @@
     <string name="editor_toast_save_error">儲存失敗：%1$s</string>
     <string name="editor_reset_angle">重設角度</string>
     <string name="editor_cd_crop_preview">裁切預覽</string>
+    <string name="toast_share_strip_failed">無法安全清除中繼資料，為保護隱私已取消分享</string>
 </resources>

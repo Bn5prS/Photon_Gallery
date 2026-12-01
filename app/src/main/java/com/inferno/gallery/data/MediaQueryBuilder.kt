@@ -10,6 +10,27 @@ package com.inferno.gallery.data
 object MediaQueryBuilder {
 
     private const val NOT_HIDDEN = "cm.bucketName != 'Trash'"
+    private const val SQL_IN_CHUNK_SIZE = 450
+
+    private fun appendNumericIdCondition(
+        conditions: MutableList<String>,
+        rawIds: Iterable<String>,
+        includeNotHidden: Boolean
+    ) {
+        val numericIds = rawIds.mapNotNull { it.toLongOrNull() }.distinct()
+        if (numericIds.isEmpty()) {
+            conditions.add("cm.id IN (0)")
+        } else {
+            val chunks = numericIds.chunked(SQL_IN_CHUNK_SIZE)
+            val clause = chunks.joinToString(" OR ") { chunk ->
+                "cm.id IN (${chunk.joinToString(",")})"
+            }
+            conditions.add(if (chunks.size == 1) clause else "($clause)")
+            if (includeNotHidden) {
+                conditions.add(NOT_HIDDEN)
+            }
+        }
+    }
 
     data class QueryConditions(
         val conditions: List<String>,
@@ -42,31 +63,13 @@ object MediaQueryBuilder {
 
         when {
             bucket == BucketNames.SEARCH_TEXT -> {
-                val numericIds = ftsIds.mapNotNull { it.toLongOrNull() }
-                if (numericIds.isEmpty()) {
-                    conditions.add("cm.id IN (0)")
-                } else {
-                    conditions.add("cm.id IN (${numericIds.joinToString(",")})")
-                    conditions.add(NOT_HIDDEN)
-                }
+                appendNumericIdCondition(conditions, ftsIds, includeNotHidden = true)
             }
             bucket == BucketNames.SEARCH_SMART -> {
-                val numericIds = smartIds.mapNotNull { it.toLongOrNull() }
-                if (numericIds.isEmpty()) {
-                    conditions.add("cm.id IN (0)")
-                } else {
-                    conditions.add("cm.id IN (${numericIds.joinToString(",")})")
-                    conditions.add(NOT_HIDDEN)
-                }
+                appendNumericIdCondition(conditions, smartIds, includeNotHidden = true)
             }
             bucket == BucketNames.FAVORITES -> {
-                val numericIds = favIds.mapNotNull { it.toLongOrNull() }
-                if (numericIds.isEmpty()) {
-                    conditions.add("cm.id IN (0)")
-                } else {
-                    conditions.add("cm.id IN (${numericIds.joinToString(",")})")
-                    conditions.add(NOT_HIDDEN)
-                }
+                appendNumericIdCondition(conditions, favIds, includeNotHidden = true)
             }
             bucket == BucketNames.ALL || (bucket == null && folderName == null) -> {
                 if (filterIndex == 1) {
@@ -176,21 +179,18 @@ object MediaQueryBuilder {
             !bucket.startsWith("place:")
 
         if (!isSpecificAlbum && excluded.isNotEmpty()) {
-            val placeholders = excluded.joinToString(",") { "?" }
-            conditions.add("cm.bucketName NOT IN ($placeholders)")
-            args.addAll(excluded)
+            excluded.distinct().chunked(SQL_IN_CHUNK_SIZE).forEach { chunk ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                conditions.add("cm.bucketName NOT IN ($placeholders)")
+                args.addAll(chunk)
+            }
         }
 
         when (albumMediaFilter) {
             AlbumMediaFilter.PHOTOS -> conditions.add("cm.isVideo = 0")
             AlbumMediaFilter.VIDEOS -> conditions.add("cm.isVideo = 1")
             AlbumMediaFilter.FAVORITES -> {
-                val numericIds = favIds.mapNotNull { it.toLongOrNull() }
-                if (numericIds.isEmpty()) {
-                    conditions.add("cm.id IN (0)")
-                } else {
-                    conditions.add("cm.id IN (${numericIds.joinToString(",")})")
-                }
+                appendNumericIdCondition(conditions, favIds, includeNotHidden = false)
             }
             AlbumMediaFilter.ALL -> {}
         }

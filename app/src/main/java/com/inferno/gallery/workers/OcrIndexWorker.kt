@@ -327,7 +327,7 @@ class OcrIndexWorker(
 
                     suspend fun flush() {
                         if (ocrIndexedBatch.isNotEmpty()) {
-                            db.mediaDao().markOcrIndexed(ocrIndexedBatch.toList())
+                            db.mediaDao().markOcrIndexedChunked(ocrIndexedBatch.toList())
                         }
                         ocrIndexedBatch.clear()
                     }
