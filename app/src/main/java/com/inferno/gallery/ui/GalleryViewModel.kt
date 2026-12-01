@@ -203,8 +203,6 @@ sealed class DuplicateScanState {
     data object Done : DuplicateScanState()
 }
 
-enum class SearchMode { SMART, FTS }
-
 class GalleryViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = LocalMediaRepository(application.contentResolver)
@@ -275,11 +273,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun setTrashSessionOptions(skipConfirm: Boolean, skipRecycleBin: Boolean) {
         sessionSkipDeleteConfirmation = skipConfirm
         sessionSkipRecycleBin = skipRecycleBin
-    }
-
-    fun resetTrashSessionOptions() {
-        sessionSkipDeleteConfirmation = false
-        sessionSkipRecycleBin = false
     }
 
     // ── On This Day Memories State ──
@@ -423,18 +416,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         initialValue = true
     )
 
-    fun toggleAlbumsExpandedPinned() {
-        viewModelScope.launch {
-            settingsRepository.updateAlbumsExpandedPinned(!albumsExpandedPinned.value)
-        }
-    }
-
-    fun toggleAlbumsExpandedMore() {
-        viewModelScope.launch {
-            settingsRepository.updateAlbumsExpandedMore(!albumsExpandedMore.value)
-        }
-    }
-
     fun toggleAlbumsExpandedPeople() {
         viewModelScope.launch {
             settingsRepository.updateAlbumsExpandedPeople(!albumsExpandedPeople.value)
@@ -462,6 +443,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun toggleAlbumsExpandedUtilities() {
         viewModelScope.launch {
             settingsRepository.updateAlbumsExpandedUtilities(!albumsExpandedUtilities.value)
+        }
+    }
+
+    val isSearchAiBannerDismissed: StateFlow<Boolean> =
+        settingsRepository.searchAiBannerDismissedFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
+        )
+
+    fun dismissSearchAiBanner() {
+        viewModelScope.launch {
+            settingsRepository.dismissTip(SettingsRepository.TIP_SEARCH_OFFLINE_AI)
         }
     }
 
@@ -869,10 +863,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         return vaultRepository.getViewableVaultFile(entity)
     }
 
-    fun clearVaultPreviewCache() {
-        vaultRepository.clearPreviewCache()
-    }
-
     fun exportVaultBackup(
         outputUri: Uri,
         password: String,
@@ -897,13 +887,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 onResult(result)
             }
         }
-    }
-
-    private val _isScrollDockVisible = MutableStateFlow(true)
-    val isScrollDockVisible: StateFlow<Boolean> = _isScrollDockVisible.asStateFlow()
-
-    fun setScrollDockVisible(visible: Boolean) {
-        _isScrollDockVisible.value = visible
     }
 
     private val _sortOrder = MutableStateFlow(SortOrder.NewToOld)
@@ -1374,15 +1357,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         resolved.toList()
     }
 
-    val dateHeaderAlignment: StateFlow<String> = settingsRepository.dateHeaderAlignmentFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = "CENTER"
-    )
+    private val _isFastScrolling = MutableStateFlow(false)
+    val isFastScrolling: StateFlow<Boolean> = _isFastScrolling.asStateFlow()
 
-    fun setDateHeaderAlignment(alignment: String) {
-        viewModelScope.launch {
-            settingsRepository.updateDateHeaderAlignment(alignment)
+    fun setFastScrolling(active: Boolean) {
+        if (_isFastScrolling.value != active) {
+            _isFastScrolling.value = active
         }
     }
 
@@ -1410,12 +1390,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 0
     )
-
-    fun setFilterIndex(index: Int) {
-        viewModelScope.launch {
-            settingsRepository.updateSelectedFilterIndex(index)
-        }
-    }
 
     val nativeTimelineRepository = com.inferno.gallery.data.NativeTimelineRepository(
         database = database,
@@ -2325,12 +2299,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         _selectedUris.value = current
     }
 
-    fun addSelection(uri: String) {
-        val current = _selectedUris.value.toMutableSet()
-        current.add(uri)
-        _selectedUris.value = current
-    }
-
     fun clearSelection() {
         _isDragSelecting.value = false
         _selectedUris.value = emptySet()
@@ -2410,8 +2378,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun selectRange(startUri: String, endUri: String) {
-        // Not supported in Paging3 without memory indexing.
+    suspend fun getAllTrashUris(): List<String> = withContext(Dispatchers.IO) {
+        val qc = buildMediaConditions(bucket = com.inferno.gallery.data.BucketNames.TRASH, filterIndex = 0)
+        val queryString = "SELECT cm.uriString FROM core_media cm " + buildWhereClause(qc)
+        try {
+            database.mediaDao().getUrisRaw(
+                androidx.sqlite.db.SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("GalleryViewModel", "Error loading trash URIs: ${e.message}", e)
+            emptyList()
+        }
     }
 
     fun isCoverValid(uriString: String?): Boolean {
@@ -3067,10 +3044,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    val animationStats: StateFlow<com.inferno.gallery.data.db.MediaAggregateStats> = database.mediaDao().observeAnimationStats()
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, com.inferno.gallery.data.db.MediaAggregateStats(0, 0L, 0L, null))
-
     val mediaTypeBuckets: StateFlow<List<AlbumBucket>> = combine(
         listOf(
             database.mediaDao().observeRawStats(),
@@ -3156,9 +3129,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val userPinnedFolderNames: StateFlow<Set<String>> = settingsRepository.pinnedFoldersFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    val pinnedFoldersOrder: StateFlow<List<String>> = settingsRepository.pinnedFoldersOrderFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     val userPinnedAlbums: StateFlow<List<AlbumBucket>> = combine(
         allAlbums,
         settingsRepository.pinnedFoldersFlow,
@@ -3183,12 +3153,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     onResult(success)
                 }
             }
-        }
-    }
-
-    fun updatePinnedFoldersOrder(newOrder: List<String>) {
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.savePinnedFoldersOrder(newOrder)
         }
     }
 
@@ -3398,11 +3362,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         )
     }.flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmartSearchStatus(false, false, 0, 0))
-
-    /** Whether the smart search ONNX model is downloaded and ready for inference. */
-    val isSmartSearchReady: StateFlow<Boolean> = smartSearchStatus
-        .map { it.modelDownloaded }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val searchMatchMap = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String?>>()
 
@@ -3804,9 +3763,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val _uiEvents = kotlinx.coroutines.channels.Channel<UiEvent>()
-    val uiEvents = _uiEvents.receiveAsFlow()
-
     fun removeMediaOptimistically(uriString: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val allPossibleUris = listOf(
@@ -3821,7 +3777,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 if (_initialDetailItem.value?.uri?.toString() in allPossibleUris) {
                     _initialDetailItem.value = null
                 }
-                _uiEvents.send(UiEvent.DeleteSuccess)
             }
         }
     }
@@ -3839,7 +3794,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 if (_initialDetailItem.value?.uri?.toString() in allPossibleUris) {
                     _initialDetailItem.value = null
                 }
-                _uiEvents.send(UiEvent.DeleteSuccess)
             }
         }
     }
@@ -3920,7 +3874,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 if (_initialDetailItem.value?.uri?.toString() in allPossibleUris) {
                     _initialDetailItem.value = null
                 }
-                _uiEvents.send(UiEvent.DeleteSuccess)
             }
         }
     }
@@ -4578,9 +4531,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.distinct()
             database.mediaDao().updateBucketByUrisChunked(allPossibleUris, "Trash")
-            withContext(Dispatchers.Main) {
-                _uiEvents.send(UiEvent.DeleteSuccess)
-            }
         }
     }
 
@@ -4608,9 +4558,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             database.mediaDao().restoreMediaToBuckets(updatesByBucket)
-            withContext(Dispatchers.Main) {
-                _uiEvents.send(UiEvent.DeleteSuccess)
-            }
         }
     }
 
@@ -4625,9 +4572,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.distinct()
             database.mediaDao().deleteByUrisChunked(allPossibleUris)
-            withContext(Dispatchers.Main) {
-                _uiEvents.send(UiEvent.DeleteSuccess)
-            }
         }
     }
 
@@ -4696,45 +4640,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
         }
-    }
-
-    fun clearOcrIndexAndReindex() {
-        viewModelScope.launch(Dispatchers.IO) {
-            WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
-            database.openHelper.writableDatabase.execSQL("DELETE FROM image_fts")
-            val allIds = database.mediaDao().getAllMediaIds()
-            allIds.chunked(500).forEach { chunk ->
-                chunk.forEach { id -> database.mediaDao().updateOcrIndexStatus(id, false) }
-            }
-            val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrIndexWorker>()
-                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .build()
-            WorkManager.getInstance(getApplication()).enqueueUniqueWork("OcrIndexWorker", ExistingWorkPolicy.KEEP, request)
-        }
-    }
-
-
-
-
-    sealed class UiEvent {
-        object DeleteSuccess : UiEvent()
-    }
-
-    data class SystemStatus(val isOffline: Boolean)
-
-    val systemStatus: StateFlow<SystemStatus> = kotlinx.coroutines.flow.flow {
-        while (true) {
-            val offline = !isNetworkConnected(getApplication())
-            emit(SystemStatus(offline))
-            kotlinx.coroutines.delay(5000)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SystemStatus(false))
-
-    private fun isNetworkConnected(context: android.content.Context): Boolean {
-        val connectivityManager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-        val activeNetwork = connectivityManager?.activeNetwork ?: return false
-        val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return false
-        return capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     val currentMediaCount: StateFlow<Int> = combine(
@@ -4827,7 +4732,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }.cachedIn(viewModelScope)
 
     companion object {
-        private val headerFormatterWithYear = java.time.format.DateTimeFormatter.ofPattern("MMMM d, yyyy", java.util.Locale.getDefault())
+        private val headerFormatterSameYear = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.getDefault())
+        private val headerFormatterWithYear = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.getDefault())
         private val monthHeaderFormatter = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.getDefault())
         private val headerCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
         private val monthHeaderCache = java.util.concurrent.ConcurrentHashMap<Int, String>()
@@ -4846,9 +4752,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     val today = java.time.LocalDate.now()
                     val yesterday = today.minusDays(1)
 
-                    when (itemDate) {
-                        today -> "Today"
-                        yesterday -> "Yesterday"
+                    when {
+                        itemDate == today -> "Today"
+                        itemDate == yesterday -> "Yesterday"
+                        itemDate.year == today.year -> itemDate.format(headerFormatterSameYear)
                         else -> itemDate.format(headerFormatterWithYear)
                     }
                 }
@@ -4885,9 +4792,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         val stacksEnabled = values[5] as Boolean
         val stackIndex = values[6] as com.inferno.gallery.data.PhotoStackIndex
         val shouldStack = stacksEnabled && bucket == null && filterIdx == 0 && !stackIndex.isEmpty
-        val isSmartSearch = bucket == BucketNames.SEARCH_SMART
+        val isFlatGrid = BucketNames.isFlatGridBucket(bucket)
         val isDateSort = (order == SortOrder.NewToOld || order == SortOrder.OldToNew ||
-                         order == SortOrder.DateModifiedNewToOld || order == SortOrder.DateModifiedOldToNew) && !isSmartSearch
+                         order == SortOrder.DateModifiedNewToOld || order == SortOrder.DateModifiedOldToNew) && !isFlatGrid
         pagedMediaRaw.map { rawData ->
             val pagingData = if (shouldStack) {
                 rawData

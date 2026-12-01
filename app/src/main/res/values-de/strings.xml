@@ -68,7 +68,9 @@
     <string name="settings_title">Einstellungen</string>
     <string name="category_general">Allgemein</string>
     <string name="category_theme_display">Design &amp; Anzeige</string>
-    <string name="category_layout_navigation">Layout &amp; Navigation</string>
+    <string name="category_timeline_albums">Zeitachse &amp; Alben</string>
+    <string name="category_nav_toolbars">Navigation &amp; Symbolleisten</string>
+    <string name="category_media_viewer">Medienbetrachter</string>
     <string name="category_security_privacy">Sicherheit &amp; Datenschutz</string>
     <string name="category_about">Über</string>
 
@@ -128,8 +130,10 @@
     <string name="section_utilities">Dienstprogramme &amp; Tools</string>
     <string name="action_show_all">Alle anzeigen</string>
     <string name="settings_category_theme_sub">Design, Farben, AMOLED-Schwarz und Anzeigeoptionen</string>
-    <string name="settings_category_layout_sub">Rasterspalten, Dock-Stil und Albumformen</string>
-    <string name="settings_category_general_sub">Album-Sichtbarkeit, Haptik, Video-Autoplay und Bestätigungen</string>
+    <string name="settings_category_timeline_albums_sub">Rasterspalten, Fotostapel, Erinnerungen und Alben</string>
+    <string name="settings_category_nav_toolbars_sub">Dock-Stil, Start-Tab und eigene Symbolleisten</string>
+    <string name="settings_category_media_viewer_sub">Hintergrundunschärfe, Zoom-Navigator, Ultra HDR und Autoplay</string>
+    <string name="settings_category_general_sub">Papierkorb, Haptik, Sprache sowie Backup &amp; Wiederherstellung</string>
     <string name="settings_category_smart_search_sub">Semantische KI-Suche, Gesichtserkennung und Texterkennung</string>
     <string name="settings_category_privacy_sub">Metadaten-Bereinigung, Löschregeln und Datenkontrolle</string>
     <string name="settings_category_about_sub">App-Info, Updates, Entwickler und Open-Source-Lizenzen</string>
@@ -361,7 +365,6 @@
     <string name="setting_use_system_font_title">Systemschriftart verwenden</string>
     <string name="setting_use_system_font_sub">Standardschriftart des Geräts anstelle der ausdrucksstarken Photon-Schriftart verwenden</string>
     <string name="setting_timeline_grid_title">Timeline-Layout &amp; Raster</string>
-    <string name="setting_date_header_align">Datumskopf-Ausrichtung</string>
     <string name="setting_grid_style_title">Rasterstil der Hauptgalerie</string>
     <string name="setting_grid_style_sub">Wählen Sie, wie Fotos und Videos in Ihrer Haupt-Timeline angeordnet werden</string>
     <string name="setting_grid_items_per_row">Rasterelemente pro Zeile</string>
@@ -446,6 +449,19 @@
     <string name="dialog_restore_items_msg">%1$d Elemente aus dem Papierkorb wiederherstellen?</string>
     <string name="dialog_delete_perm_title">Dauerhaft löschen</string>
     <string name="dialog_delete_perm_msg">%1$d Elemente dauerhaft löschen? Diese Aktion kann nicht rückgängig gemacht werden.</string>
+    <string name="action_empty_trash">Papierkorb leeren</string>
+    <string name="dialog_empty_trash_title">Papierkorb leeren?</string>
+    <string name="dialog_empty_trash_msg">Alle %1$d Elemente im Papierkorb dauerhaft löschen? Diese Aktion kann nicht rückgängig gemacht werden.</string>
+    <string name="sort_by_header">Sortieren nach</string>
+    <string name="sort_cat_date">Datum</string>
+    <string name="sort_dir_newest">Neueste zuerst</string>
+    <string name="sort_dir_oldest">Älteste zuerst</string>
+    <string name="sort_dir_largest">Größte zuerst</string>
+    <string name="sort_dir_smallest">Kleinste zuerst</string>
+    <string name="sort_dir_most">Meiste Elemente</string>
+    <string name="sort_dir_fewest">Wenigste Elemente</string>
+    <string name="search_pill_offline_ai">Offline-Szenensuche testen</string>
+    <string name="setting_footer_private_on_device" formatted="false">100% lokal &amp; privat</string>
     <string name="dialog_multi_trash_msg">%1$d Elemente in den Papierkorb verschieben?</string>
     <string name="search_empty_title">Fotos &amp; Videos suchen</string>
     <string name="search_empty_subtitle">Nach Name, Format, Album, Datum, Text im Foto suchen oder Szene beschreiben.</string>
@@ -459,8 +475,6 @@
     <string name="sort_name_z_to_a_short">Name (Z bis A)</string>
     <string name="sort_count_most">Elementanzahl (Meiste zuerst)</string>
     <string name="sort_count_least">Elementanzahl (Wenigste zuerst)</string>
-    <string name="align_left">Links</string>
-    <string name="align_center">Zentriert</string>
     <string name="layout_standard">Standard</string>
     <string name="layout_editorial_mosaic">Redaktionelles Mosaik</string>
     <string name="dialog_clear_face_title">Gesichtsindex löschen</string>

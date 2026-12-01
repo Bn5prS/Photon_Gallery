@@ -243,6 +243,7 @@ fun MainAppLayout(
     var showRenameAlbumDialog by remember { mutableStateOf(false) }
     var showFilterAlbumSheet by remember { mutableStateOf(false) }
     val albumMediaFilter by viewModel.albumMediaFilter.collectAsState()
+    val trashCount by viewModel.trashCount.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
     val context = LocalContext.current
@@ -252,6 +253,7 @@ fun MainAppLayout(
     var selectedUrisToDelete by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var showTrashRestoreConfirmDialog by remember { mutableStateOf(false) }
     var showTrashDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showEmptyTrashConfirmDialog by remember { mutableStateOf(false) }
 
     // Collect toast events from ViewModel
     LaunchedEffect(Unit) {
@@ -729,108 +731,147 @@ fun MainAppLayout(
                                         .weight(1f)
                                 )
 
+                                val isTrashAlbum = albumNameArg == com.inferno.gallery.data.BucketNames.TRASH
                                 val canRenameAlbum = remember(albumNameArg) {
                                     com.inferno.gallery.data.BucketNames.isRenameableAlbum(albumNameArg)
                                 }
-
-                                // Active filter pill indicator
-                                if (albumMediaFilter != com.inferno.gallery.data.AlbumMediaFilter.ALL) {
-                                    Surface(
-                                        onClick = { showFilterAlbumSheet = true },
-                                        shape = ShapeFull,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier
-                                            .padding(end = 4.dp)
-                                            .height(28.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = stringResource(albumMediaFilter.labelRes),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
-                                            )
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                contentDescription = stringResource(R.string.cd_clear_filter),
-                                                modifier = Modifier
-                                                    .size(14.dp)
-                                                    .clickable { viewModel.setAlbumMediaFilter(com.inferno.gallery.data.AlbumMediaFilter.ALL) }
-                                            )
-                                        }
-                                    }
+                                val canFilterAlbum = remember(albumNameArg) {
+                                    com.inferno.gallery.data.BucketNames.supportsAlbumMediaFilter(albumNameArg)
                                 }
 
-                                // 3-dot overflow options menu
-                                Box {
-                                    IconButton(
-                                        onClick = { showAlbumOptionsMenu = true },
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
-                                            contentDescription = stringResource(R.string.cd_album_options),
-                                            tint = MaterialTheme.colorScheme.onSurface
-                                        )
+                                if (isTrashAlbum) {
+                                    if (trashCount > 0) {
+                                        Surface(
+                                            onClick = { showEmptyTrashConfirmDialog = true },
+                                            shape = ShapeFull,
+                                            color = MaterialTheme.colorScheme.errorContainer,
+                                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.padding(end = 4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.action_empty_trash),
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    // Active filter pill indicator
+                                    if (canFilterAlbum && albumMediaFilter != com.inferno.gallery.data.AlbumMediaFilter.ALL) {
+                                        Surface(
+                                            onClick = { showFilterAlbumSheet = true },
+                                            shape = ShapeFull,
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier
+                                                .padding(end = 4.dp)
+                                                .height(28.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(albumMediaFilter.labelRes),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                                                )
+                                                Icon(
+                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
+                                                    contentDescription = stringResource(R.string.cd_clear_filter),
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clickable { viewModel.setAlbumMediaFilter(com.inferno.gallery.data.AlbumMediaFilter.ALL) }
+                                                )
+                                            }
+                                        }
                                     }
 
-                                    DropdownMenu(
-                                        expanded = showAlbumOptionsMenu,
-                                        onDismissRequest = { showAlbumOptionsMenu = false },
-                                        shape = ShapeExtraLarge,
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                    ) {
-                                        if (canRenameAlbum) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.action_rename_album), style = MaterialTheme.typography.bodyMedium) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_edit),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(IconSizeTokens.M)
-                                                    )
-                                                },
-                                                onClick = {
-                                                    showAlbumOptionsMenu = false
-                                                    showRenameAlbumDialog = true
-                                                }
-                                            )
-                                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                                        }
+                                    // 3-dot overflow options menu
+                                    if (canRenameAlbum || canFilterAlbum) {
+                                        Box {
+                                            IconButton(
+                                                onClick = { showAlbumOptionsMenu = true },
+                                                modifier = Modifier.size(40.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
+                                                    contentDescription = stringResource(R.string.cd_album_options),
+                                                    tint = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
 
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Text(stringResource(R.string.action_filter_album), style = MaterialTheme.typography.bodyMedium)
-                                                    if (albumMediaFilter != com.inferno.gallery.data.AlbumMediaFilter.ALL) {
-                                                        Text(
-                                                            text = albumMediaFilter.label,
-                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.padding(start = 8.dp)
-                                                        )
+                                            DropdownMenu(
+                                                expanded = showAlbumOptionsMenu,
+                                                onDismissRequest = { showAlbumOptionsMenu = false },
+                                                shape = ShapeExtraLarge,
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                            ) {
+                                                if (canRenameAlbum) {
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(R.string.action_rename_album), style = MaterialTheme.typography.bodyMedium) },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_edit),
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(IconSizeTokens.M)
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showAlbumOptionsMenu = false
+                                                            showRenameAlbumDialog = true
+                                                        }
+                                                    )
+                                                    if (canFilterAlbum) {
+                                                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                                     }
                                                 }
-                                            },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(IconSizeTokens.M)
-                                                )
-                                            },
-                                            onClick = {
-                                                showAlbumOptionsMenu = false
-                                                showFilterAlbumSheet = true
+
+                                                if (canFilterAlbum) {
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                            ) {
+                                                                Text(stringResource(R.string.action_filter_album), style = MaterialTheme.typography.bodyMedium)
+                                                                if (albumMediaFilter != com.inferno.gallery.data.AlbumMediaFilter.ALL) {
+                                                                    Text(
+                                                                        text = albumMediaFilter.label,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                                        color = MaterialTheme.colorScheme.primary,
+                                                                        modifier = Modifier.padding(start = 8.dp)
+                                                                    )
+                                                                }
+                                                            }
+                                                        },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(IconSizeTokens.M)
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showAlbumOptionsMenu = false
+                                                            showFilterAlbumSheet = true
+                                                        }
+                                                    )
+                                                }
                                             }
-                                        )
+                                        }
                                     }
                                 }
                             }
@@ -913,7 +954,8 @@ fun MainAppLayout(
             }
         },
         bottomBar = {
-            val isDockVisible = isMainScreen && !isSelectionMode
+            val isFastScrolling by viewModel.isFastScrolling.collectAsState()
+            val isDockVisible = isMainScreen && !isSelectionMode && !isFastScrolling
             AnimatedVisibility(
                 visible = isDockVisible,
                 enter = slideInVertically(initialOffsetY = { it }),
@@ -2985,6 +3027,67 @@ fun MainAppLayout(
                     }
                 }
             }
+        )
+    }
+
+    if (showEmptyTrashConfirmDialog) {
+        com.inferno.gallery.ui.components.PhotonDialog(
+            onDismissRequest = { showEmptyTrashConfirmDialog = false },
+            title = stringResource(R.string.dialog_empty_trash_title),
+            subtitle = stringResource(R.string.dialog_empty_trash_msg, trashCount),
+            icon = ImageVector.vectorResource(R.drawable.ic_ms_delete),
+            confirmText = stringResource(R.string.action_empty_trash),
+            isDanger = true,
+            onConfirm = {
+                showEmptyTrashConfirmDialog = false
+                coroutineScope.launch(Dispatchers.IO) {
+                    val rawTrashUris = viewModel.getAllTrashUris()
+                    if (rawTrashUris.isEmpty()) return@launch
+                    val parsedUris = rawTrashUris.map { Uri.parse(it) }
+                    try {
+                        val (validUris, ghostUris) = MediaUriUtils.validateAndSanitizeUris(context, parsedUris)
+                        if (ghostUris.isNotEmpty()) {
+                            val ghostStrings = ghostUris.flatMap {
+                                listOf(it.toString(), MediaUriUtils.normalizeUriString(it.toString()))
+                            }.distinct()
+                            viewModel.deleteSelectedMediaFromDb(ghostStrings)
+                        }
+
+                        if (validUris.isEmpty()) {
+                            withContext(Dispatchers.Main) {
+                                viewModel.clearSelection()
+                                android.widget.Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.toast_cleaned_expired, ghostUris.size),
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            return@launch
+                        }
+
+                        pendingTrashUris = validUris.map { it.toString() }
+                        val deleteIntent = android.provider.MediaStore.createDeleteRequest(
+                            context.contentResolver,
+                            validUris
+                        )
+                        val request = androidx.activity.result.IntentSenderRequest.Builder(deleteIntent.intentSender).build()
+                        withContext(Dispatchers.Main) {
+                            permanentDeleteLauncher.launch(request)
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
+                                viewModel.deleteSelectedMediaFromDb(rawTrashUris)
+                                viewModel.clearSelection()
+                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_cleaned_invalid), android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_delete, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+            },
+            dismissText = stringResource(R.string.action_cancel)
         )
     }
 

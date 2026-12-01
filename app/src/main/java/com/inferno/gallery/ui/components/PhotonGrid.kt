@@ -127,8 +127,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-// Hairline gap between thumbnails in the gallery grid
-private val ThumbnailGridSpacing = 1.dp
+// Clean 2dp gap between thumbnails in the gallery grid
+private val ThumbnailGridSpacing = 2.dp
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -148,7 +148,6 @@ fun PhotonGrid(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     timelineLayoutMode: TimelineLayoutMode = TimelineLayoutMode.STANDARD_GRID,
-    dateHeaderAlignment: String = "LEFT",
     showMatchBadge: Boolean = false,
     headerContent: (@Composable () -> Unit)? = null
 ) {
@@ -351,7 +350,7 @@ fun PhotonGrid(
                                         pagedMedia[item.sourceIndex]
                                     }
                                     if (viewMode != ViewMode.Immersive) {
-                                        TimelineSectionHeader(title = item.header.title, alignment = dateHeaderAlignment)
+                                        TimelineSectionHeader(title = item.header.title)
                                     }
                                 }
                                 is MosaicDisplayItem.BigTileItem -> {
@@ -605,8 +604,7 @@ fun PhotonGrid(
                         if (listItem is GalleryListItem.Header && viewMode != ViewMode.Immersive) {
                             TimelineSectionHeader(
                                 title = listItem.title,
-                                modifier = Modifier,
-                                alignment = dateHeaderAlignment
+                                modifier = Modifier
                             )
                         } else if (listItem is GalleryListItem.Item) {
                             val item = listItem.galleryItem
@@ -659,20 +657,18 @@ fun PhotonGrid(
 @Composable
 fun TimelineSectionHeader(
     title: String,
-    modifier: Modifier = Modifier,
-    alignment: String = "LEFT"
+    modifier: Modifier = Modifier
 ) {
-    val isCenter = alignment == "CENTER"
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = 16.dp,
-                end = 16.dp,
-                top = 20.dp,
-                bottom = 18.dp
+                start = 14.dp,
+                end = 14.dp,
+                top = 14.dp,
+                bottom = 8.dp
             ),
-        contentAlignment = if (isCenter) Alignment.Center else Alignment.CenterStart
+        contentAlignment = Alignment.CenterStart
     ) {
         val displayTitle = when (title) {
             "Today" -> stringResource(R.string.today)
@@ -683,7 +679,7 @@ fun TimelineSectionHeader(
             text = displayTitle,
             style = TimelineDateHeaderStyle,
             color = MaterialTheme.colorScheme.onSurface,
-            textAlign = if (isCenter) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start
         )
     }
 }
@@ -1129,11 +1125,12 @@ fun thumbnailMemoryKey(id: String, sizePx: Int, dateModified: Long = 0L): String
  * scroll-ahead prefetcher and the detail-screen placeholder so their cache keys always agree.
  */
 fun thumbnailTargetPx(gridCellsCount: Int): Int = when {
-    gridCellsCount <= 2 -> 512
-    gridCellsCount == 3 -> 320
-    gridCellsCount == 4 -> 240
-    gridCellsCount <= 6 -> 160
-    else -> 128
+    gridCellsCount <= 2 -> 576
+    gridCellsCount == 3 -> 384
+    gridCellsCount == 4 -> 288
+    gridCellsCount == 5 -> 224
+    gridCellsCount == 6 -> 192
+    else -> 160
 }
 
 // Shared-element fade specs & springs — hoisted so cells don't allocate them per composition

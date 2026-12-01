@@ -239,21 +239,35 @@ fun GalleryScreen(
     val sortOrder by viewModel.sortOrder.collectAsState()
     val albumMediaFilter by viewModel.albumMediaFilter.collectAsState()
 
+    val isDateSorted = sortOrder == SortOrder.NewToOld ||
+        sortOrder == SortOrder.OldToNew ||
+        sortOrder == SortOrder.DateModifiedNewToOld ||
+        sortOrder == SortOrder.DateModifiedOldToNew
+    val showDateBadge = !com.inferno.gallery.data.BucketNames.isFlatGridBucket(bucketName) && isDateSorted
+    val showFastScroller = com.inferno.gallery.data.BucketNames.supportsFastScroller(bucketName)
+
     var showNativeDateBadge by remember { mutableStateOf(false) }
     var activeNativeDateBadge by remember { mutableStateOf("") }
 
     var showMosaicDateBadge by remember { mutableStateOf(false) }
     var activeMosaicDateBadge by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(showDateBadge) {
+        if (!showDateBadge) {
+            showNativeDateBadge = false
+            showMosaicDateBadge = false
+        }
+    }
     var isMosaicEmpty by remember { mutableStateOf(false) }
     var isMosaicNotLoading by remember { mutableStateOf(false) }
 
     val isSelectionMode by viewModel.isSelectionMode.collectAsState()
+    val isFastScrolling by viewModel.isFastScrolling.collectAsState()
     val selectedUrisRaw by viewModel.selectedUris.collectAsState()
     // Re-wrap so the grid receives a stable, content-comparable type. See StableUriSet.
     val selectedUris = remember(selectedUrisRaw) { StableUriSet(selectedUrisRaw) }
     val gridCellsCount by viewModel.gridCellsCount.collectAsState()
     val thumbnailCornerRadius by viewModel.thumbnailCornerRadius.collectAsState()
-    val dateHeaderAlignment by viewModel.dateHeaderAlignment.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
     val totalMediaCount by viewModel.currentMediaCount.collectAsState()
 
@@ -393,10 +407,11 @@ fun GalleryScreen(
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
                 contentPadding = contentPadding,
-                dateHeaderAlignment = dateHeaderAlignment,
                 shouldShowMemoriesHeader = shouldShowMemoriesHeader,
                 totalMediaCount = totalMediaCount,
                 isRefreshing = isRefreshing,
+                showFastScroller = showFastScroller,
+                showDateBadge = showDateBadge,
                 headerContent = memoriesHeaderContent,
                 onDateBadgeChanged = { visible, dateText ->
                     showMosaicDateBadge = visible
@@ -433,7 +448,6 @@ fun GalleryScreen(
                     onEndDragSelection = onEndDragSelectionStable,
                     thumbnailCornerRadius = thumbnailCornerRadius,
                     contentPadding = contentPadding,
-                    dateHeaderAlignment = dateHeaderAlignment,
                     headerContent = memoriesHeaderContent,
                     scrollToTopTrigger = if (bucketName == com.inferno.gallery.data.BucketNames.VIDEOS) {
                         viewModel.videosScrollToTopTrigger
@@ -443,7 +457,12 @@ fun GalleryScreen(
                     scrollToTopKey = nativeScrollToTopKey,
                     onScrolledAwayFromTop = onScrolledAwayFromTopStable,
                     onSaveScrollPosition = onSaveScrollPositionStable,
-                    onScrollDateStateChanged = onScrollDateStateChangedStable
+                    onScrollDateStateChanged = if (showDateBadge) onScrollDateStateChangedStable else null,
+                    showFastScroller = showFastScroller,
+                    showFastScrollerDateBubble = showDateBadge,
+                    onFastScrollStateChanged = remember(viewModel) {
+                        { active: Boolean -> viewModel.setFastScrolling(active) }
+                    }
                 )
             }
         }
@@ -553,29 +572,31 @@ fun GalleryScreen(
             }
         }
 
-        val isCenterAlignment = dateHeaderAlignment == "CENTER"
-        DynamicDateBadge(
-            // Lambda, not a value: reading showDateBadge/activeDateBadge in the screen's
-            // composition subscribed the whole GalleryScreen to state that is written every
-            // ~60ms while scrolling, forcing a full-screen recompose mid-fling. The reads now
-            // happen inside DynamicDateBadge's own (small) restart scope.
-            visible = {
-                if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) showMosaicDateBadge else showNativeDateBadge
-            },
-            dateText = {
-                if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) activeMosaicDateBadge else activeNativeDateBadge
-            },
-            isCenter = isCenterAlignment,
-            modifier = Modifier
-                .align(if (isCenterAlignment) Alignment.TopCenter else Alignment.TopStart)
+        if (showDateBadge) {
+            DynamicDateBadge(
+                // Lambda, not a value: reading showDateBadge/activeDateBadge in the screen's
+                // composition subscribed the whole GalleryScreen to state that is written every
+                // ~60ms while scrolling, forcing a full-screen recompose mid-fling. The reads now
+                // happen inside DynamicDateBadge's own (small) restart scope.
+                visible = {
+                    !isFastScrolling &&
+                        (!isMainTab || topBarCollapseFractionProvider() >= 0.5f) &&
+                        (if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) showMosaicDateBadge else showNativeDateBadge)
+                },
+                dateText = {
+                    if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) activeMosaicDateBadge else activeNativeDateBadge
+                },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
                     .padding(
                         top = topBarContentPadding + 12.dp,
-                        start = if (isCenterAlignment) 0.dp else 4.dp
+                        start = 12.dp
                     )
                     .graphicsLayer {
                         translationY = -topBarCollapseFractionProvider() * maxUpwardShiftPx
                     }
             )
+        }
 
         // Full-screen Memory Reel Viewer
         val activeGroup = activeMemoryReelGroup
@@ -614,10 +635,11 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     contentPadding: PaddingValues,
-    dateHeaderAlignment: String,
     shouldShowMemoriesHeader: Boolean,
     totalMediaCount: Int,
     isRefreshing: Boolean,
+    showFastScroller: Boolean,
+    showDateBadge: Boolean,
     headerContent: (@Composable () -> Unit)?,
     onDateBadgeChanged: (Boolean, String?) -> Unit,
     onLoadStateChanged: (isEmpty: Boolean, isNotLoading: Boolean) -> Unit,
@@ -705,7 +727,11 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
             }
     }
 
-    LaunchedEffect(lazyGridState) {
+    LaunchedEffect(lazyGridState, showDateBadge) {
+        if (!showDateBadge) {
+            onDateBadgeChanged(false, null)
+            return@LaunchedEffect
+        }
         var cachedDateSeconds = -1L
         var cachedDateString = ""
         var badgeVisible = false
@@ -715,8 +741,10 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
             .debounce(60L)
             .collectLatest { (index, inProgress) ->
                 var emittedDate: String? = null
+                var isTopItemHeader = false
                 if (index in 0 until pagedMedia.itemCount) {
                     val listItem = pagedMedia.peek(index)
+                    isTopItemHeader = listItem is GalleryListItem.Header
                     val dateStr = when (listItem) {
                         is GalleryListItem.Header -> listItem.title
                         is GalleryListItem.Item -> {
@@ -736,7 +764,10 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
                         emittedDate = dateStr
                     }
                 }
-                if (inProgress) {
+                if (isTopItemHeader) {
+                    badgeVisible = false
+                    onDateBadgeChanged(false, null)
+                } else if (inProgress) {
                     badgeVisible = true
                     onDateBadgeChanged(true, emittedDate)
                 } else if (badgeVisible) {
@@ -781,24 +812,25 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
         modifier = modifier,
         contentPadding = contentPadding,
         timelineLayoutMode = TimelineLayoutMode.EDITORIAL_MOSAIC,
-        dateHeaderAlignment = dateHeaderAlignment,
         showMatchBadge = (bucketName == "search_text" || bucketName == "search_smart"),
         headerContent = headerContent
     )
 
-    FastScroller(
-        lazyGridState = lazyGridState,
-        pagedMedia = pagedMedia,
-        headerOffset = if (shouldShowMemoriesHeader) 1 else 0,
-        gridCellsCount = gridCellsCount,
-        totalMediaCount = totalMediaCount,
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(
-                top = contentPadding.calculateTopPadding(),
-                bottom = contentPadding.calculateBottomPadding()
-            )
-    )
+    if (showFastScroller) {
+        FastScroller(
+            lazyGridState = lazyGridState,
+            pagedMedia = pagedMedia,
+            headerOffset = if (shouldShowMemoriesHeader) 1 else 0,
+            gridCellsCount = gridCellsCount,
+            totalMediaCount = totalMediaCount,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding()
+                )
+        )
+    }
 }
 
 
@@ -870,7 +902,6 @@ fun FastScroller(
 private fun DynamicDateBadge(
     visible: () -> Boolean,
     dateText: () -> String?,
-    isCenter: Boolean,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -905,10 +936,8 @@ private fun DynamicDateBadge(
                 style = com.inferno.gallery.ui.theme.TimelineDateHeaderStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(
-                    start = if (isCenter) 16.dp else 12.dp,
-                    end = 16.dp,
-                    top = 7.dp,
-                    bottom = 7.dp
+                    horizontal = 14.dp,
+                    vertical = 6.dp
                 )
             )
         }

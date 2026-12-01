@@ -81,7 +81,9 @@
     <string name="settings_title">设置</string>
     <string name="category_general">通用</string>
     <string name="category_theme_display">主题与显示</string>
-    <string name="category_layout_navigation">布局与导航</string>
+    <string name="category_timeline_albums">时间轴与相册</string>
+    <string name="category_nav_toolbars">导航与工具栏</string>
+    <string name="category_media_viewer">媒体查看器</string>
     <string name="category_security_privacy">安全与隐私</string>
     <string name="category_about">关于</string>
 
@@ -151,8 +153,10 @@
     <string name="tool_sub_duplicates">重复清理</string>
     <string name="action_show_all">查看全部</string>
     <string name="settings_category_theme_sub">主题模式、配色、AMOLED 纯黑与显示偏好</string>
-    <string name="settings_category_layout_sub">网格列数、导航栏样式与相册形状</string>
-    <string name="settings_category_general_sub">相册显示、触感反馈、视频自动播放与操作确认</string>
+    <string name="settings_category_timeline_albums_sub">网格列数、照片叠放、回忆与相册显示</string>
+    <string name="settings_category_nav_toolbars_sub">导航栏样式、启动标签页与自定义工具栏</string>
+    <string name="settings_category_media_viewer_sub">背景模糊、缩放导航器、Ultra HDR 与自动播放</string>
+    <string name="settings_category_general_sub">回收站规则、触感反馈、语言与备份恢复</string>
     <string name="settings_category_smart_search_sub">AI 语义搜索、人脸聚类与文字识别</string>
     <string name="settings_category_privacy_sub">元数据抹除、删除规则与数据控制</string>
     <string name="settings_category_about_sub">应用信息、版本更新、维护者与开源许可</string>
@@ -406,7 +410,6 @@
     <string name="setting_use_system_font_title">使用系统字体</string>
     <string name="setting_use_system_font_sub">使用设备默认字体，替代 Photon 的自定义灵动排版字体</string>
     <string name="setting_timeline_grid_title">时间轴布局与网格</string>
-    <string name="setting_date_header_align">日期标题对齐方式</string>
     <string name="setting_grid_style_title">主图库网格样式</string>
     <string name="setting_grid_style_sub">选择主时间轴中照片与视频的排列方式</string>
     <string name="setting_grid_items_per_row">每行显示数量</string>
@@ -518,6 +521,19 @@
     <string name="dialog_restore_items_msg">要从回收站恢复这 %1$d 个项目吗？</string>
     <string name="dialog_delete_perm_title">永久删除</string>
     <string name="dialog_delete_perm_msg">确定要永久删除这 %1$d 个项目吗？此操作无法撤销。</string>
+    <string name="action_empty_trash">清空回收站</string>
+    <string name="dialog_empty_trash_title">清空回收站？</string>
+    <string name="dialog_empty_trash_msg">确定要永久删除回收站中的全部 %1$d 个项目吗？此操作无法撤销。</string>
+    <string name="sort_by_header">排序方式</string>
+    <string name="sort_cat_date">日期</string>
+    <string name="sort_dir_newest">从新到旧</string>
+    <string name="sort_dir_oldest">从旧到新</string>
+    <string name="sort_dir_largest">从大到小</string>
+    <string name="sort_dir_smallest">从小到大</string>
+    <string name="sort_dir_most">项目最多</string>
+    <string name="sort_dir_fewest">项目最少</string>
+    <string name="search_pill_offline_ai">尝试离线场景搜索</string>
+    <string name="setting_footer_private_on_device" formatted="false">100% 本地与隐私保护</string>
     <string name="dialog_multi_trash_msg">要将这 %1$d 个项目移入回收站吗？</string>
     <string name="search_empty_title">搜索照片和视频</string>
     <string name="search_empty_subtitle">可按文件名、格式、相册、日期、图片内文字或画面场景描述进行搜索。</string>
@@ -531,8 +547,6 @@
     <string name="sort_name_z_to_a_short">名称（Z 到 A）</string>
     <string name="sort_count_most">项目数（从多到少）</string>
     <string name="sort_count_least">项目数（从少到多）</string>
-    <string name="align_left">左对齐</string>
-    <string name="align_center">居中对齐</string>
     <string name="layout_standard">标准网格</string>
     <string name="layout_editorial_mosaic">杂志拼贴</string>
     <string name="dialog_clear_face_title">清空人脸索引</string>
@@ -855,8 +869,6 @@
     <string name="setting_palette_custom_active">已启用自定义颜色</string>
     <string name="setting_typography_title">字体与排版</string>
     <string name="setting_corner_radius_dp">%1$d dp</string>
-    <string name="setting_date_align_left_desc">时间轴日期标题和悬浮滚动标签采用左对齐</string>
-    <string name="setting_date_align_center_desc">时间轴日期标题和悬浮滚动标签采用居中对齐</string>
     <string name="setting_default_startup_tab">默认启动页</string>
     <string name="setting_default_startup_tab_sub">选择打开 Photon Gallery 时默认显示的页面</string>
     <string name="setting_media_viewer_playback_title">媒体查看器与播放</string>

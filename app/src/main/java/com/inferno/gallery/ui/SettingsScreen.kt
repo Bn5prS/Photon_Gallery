@@ -248,7 +248,6 @@ fun SettingsScreen(
     val autoplayWithSound by viewModel.autoplayWithSoundEnabled.collectAsState()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
-    val dateHeaderAlignment by viewModel.dateHeaderAlignment.collectAsState()
 
     val smartSearchModelDownloaded by viewModel.smartSearchModelDownloaded.collectAsState()
     val unindexedSmartSearchCount by viewModel.unindexedSmartSearchCount.collectAsState()
@@ -713,7 +712,9 @@ fun SettingsScreen(
                     PhotonBackButton(onClick = onBackClick)
                     val settingsHeaderTitle = when (activeSection) {
                         "Look & Feel" -> stringResource(R.string.category_theme_display)
-                        "Layout & Navigation" -> stringResource(R.string.category_layout_navigation)
+                        "Timeline & Albums" -> stringResource(R.string.category_timeline_albums)
+                        "Navigation & Toolbars" -> stringResource(R.string.category_nav_toolbars)
+                        "Media Viewer" -> stringResource(R.string.category_media_viewer)
                         "Customize Toolbars" -> stringResource(R.string.customize_toolbars_title)
                         "General" -> stringResource(R.string.category_general)
                         "Smart Search & OCR" -> stringResource(R.string.smart_search)
@@ -739,8 +740,8 @@ fun SettingsScreen(
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val section = activeSection
-                if (section == null) {
-                // ── Main Settings Categories View (Grouped Cards) ──────────────
+            if (section == null) {
+                // ── Main Settings Categories View (9 Categories: 4 + 4 + 1) ────
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -749,7 +750,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SettingsGroupCard(
-                        title = stringResource(R.string.category_theme_display),
+                        title = null,
                         items = listOf(
                             {
                                 SettingsCategoryRow(
@@ -763,19 +764,39 @@ fun SettingsScreen(
                             },
                             {
                                 SettingsCategoryRow(
-                                    title = stringResource(R.string.category_layout_navigation),
-                                    subtitle = stringResource(R.string.settings_category_layout_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_tune),
+                                    title = stringResource(R.string.category_timeline_albums),
+                                    subtitle = stringResource(R.string.settings_category_timeline_albums_sub),
+                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_grid_view),
                                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     iconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    onClick = { onActiveSectionChange("Layout & Navigation") }
+                                    onClick = { onActiveSectionChange("Timeline & Albums") }
+                                )
+                            },
+                            {
+                                SettingsCategoryRow(
+                                    title = stringResource(R.string.category_nav_toolbars),
+                                    subtitle = stringResource(R.string.settings_category_nav_toolbars_sub),
+                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_tune),
+                                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    iconColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    onClick = { onActiveSectionChange("Navigation & Toolbars") }
+                                )
+                            },
+                            {
+                                SettingsCategoryRow(
+                                    title = stringResource(R.string.category_media_viewer),
+                                    subtitle = stringResource(R.string.settings_category_media_viewer_sub),
+                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_image),
+                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = { onActiveSectionChange("Media Viewer") }
                                 )
                             }
                         )
                     )
 
                     SettingsGroupCard(
-                        title = stringResource(R.string.category_general),
+                        title = null,
                         items = listOf(
                             {
                                 SettingsCategoryRow(
@@ -796,13 +817,7 @@ fun SettingsScreen(
                                     iconColor = MaterialTheme.colorScheme.onTertiaryContainer,
                                     onClick = { onActiveSectionChange("Smart Search & OCR") }
                                 )
-                            }
-                        )
-                    )
-
-                    SettingsGroupCard(
-                        title = stringResource(R.string.category_security_privacy),
-                        items = listOf(
+                            },
                             {
                                 SettingsCategoryRow(
                                     title = stringResource(R.string.category_security_privacy),
@@ -827,7 +842,7 @@ fun SettingsScreen(
                     )
 
                     SettingsGroupCard(
-                        title = stringResource(R.string.category_about),
+                        title = null,
                         items = listOf(
                             {
                                 SettingsCategoryRow(
@@ -841,7 +856,25 @@ fun SettingsScreen(
                             }
                         )
                     )
-                    Spacer(modifier = Modifier.height(28.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.app_name)} · v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = stringResource(R.string.setting_footer_private_on_device),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                    }
                     Spacer(modifier = Modifier.navigationBarsPadding())
                 }
             } else {
@@ -1096,7 +1129,7 @@ fun SettingsScreen(
                             )
                         }
 
-                        "Layout & Navigation" -> {
+                        "Timeline & Albums" -> {
                             // ── Card 1: Timeline Grid & Memories ──
                             SettingsGroupCard(
                                 title = stringResource(R.string.setting_timeline_grid_title),
@@ -1224,43 +1257,6 @@ fun SettingsScreen(
                                                     value = thumbnailCornerRadius.coerceIn(0f, 16f),
                                                     onValueChange = { viewModel.setThumbnailCornerRadius(it.coerceIn(0f, 16f)) },
                                                     valueRange = 0f..16f
-                                                )
-                                            }
-                                        }
-                                    }
-                                    add {
-                                        Column(modifier = Modifier.padding(16.dp)) {
-                                            Text(
-                                                text = stringResource(R.string.setting_date_header_align),
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = stringResource(
-                                                    if (dateHeaderAlignment == "LEFT") R.string.setting_date_align_left_desc
-                                                    else R.string.setting_date_align_center_desc
-                                                ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Spacer(modifier = Modifier.height(12.dp))
-                                            SingleChoiceSegmentedButtonRow(
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                SegmentedButton(
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                                    onClick = { viewModel.setDateHeaderAlignment("LEFT") },
-                                                    selected = dateHeaderAlignment == "LEFT",
-                                                    icon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_format_align_left), contentDescription = null) },
-                                                    label = { Text(stringResource(R.string.align_left), style = MaterialTheme.typography.labelMedium) }
-                                                )
-                                                SegmentedButton(
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                                    onClick = { viewModel.setDateHeaderAlignment("CENTER") },
-                                                    selected = dateHeaderAlignment == "CENTER",
-                                                    icon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_format_align_center), contentDescription = null) },
-                                                    label = { Text(stringResource(R.string.align_center), style = MaterialTheme.typography.labelMedium) }
                                                 )
                                             }
                                         }
@@ -1403,7 +1399,128 @@ fun SettingsScreen(
                                 }
                             )
 
-                            // ── Card 2: Navigation Dock ──
+                            // ── Card 2: Albums & Collections ──
+                            SettingsGroupCard(
+                                title = stringResource(R.string.setting_albums_library_title),
+                                items = listOf(
+                                    {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = SpacingTokens.L, vertical = SpacingTokens.M),
+                                            verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.setting_pinned_albums_style_title),
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+
+                                            Surface(
+                                                shape = ShapeFull,
+                                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                                tonalElevation = 0.dp,
+                                                shadowElevation = 0.dp,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(44.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .padding(4.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    val styles = com.inferno.gallery.data.PinnedAlbumsStyle.entries
+                                                    styles.forEachIndexed { index, style ->
+                                                        val isSelected = style == pinnedAlbumsStyle
+                                                        val shape = com.inferno.gallery.ui.theme.getSegmentShape(
+                                                            index = index,
+                                                            total = styles.size,
+                                                            outerCorner = 20.dp,
+                                                            innerCorner = 6.dp
+                                                        )
+                                                        Surface(
+                                                            shape = shape,
+                                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                            tonalElevation = 0.dp,
+                                                            shadowElevation = 0.dp,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight()
+                                                                .clip(shape)
+                                                                .clickable { viewModel.setPinnedAlbumsStyle(style) }
+                                                        ) {
+                                                            Box(
+                                                                contentAlignment = Alignment.Center,
+                                                                modifier = Modifier.fillMaxSize()
+                                                            ) {
+                                                                val label = when (style) {
+                                                                    com.inferno.gallery.data.PinnedAlbumsStyle.DEFAULT -> stringResource(R.string.setting_pinned_albums_style_default)
+                                                                    com.inferno.gallery.data.PinnedAlbumsStyle.PORTRAIT -> stringResource(R.string.setting_pinned_albums_style_portrait)
+                                                                    com.inferno.gallery.data.PinnedAlbumsStyle.SPOTLIGHT -> stringResource(R.string.setting_pinned_albums_style_spotlight)
+                                                                }
+                                                                Text(
+                                                                    text = label,
+                                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                                    ),
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            val desc = when (pinnedAlbumsStyle) {
+                                                com.inferno.gallery.data.PinnedAlbumsStyle.DEFAULT -> stringResource(R.string.setting_pinned_albums_style_default_desc)
+                                                com.inferno.gallery.data.PinnedAlbumsStyle.PORTRAIT -> stringResource(R.string.setting_pinned_albums_style_portrait_desc)
+                                                com.inferno.gallery.data.PinnedAlbumsStyle.SPOTLIGHT -> stringResource(R.string.setting_pinned_albums_style_spotlight_desc)
+                                            }
+                                            Text(
+                                                text = desc,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    {
+                                        SwitchSettingItem(
+                                            title = stringResource(R.string.setting_show_album_size),
+                                            subtitle = stringResource(R.string.setting_show_album_size_sub),
+                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
+                                            checked = showAlbumSize,
+                                            onCheckedChange = { viewModel.setShowAlbumSize(it) }
+                                        )
+                                    },
+                                    {
+                                        SwitchSettingItem(
+                                            title = stringResource(R.string.setting_show_hidden),
+                                            subtitle = stringResource(R.string.setting_show_hidden_sub),
+                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_visibility),
+                                            checked = showHiddenAlbums,
+                                            onCheckedChange = { viewModel.setShowHiddenAlbums(it) }
+                                        )
+                                    },
+                                    {
+                                        SwitchSettingItem(
+                                            title = stringResource(R.string.setting_show_empty),
+                                            subtitle = stringResource(R.string.setting_show_empty_sub),
+                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
+                                            checked = showEmptyAlbums,
+                                            onCheckedChange = { viewModel.setShowEmptyAlbums(it) }
+                                        )
+                                    }
+                                )
+                            )
+                        }
+
+                        "Navigation & Toolbars" -> {
+                            // ── Card 1: Navigation Dock ──
                             SettingsGroupCard(
                                 title = stringResource(R.string.setting_dock_navigation_title),
                                 items = buildList<@Composable () -> Unit> {
@@ -1528,7 +1645,7 @@ fun SettingsScreen(
                                 }
                             )
 
-                            // ── Card 3: Customize Toolbars ──
+                            // ── Card 2: Customize Toolbars ──
                             SettingsGroupCard(
                                 title = stringResource(R.string.customize_toolbars_title),
                                 items = listOf(
@@ -1538,125 +1655,6 @@ fun SettingsScreen(
                                             subtitle = stringResource(R.string.customize_toolbars_subtitle),
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_tune),
                                             onClick = { onActiveSectionChange("Customize Toolbars") }
-                                        )
-                                    }
-                                )
-                            )
-
-                            // ── Card 4: Albums & Collections ──
-                            SettingsGroupCard(
-                                title = stringResource(R.string.setting_albums_library_title),
-                                items = listOf(
-                                    {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = SpacingTokens.L, vertical = SpacingTokens.M),
-                                            verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.setting_pinned_albums_style_title),
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-
-                                            Surface(
-                                                shape = ShapeFull,
-                                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                                tonalElevation = 0.dp,
-                                                shadowElevation = 0.dp,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(44.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .padding(4.dp),
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    val styles = com.inferno.gallery.data.PinnedAlbumsStyle.entries
-                                                    styles.forEachIndexed { index, style ->
-                                                        val isSelected = style == pinnedAlbumsStyle
-                                                        val shape = com.inferno.gallery.ui.theme.getSegmentShape(
-                                                            index = index,
-                                                            total = styles.size,
-                                                            outerCorner = 20.dp,
-                                                            innerCorner = 6.dp
-                                                        )
-                                                        Surface(
-                                                            shape = shape,
-                                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                                            tonalElevation = 0.dp,
-                                                            shadowElevation = 0.dp,
-                                                            modifier = Modifier
-                                                                .weight(1f)
-                                                                .fillMaxHeight()
-                                                                .clip(shape)
-                                                                .clickable { viewModel.setPinnedAlbumsStyle(style) }
-                                                        ) {
-                                                            Box(
-                                                                contentAlignment = Alignment.Center,
-                                                                modifier = Modifier.fillMaxSize()
-                                                            ) {
-                                                                val label = when (style) {
-                                                                    com.inferno.gallery.data.PinnedAlbumsStyle.DEFAULT -> stringResource(R.string.setting_pinned_albums_style_default)
-                                                                    com.inferno.gallery.data.PinnedAlbumsStyle.PORTRAIT -> stringResource(R.string.setting_pinned_albums_style_portrait)
-                                                                    com.inferno.gallery.data.PinnedAlbumsStyle.SPOTLIGHT -> stringResource(R.string.setting_pinned_albums_style_spotlight)
-                                                                }
-                                                                Text(
-                                                                    text = label,
-                                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                                                    ),
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            val desc = when (pinnedAlbumsStyle) {
-                                                com.inferno.gallery.data.PinnedAlbumsStyle.DEFAULT -> stringResource(R.string.setting_pinned_albums_style_default_desc)
-                                                com.inferno.gallery.data.PinnedAlbumsStyle.PORTRAIT -> stringResource(R.string.setting_pinned_albums_style_portrait_desc)
-                                                com.inferno.gallery.data.PinnedAlbumsStyle.SPOTLIGHT -> stringResource(R.string.setting_pinned_albums_style_spotlight_desc)
-                                            }
-                                            Text(
-                                                text = desc,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    },
-                                    {
-                                        SwitchSettingItem(
-                                            title = stringResource(R.string.setting_show_album_size),
-                                            subtitle = stringResource(R.string.setting_show_album_size_sub),
-                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                            checked = showAlbumSize,
-                                            onCheckedChange = { viewModel.setShowAlbumSize(it) }
-                                        )
-                                    },
-                                    {
-                                        SwitchSettingItem(
-                                            title = stringResource(R.string.setting_show_hidden),
-                                            subtitle = stringResource(R.string.setting_show_hidden_sub),
-                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_visibility),
-                                            checked = showHiddenAlbums,
-                                            onCheckedChange = { viewModel.setShowHiddenAlbums(it) }
-                                        )
-                                    },
-                                    {
-                                        SwitchSettingItem(
-                                            title = stringResource(R.string.setting_show_empty),
-                                            subtitle = stringResource(R.string.setting_show_empty_sub),
-                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                            checked = showEmptyAlbums,
-                                            onCheckedChange = { viewModel.setShowEmptyAlbums(it) }
                                         )
                                     }
                                 )
@@ -1671,7 +1669,7 @@ fun SettingsScreen(
                             )
                         }
 
-                        "General" -> {
+                        "Media Viewer" -> {
                             // ── Card 1: Media Viewer & Playback ──
                             SettingsGroupCard(
                                 title = stringResource(R.string.setting_media_viewer_playback_title),
@@ -1724,8 +1722,10 @@ fun SettingsScreen(
                                     }
                                 )
                             )
+                        }
 
-                            // ── Card 2: Recycle Bin ──
+                        "General" -> {
+                            // ── Card 1: Recycle Bin ──
                             val recycleBinItems = mutableListOf<@Composable () -> Unit>(
                                 {
                                     SwitchSettingItem(

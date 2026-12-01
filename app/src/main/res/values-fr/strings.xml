@@ -68,7 +68,9 @@
     <string name="settings_title">Paramètres</string>
     <string name="category_general">Général</string>
     <string name="category_theme_display">Thème et affichage</string>
-    <string name="category_layout_navigation">Disposition et navigation</string>
+    <string name="category_timeline_albums">Chronologie et albums</string>
+    <string name="category_nav_toolbars">Navigation et barres d\'outils</string>
+    <string name="category_media_viewer">Visionneuse multimédia</string>
     <string name="category_security_privacy">Sécurité et confidentialité</string>
     <string name="category_about">À propos</string>
 
@@ -128,8 +130,10 @@
     <string name="section_utilities">Utilitaires et outils</string>
     <string name="action_show_all">Tout afficher</string>
     <string name="settings_category_theme_sub">Thème, couleurs, noir AMOLED et préférences d\'affichage</string>
-    <string name="settings_category_layout_sub">Colonnes de la grille, style du dock et formes d\'albums</string>
-    <string name="settings_category_general_sub">Visibilité des albums, retours haptiques, lecture automatique et confirmations</string>
+    <string name="settings_category_timeline_albums_sub">Colonnes, piles de photos, souvenirs et albums</string>
+    <string name="settings_category_nav_toolbars_sub">Style du dock, onglet de démarrage et barres d\'outils</string>
+    <string name="settings_category_media_viewer_sub">Flou d\'arrière-plan, zoom, Ultra HDR et lecture auto</string>
+    <string name="settings_category_general_sub">Corbeille, retours haptiques, langue et sauvegarde</string>
     <string name="settings_category_smart_search_sub">Recherche sémantique par IA, regroupement de visages et reconnaissance de texte</string>
     <string name="settings_category_privacy_sub">Suppression des métadonnées, règles de suppression et contrôle des données</string>
     <string name="settings_category_about_sub">Infos sur l\'application, mises à jour, développeur et licences open source</string>
@@ -361,7 +365,6 @@
     <string name="setting_use_system_font_title">Utiliser la police système</string>
     <string name="setting_use_system_font_sub">Utiliser la police par défaut de l\'appareil au lieu de la typographie personnalisée de Photon</string>
     <string name="setting_timeline_grid_title">Disposition et grille de la chronologie</string>
-    <string name="setting_date_header_align">Alignement de l\'en-tête de date</string>
     <string name="setting_grid_style_title">Style de grille de la galerie</string>
     <string name="setting_grid_style_sub">Choisissez la disposition des photos et vidéos sur votre chronologie principale</string>
     <string name="setting_grid_items_per_row">Éléments par ligne de grille</string>
@@ -446,6 +449,19 @@
     <string name="dialog_restore_items_msg">Restaurer %1$d éléments de la corbeille ?</string>
     <string name="dialog_delete_perm_title">Supprimer définitivement</string>
     <string name="dialog_delete_perm_msg">Supprimer définitivement %1$d éléments ? Cette action est irréversible.</string>
+    <string name="action_empty_trash">Vider la corbeille</string>
+    <string name="dialog_empty_trash_title">Vider la corbeille ?</string>
+    <string name="dialog_empty_trash_msg">Supprimer définitivement les %1$d éléments de la corbeille ? Cette action est irréversible.</string>
+    <string name="sort_by_header">Trier par</string>
+    <string name="sort_cat_date">Date</string>
+    <string name="sort_dir_newest">Plus récents</string>
+    <string name="sort_dir_oldest">Plus anciens</string>
+    <string name="sort_dir_largest">Plus grands</string>
+    <string name="sort_dir_smallest">Plus petits</string>
+    <string name="sort_dir_most">Plus d’éléments</string>
+    <string name="sort_dir_fewest">Moins d’éléments</string>
+    <string name="search_pill_offline_ai">Essayer la recherche IA locale</string>
+    <string name="setting_footer_private_on_device" formatted="false">100% local et privé</string>
     <string name="dialog_multi_trash_msg">Placer %1$d éléments dans la corbeille ?</string>
     <string name="search_empty_title">Rechercher photos et vidéos</string>
     <string name="search_empty_subtitle">Recherchez par nom, format, album, date, texte dans les photos ou décrivez une scène.</string>
@@ -459,8 +475,6 @@
     <string name="sort_name_z_to_a_short">Nom (Z à A)</string>
     <string name="sort_count_most">Nombre d\'éléments (Le plus)</string>
     <string name="sort_count_least">Nombre d\'éléments (Le moins)</string>
-    <string name="align_left">Gauche</string>
-    <string name="align_center">Centre</string>
     <string name="layout_standard">Standard</string>
     <string name="layout_editorial_mosaic">Mosaïque éditoriale</string>
     <string name="dialog_clear_face_title">Effacer l\'index des visages</string>

@@ -49,4 +49,23 @@ object BucketNames {
         if (bucketName.startsWith("place:") || bucketName.startsWith("doc:") || bucketName.startsWith("mediatype:")) return false
         return true
     }
+
+    fun supportsAlbumMediaFilter(bucketName: String?): Boolean {
+        if (bucketName.isNullOrBlank()) return false
+        if (bucketName == TRASH || bucketName == VIDEOS) return false
+        if (bucketName == SEARCH_TEXT || bucketName == SEARCH_SMART) return false
+        if (bucketName.startsWith("mediatype:") || bucketName.startsWith("doc:")) return false
+        if (bucketName.equals(SCREENSHOTS, ignoreCase = true) || bucketName.equals(SCREENSHOT, ignoreCase = true)) return false
+        return true
+    }
+
+    fun isFlatGridBucket(bucketName: String?): Boolean {
+        if (bucketName.isNullOrBlank()) return false
+        return bucketName == TRASH ||
+            bucketName == SEARCH_SMART ||
+            bucketName == SEARCH_TEXT ||
+            bucketName.startsWith("doc:")
+    }
+
+    fun supportsFastScroller(bucketName: String?): Boolean = !isFlatGridBucket(bucketName)
 }

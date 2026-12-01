@@ -6,10 +6,15 @@
 package com.inferno.gallery.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -83,6 +89,10 @@ import java.io.File
 
 enum class SearchFilterSheetPage {
     MAIN, ALBUMS, LOCATIONS
+}
+
+private enum class FilterAccordionSection {
+    DATE, MEDIA_TYPE, DOCUMENT_TYPE, PEOPLE
 }
 
 /**
@@ -293,6 +303,17 @@ fun SearchFiltersSheet(
         ) { page ->
             when (page) {
                 SearchFilterSheetPage.MAIN -> {
+                    var expandedSection by remember {
+                        mutableStateOf<FilterAccordionSection?>(
+                            when {
+                                filters.hasDateFilter -> FilterAccordionSection.DATE
+                                filters.mediaType != SearchMediaTypeFilter.ALL -> FilterAccordionSection.MEDIA_TYPE
+                                filters.documentCategories.isNotEmpty() -> FilterAccordionSection.DOCUMENT_TYPE
+                                filters.personIds.isNotEmpty() && availablePeople.isNotEmpty() -> FilterAccordionSection.PEOPLE
+                                else -> FilterAccordionSection.DATE
+                            }
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -329,287 +350,395 @@ fun SearchFiltersSheet(
                             }
                         }
 
-                        // Scrollable filter sections
+                        // Collapsible accordion filter card (Date, Media type, Document type, People, Album, Location)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                                .verticalScroll(rememberScrollState())
                         ) {
-                            // 1. Date
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilterSectionLabel(stringResource(R.string.search_filter_date))
-                                val isCustomDateActive = filters.hasDateFilter &&
-                                    SearchDatePreset.entries.none { it.label == filters.dateLabel }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    SearchDatePreset.entries.forEach { preset ->
-                                        val isPicked = filters.dateLabel == preset.label
-                                        SelectableFilterPill(
-                                            label = stringResource(preset.labelRes),
-                                            selected = isPicked,
-                                            onClick = {
+                            val peopleById = remember(availablePeople) { availablePeople.associateBy { it.id } }
+                            val anyLabel = stringResource(R.string.search_filter_any)
+                            val dateSummary = if (filters.hasDateFilter) {
+                                SearchDatePreset.entries.find { it.label == filters.dateLabel }?.let {
+                                    stringResource(it.labelRes)
+                                } ?: filters.dateLabel ?: stringResource(R.string.search_filter_custom)
+                            } else {
+                                anyLabel
+                            }
+                            val mediaSummary = if (filters.mediaType != SearchMediaTypeFilter.ALL) {
+                                stringResource(filters.mediaType.labelRes)
+                            } else {
+                                anyLabel
+                            }
+                            val docNames = SearchDocumentTypeOption.entries
+                                .filter { it.categoryKey in filters.documentCategories }
+                                .map { stringResource(it.labelRes) }
+                            val docSummary = when (docNames.size) {
+                                0 -> anyLabel
+                                1 -> docNames.first()
+                                else -> stringResource(R.string.search_filter_multi_summary, docNames.first(), docNames.size - 1)
+                            }
+                            val hasPeopleSection = availablePeople.isNotEmpty()
+                            val hasAlbums = availableAlbums.isNotEmpty() || filters.albumNames.isNotEmpty()
+                            val hasLocations = availableLocations.isNotEmpty() || !filters.locationName.isNullOrBlank()
+
+                            Surface(
+                                shape = ShapeLarge,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    // 1. Date
+                                    val isCustomDateActive = filters.hasDateFilter &&
+                                        SearchDatePreset.entries.none { it.label == filters.dateLabel }
+                                    FilterAccordionRow(
+                                        iconRes = R.drawable.ic_ms_calendar_month,
+                                        title = stringResource(R.string.search_filter_date),
+                                        value = dateSummary,
+                                        hasValue = filters.hasDateFilter,
+                                        expanded = expandedSection == FilterAccordionSection.DATE,
+                                        onToggle = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            expandedSection = if (expandedSection == FilterAccordionSection.DATE) {
+                                                null
+                                            } else {
+                                                FilterAccordionSection.DATE
+                                            }
+                                        },
+                                        onClear = if (filters.hasDateFilter) {
+                                            {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                if (isPicked) {
-                                                    onUpdateFilters {
-                                                        it.copy(dateStartSec = null, dateEndSec = null, dateLabel = null)
-                                                    }
-                                                } else {
-                                                    val (startSec, endSec) = preset.computeEpochSecRange()
-                                                    onUpdateFilters {
-                                                        it.copy(
-                                                            dateStartSec = startSec,
-                                                            dateEndSec = endSec,
-                                                            dateLabel = preset.label
-                                                        )
-                                                    }
+                                                onUpdateFilters {
+                                                    it.copy(dateStartSec = null, dateEndSec = null, dateLabel = null)
                                                 }
                                             }
-                                        )
-                                    }
-                                    SelectableFilterPill(
-                                        label = if (isCustomDateActive) {
-                                            filters.dateLabel ?: stringResource(R.string.search_filter_custom)
-                                        } else {
-                                            stringResource(R.string.search_filter_custom_ellipsis)
-                                        },
-                                        selected = isCustomDateActive,
-                                        leadingIconRes = R.drawable.ic_ms_calendar_month,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            showCustomDateRangePicker = true
-                                        }
-                                    )
-                                }
-                            }
-
-                            // 2. Media type
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilterSectionLabel(stringResource(R.string.search_filter_media_type))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    SearchMediaTypeFilter.entries
-                                        .filter { it != SearchMediaTypeFilter.ALL }
-                                        .forEach { type ->
-                                            val isPicked = filters.mediaType == type
+                                        } else null
+                                    ) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            SearchDatePreset.entries.forEach { preset ->
+                                                val isPicked = filters.dateLabel == preset.label
+                                                SelectableFilterPill(
+                                                    label = stringResource(preset.labelRes),
+                                                    selected = isPicked,
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        if (isPicked) {
+                                                            onUpdateFilters {
+                                                                it.copy(dateStartSec = null, dateEndSec = null, dateLabel = null)
+                                                            }
+                                                        } else {
+                                                            val (startSec, endSec) = preset.computeEpochSecRange()
+                                                            onUpdateFilters {
+                                                                it.copy(
+                                                                    dateStartSec = startSec,
+                                                                    dateEndSec = endSec,
+                                                                    dateLabel = preset.label
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                            }
                                             SelectableFilterPill(
-                                                label = stringResource(type.labelRes),
-                                                selected = isPicked,
+                                                label = if (isCustomDateActive) {
+                                                    filters.dateLabel ?: stringResource(R.string.search_filter_custom)
+                                                } else {
+                                                    stringResource(R.string.search_filter_custom_ellipsis)
+                                                },
+                                                selected = isCustomDateActive,
+                                                leadingIconRes = R.drawable.ic_ms_calendar_month,
                                                 onClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onUpdateFilters {
-                                                        it.copy(
-                                                            mediaType = if (isPicked) SearchMediaTypeFilter.ALL else type
-                                                        )
-                                                    }
+                                                    showCustomDateRangePicker = true
                                                 }
                                             )
                                         }
-                                }
-                            }
+                                    }
 
-                            // 3. Document type
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilterSectionLabel(stringResource(R.string.search_filter_doc_type))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    SearchDocumentTypeOption.entries.forEach { doc ->
-                                        val isPicked = doc.categoryKey in filters.documentCategories
-                                        SelectableFilterPill(
-                                            label = stringResource(doc.labelRes),
-                                            selected = isPicked,
-                                            showCheckWhenSelected = true,
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onUpdateFilters { state ->
-                                                    val next = if (isPicked) {
-                                                        state.documentCategories - doc.categoryKey
-                                                    } else {
-                                                        state.documentCategories + doc.categoryKey
-                                                    }
-                                                    state.copy(documentCategories = next)
-                                                }
+                                    FilterRowDivider()
+
+                                    // 2. Media type
+                                    FilterAccordionRow(
+                                        iconRes = R.drawable.ic_ms_image,
+                                        title = stringResource(R.string.search_filter_media_type),
+                                        value = mediaSummary,
+                                        hasValue = filters.mediaType != SearchMediaTypeFilter.ALL,
+                                        expanded = expandedSection == FilterAccordionSection.MEDIA_TYPE,
+                                        onToggle = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            expandedSection = if (expandedSection == FilterAccordionSection.MEDIA_TYPE) {
+                                                null
+                                            } else {
+                                                FilterAccordionSection.MEDIA_TYPE
                                             }
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 4. People
-                            if (availablePeople.isNotEmpty()) {
-                                val context = LocalContext.current
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        },
+                                        onClear = if (filters.mediaType != SearchMediaTypeFilter.ALL) {
+                                            {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onUpdateFilters { it.copy(mediaType = SearchMediaTypeFilter.ALL) }
+                                            }
+                                        } else null
                                     ) {
-                                        FilterSectionLabel(stringResource(R.string.people_title))
-                                        if (filters.personIds.size > 1) {
-                                            Text(
-                                                text = stringResource(R.string.search_filter_together),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            SearchMediaTypeFilter.entries
+                                                .filter { it != SearchMediaTypeFilter.ALL }
+                                                .forEach { type ->
+                                                    val isPicked = filters.mediaType == type
+                                                    SelectableFilterPill(
+                                                        label = stringResource(type.labelRes),
+                                                        selected = isPicked,
+                                                        onClick = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onUpdateFilters {
+                                                                it.copy(
+                                                                    mediaType = if (isPicked) SearchMediaTypeFilter.ALL else type
+                                                                )
+                                                            }
+                                                        }
+                                                    )
+                                                }
                                         }
                                     }
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
+
+                                    FilterRowDivider()
+
+                                    // 3. Document type
+                                    FilterAccordionRow(
+                                        iconRes = R.drawable.ic_ms_description,
+                                        title = stringResource(R.string.search_filter_doc_type),
+                                        value = docSummary,
+                                        hasValue = filters.documentCategories.isNotEmpty(),
+                                        expanded = expandedSection == FilterAccordionSection.DOCUMENT_TYPE,
+                                        onToggle = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            expandedSection = if (expandedSection == FilterAccordionSection.DOCUMENT_TYPE) {
+                                                null
+                                            } else {
+                                                FilterAccordionSection.DOCUMENT_TYPE
+                                            }
+                                        },
+                                        onClear = if (filters.documentCategories.isNotEmpty()) {
+                                            {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onUpdateFilters { it.copy(documentCategories = emptySet()) }
+                                            }
+                                        } else null
                                     ) {
-                                        items(availablePeople, key = { it.id }) { person ->
-                                            val isPicked = person.id in filters.personIds
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                modifier = Modifier
-                                                    .width(68.dp)
-                                                    .clip(ShapeLarge)
-                                                    .clickable {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            SearchDocumentTypeOption.entries.forEach { doc ->
+                                                val isPicked = doc.categoryKey in filters.documentCategories
+                                                SelectableFilterPill(
+                                                    label = stringResource(doc.labelRes),
+                                                    selected = isPicked,
+                                                    showCheckWhenSelected = true,
+                                                    onClick = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         onUpdateFilters { state ->
-                                                            val next = if (person.id in state.personIds) {
-                                                                state.personIds - person.id
+                                                            val next = if (isPicked) {
+                                                                state.documentCategories - doc.categoryKey
                                                             } else {
-                                                                state.personIds + person.id
+                                                                state.documentCategories + doc.categoryKey
                                                             }
-                                                            state.copy(personIds = next)
+                                                            state.copy(documentCategories = next)
                                                         }
                                                     }
-                                                    .padding(vertical = 2.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(54.dp)
-                                                        .clip(CircleShape)
-                                                        .border(
-                                                            width = if (isPicked) 2.5.dp else 1.dp,
-                                                            color = if (isPicked) MaterialTheme.colorScheme.primary
-                                                            else MaterialTheme.colorScheme.outlineVariant,
-                                                            shape = CircleShape
-                                                        )
-                                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    val cropPath = person.coverCropPath
-                                                    if (!cropPath.isNullOrBlank()) {
-                                                        AsyncImage(
-                                                            model = ImageRequest.Builder(context)
-                                                                .data(File(cropPath))
-                                                                .size(160)
-                                                                .build(),
-                                                            contentDescription = person.name,
-                                                            contentScale = ContentScale.Crop,
-                                                            modifier = Modifier.fillMaxSize()
-                                                        )
-                                                    } else {
-                                                        Icon(
-                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.size(24.dp)
-                                                        )
-                                                    }
-                                                    if (isPicked) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .align(Alignment.BottomEnd)
-                                                                .size(18.dp)
-                                                                .clip(CircleShape)
-                                                                .background(MaterialTheme.colorScheme.primary),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                                modifier = Modifier.size(11.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                                Spacer(modifier = Modifier.height(5.dp))
-                                                Text(
-                                                    text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.person_fallback),
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium
-                                                    ),
-                                                    color = if (isPicked) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
                                     }
-                                }
-                            }
 
-                            // 5. Album & Location grouped drill-in rows
-                            val hasAlbums = availableAlbums.isNotEmpty() || filters.albumNames.isNotEmpty()
-                            val hasLocations = availableLocations.isNotEmpty() || !filters.locationName.isNullOrBlank()
-                            if (hasAlbums || hasLocations) {
-                                Surface(
-                                    shape = ShapeLarge,
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        if (hasAlbums) {
-                                            val sortedAlbums = filters.albumNames.sorted()
-                                            val albumSummary = when (sortedAlbums.size) {
-                                                0 -> stringResource(R.string.search_filter_any)
-                                                1 -> sortedAlbums.first()
-                                                else -> stringResource(R.string.search_filter_multi_summary, sortedAlbums.first(), sortedAlbums.size - 1)
+                                    // 4. People
+                                    if (hasPeopleSection) {
+                                        val personNames = filters.personIds.map { id ->
+                                            peopleById[id]?.name?.takeIf { it.isNotBlank() }
+                                                ?: stringResource(R.string.search_filter_person_numbered, id.toInt())
+                                        }
+                                        val peopleSummary = when (personNames.size) {
+                                            0 -> anyLabel
+                                            1 -> personNames.first()
+                                            else -> stringResource(R.string.search_filter_multi_summary, personNames.first(), personNames.size - 1)
+                                        }
+                                        val context = LocalContext.current
+                                        FilterRowDivider()
+                                        FilterAccordionRow(
+                                            iconRes = R.drawable.ic_ms_person,
+                                            title = stringResource(R.string.people_title),
+                                            value = peopleSummary,
+                                            hasValue = filters.personIds.isNotEmpty(),
+                                            expanded = expandedSection == FilterAccordionSection.PEOPLE,
+                                            onToggle = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                expandedSection = if (expandedSection == FilterAccordionSection.PEOPLE) {
+                                                    null
+                                                } else {
+                                                    FilterAccordionSection.PEOPLE
+                                                }
+                                            },
+                                            onClear = if (filters.personIds.isNotEmpty()) {
+                                                {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onUpdateFilters { it.copy(personIds = emptySet()) }
+                                                }
+                                            } else null
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                if (filters.personIds.size > 1) {
+                                                    Text(
+                                                        text = stringResource(R.string.search_filter_together),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                LazyRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    items(availablePeople, key = { it.id }) { person ->
+                                                        val isPicked = person.id in filters.personIds
+                                                        Column(
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            modifier = Modifier
+                                                                .width(68.dp)
+                                                                .clip(ShapeLarge)
+                                                                .clickable {
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    onUpdateFilters { state ->
+                                                                        val next = if (person.id in state.personIds) {
+                                                                            state.personIds - person.id
+                                                                        } else {
+                                                                            state.personIds + person.id
+                                                                        }
+                                                                        state.copy(personIds = next)
+                                                                    }
+                                                                }
+                                                                .padding(vertical = 2.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(54.dp)
+                                                                    .clip(CircleShape)
+                                                                    .border(
+                                                                        width = if (isPicked) 2.5.dp else 1.dp,
+                                                                        color = if (isPicked) MaterialTheme.colorScheme.primary
+                                                                        else MaterialTheme.colorScheme.outlineVariant,
+                                                                        shape = CircleShape
+                                                                    )
+                                                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                val cropPath = person.coverCropPath
+                                                                if (!cropPath.isNullOrBlank()) {
+                                                                    AsyncImage(
+                                                                        model = ImageRequest.Builder(context)
+                                                                            .data(File(cropPath))
+                                                                            .size(160)
+                                                                            .build(),
+                                                                        contentDescription = person.name,
+                                                                        contentScale = ContentScale.Crop,
+                                                                        modifier = Modifier.fillMaxSize()
+                                                                    )
+                                                                } else {
+                                                                    Icon(
+                                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
+                                                                        contentDescription = null,
+                                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        modifier = Modifier.size(24.dp)
+                                                                    )
+                                                                }
+                                                                if (isPicked) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .align(Alignment.BottomEnd)
+                                                                            .size(18.dp)
+                                                                            .clip(CircleShape)
+                                                                            .background(MaterialTheme.colorScheme.primary),
+                                                                        contentAlignment = Alignment.Center
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
+                                                                            contentDescription = null,
+                                                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                                                            modifier = Modifier.size(11.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                            Spacer(modifier = Modifier.height(5.dp))
+                                                            Text(
+                                                                text = person.name?.takeIf { it.isNotBlank() }
+                                                                    ?: stringResource(R.string.person_fallback),
+                                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                                    fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium
+                                                                ),
+                                                                color = if (isPicked) MaterialTheme.colorScheme.primary
+                                                                else MaterialTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
-                                            FilterDrillInRow(
-                                                iconRes = R.drawable.ic_ms_photo_album,
-                                                title = stringResource(R.string.search_filter_album),
-                                                value = albumSummary,
-                                                hasValue = filters.albumNames.isNotEmpty(),
-                                                onClick = {
+                                        }
+                                    }
+
+                                    // 5. Album drill-in row
+                                    if (hasAlbums) {
+                                        FilterRowDivider()
+                                        val sortedAlbums = filters.albumNames.sorted()
+                                        val albumSummary = when (sortedAlbums.size) {
+                                            0 -> anyLabel
+                                            1 -> sortedAlbums.first()
+                                            else -> stringResource(R.string.search_filter_multi_summary, sortedAlbums.first(), sortedAlbums.size - 1)
+                                        }
+                                        FilterDrillInRow(
+                                            iconRes = R.drawable.ic_ms_photo_album,
+                                            title = stringResource(R.string.search_filter_album),
+                                            value = albumSummary,
+                                            hasValue = filters.albumNames.isNotEmpty(),
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                currentPage = SearchFilterSheetPage.ALBUMS
+                                            },
+                                            onClear = if (filters.albumNames.isNotEmpty()) {
+                                                {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    currentPage = SearchFilterSheetPage.ALBUMS
-                                                },
-                                                onClear = if (filters.albumNames.isNotEmpty()) {
-                                                    {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onUpdateFilters { it.copy(albumNames = emptySet()) }
-                                                    }
-                                                } else null
-                                            )
-                                        }
-                                        if (hasAlbums && hasLocations) {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(horizontal = 14.dp),
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                            )
-                                        }
-                                        if (hasLocations) {
-                                            val hasLocation = !filters.locationName.isNullOrBlank()
-                                            FilterDrillInRow(
-                                                iconRes = R.drawable.ic_ms_location_on,
-                                                title = stringResource(R.string.search_filter_location),
-                                                value = if (hasLocation) filters.locationName!! else stringResource(R.string.search_filter_any),
-                                                hasValue = hasLocation,
-                                                onClick = {
+                                                    onUpdateFilters { it.copy(albumNames = emptySet()) }
+                                                }
+                                            } else null
+                                        )
+                                    }
+
+                                    // 6. Location drill-in row
+                                    if (hasLocations) {
+                                        FilterRowDivider()
+                                        val hasLocation = !filters.locationName.isNullOrBlank()
+                                        FilterDrillInRow(
+                                            iconRes = R.drawable.ic_ms_location_on,
+                                            title = stringResource(R.string.search_filter_location),
+                                            value = if (hasLocation) filters.locationName!! else anyLabel,
+                                            hasValue = hasLocation,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                currentPage = SearchFilterSheetPage.LOCATIONS
+                                            },
+                                            onClear = if (hasLocation) {
+                                                {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    currentPage = SearchFilterSheetPage.LOCATIONS
-                                                },
-                                                onClear = if (hasLocation) {
-                                                    {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onUpdateFilters { it.copy(locationName = null) }
-                                                    }
-                                                } else null
-                                            )
-                                        }
+                                                    onUpdateFilters { it.copy(locationName = null) }
+                                                }
+                                            } else null
+                                        )
                                     }
                                 }
                             }
@@ -911,7 +1040,7 @@ private fun SelectableFilterPill(
 ) {
     val bg by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainer,
+        else MaterialTheme.colorScheme.surfaceContainerLow,
         label = "selectableFilterPillBg"
     )
     val fg by animateColorAsState(
@@ -923,7 +1052,11 @@ private fun SelectableFilterPill(
         onClick = onClick,
         shape = ShapeFull,
         color = bg,
-        contentColor = fg
+        contentColor = fg,
+        border = if (selected) null else BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -955,12 +1088,55 @@ private fun SelectableFilterPill(
 }
 
 @Composable
-private fun FilterSectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+private fun FilterRowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 14.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     )
+}
+
+@Composable
+private fun FilterAccordionRow(
+    iconRes: Int,
+    title: String,
+    value: String,
+    hasValue: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onClear: (() -> Unit)?,
+    content: @Composable () -> Unit
+) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MotionTokens.snappySpring(),
+        label = "filterAccordionChevron"
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        FilterSummaryHeaderRow(
+            iconRes = iconRes,
+            title = title,
+            value = value,
+            hasValue = hasValue,
+            trailingIconRes = R.drawable.ic_ms_keyboard_arrow_down,
+            trailingRotationDegrees = chevronRotation,
+            alwaysShowTrailingIcon = true,
+            onClick = onToggle,
+            onClear = onClear
+        )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(MotionTokens.gentleSpring()) + fadeIn(MotionTokens.gentleSpring()),
+            exit = shrinkVertically(MotionTokens.gentleSpring()) + fadeOut(MotionTokens.gentleSpring())
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 2.dp)
+            ) {
+                content()
+            }
+        }
+    }
 }
 
 @Composable
@@ -969,6 +1145,31 @@ private fun FilterDrillInRow(
     title: String,
     value: String,
     hasValue: Boolean,
+    onClick: () -> Unit,
+    onClear: (() -> Unit)?
+) {
+    FilterSummaryHeaderRow(
+        iconRes = iconRes,
+        title = title,
+        value = value,
+        hasValue = hasValue,
+        trailingIconRes = R.drawable.ic_ms_chevron_right,
+        trailingRotationDegrees = 0f,
+        alwaysShowTrailingIcon = false,
+        onClick = onClick,
+        onClear = onClear
+    )
+}
+
+@Composable
+private fun FilterSummaryHeaderRow(
+    iconRes: Int,
+    title: String,
+    value: String,
+    hasValue: Boolean,
+    trailingIconRes: Int,
+    trailingRotationDegrees: Float,
+    alwaysShowTrailingIcon: Boolean,
     onClick: () -> Unit,
     onClear: (() -> Unit)?
 ) {
@@ -1016,12 +1217,15 @@ private fun FilterDrillInRow(
                     modifier = Modifier.size(16.dp)
                 )
             }
-        } else {
+        }
+        if (alwaysShowTrailingIcon || !(hasValue && onClear != null)) {
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
+                imageVector = ImageVector.vectorResource(trailingIconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { rotationZ = trailingRotationDegrees }
             )
         }
     }

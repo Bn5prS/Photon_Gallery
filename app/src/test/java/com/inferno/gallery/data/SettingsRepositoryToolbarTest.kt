@@ -44,7 +44,7 @@ class SettingsRepositoryToolbarTest {
 
     @Test
     fun testSelectionDockActionDefaultsAndAll() {
-        assertEquals(listOf("share", "copy", "move", "create", "delete"), SelectionDockAction.DEFAULTS)
+        assertEquals(listOf("share", "move", "delete"), SelectionDockAction.DEFAULTS)
         assertEquals(9, SelectionDockAction.ALL.size)
         assertNotNull(SelectionDockAction.fromId("create"))
         assertNotNull(SelectionDockAction.fromId("selectAll"))

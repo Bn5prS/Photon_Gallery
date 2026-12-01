@@ -81,7 +81,9 @@
     <string name="settings_title">Impostazioni</string>
     <string name="category_general">Generali</string>
     <string name="category_theme_display">Tema e schermo</string>
-    <string name="category_layout_navigation">Layout e navigazione</string>
+    <string name="category_timeline_albums">Sequenza e album</string>
+    <string name="category_nav_toolbars">Navigazione e barre</string>
+    <string name="category_media_viewer">Visualizzatore multimediale</string>
     <string name="category_security_privacy">Sicurezza e privacy</string>
     <string name="category_about">Informazioni</string>
 
@@ -151,8 +153,10 @@
     <string name="tool_sub_duplicates">Duplicati</string>
     <string name="action_show_all">Mostra tutto</string>
     <string name="settings_category_theme_sub">Tema, colori, nero AMOLED e preferenze dello schermo</string>
-    <string name="settings_category_layout_sub">Colonne della griglia, stile del dock e forme degli album</string>
-    <string name="settings_category_general_sub">Visibilità degli album, feedback aptico, riproduzione automatica dei video e conferme</string>
+    <string name="settings_category_timeline_albums_sub">Colonne, pile di foto, ricordi e album</string>
+    <string name="settings_category_nav_toolbars_sub">Stile del dock, scheda iniziale e barre personalizzate</string>
+    <string name="settings_category_media_viewer_sub">Sfondo sfocato, navigatore zoom, Ultra HDR e riproduzione</string>
+    <string name="settings_category_general_sub">Cestino, feedback aptico, lingua e backup</string>
     <string name="settings_category_smart_search_sub">Ricerca semantica IA, raggruppamento dei volti e riconoscimento del testo</string>
     <string name="settings_category_privacy_sub">Rimozione dei metadati, regole di eliminazione e controllo dei dati</string>
     <string name="settings_category_about_sub">Info sull\'app, aggiornamenti, responsabile del progetto e licenze open source</string>
@@ -406,7 +410,6 @@
     <string name="setting_use_system_font_title">Usa il carattere di sistema</string>
     <string name="setting_use_system_font_sub">Usa il carattere predefinito del dispositivo invece della tipografia espressiva personalizzata di Photon</string>
     <string name="setting_timeline_grid_title">Layout e griglia della timeline</string>
-    <string name="setting_date_header_align">Allineamento dell\'intestazione della data</string>
     <string name="setting_grid_style_title">Stile della griglia della galleria principale</string>
     <string name="setting_grid_style_sub">Scegli come foto e video sono disposti nella timeline principale</string>
     <string name="setting_grid_items_per_row">Elementi della griglia per riga</string>
@@ -518,6 +521,19 @@
     <string name="dialog_restore_items_msg">Ripristinare dal cestino gli elementi selezionati (%1$d)?</string>
     <string name="dialog_delete_perm_title">Elimina definitivamente</string>
     <string name="dialog_delete_perm_msg">Eliminare definitivamente gli elementi selezionati (%1$d)? Questa azione non può essere annullata.</string>
+    <string name="action_empty_trash">Svuota cestino</string>
+    <string name="dialog_empty_trash_title">Svuotare il cestino?</string>
+    <string name="dialog_empty_trash_msg">Eliminare definitivamente tutti i %1$d elementi nel cestino? Questa azione non può essere annullata.</string>
+    <string name="sort_by_header">Ordina per</string>
+    <string name="sort_cat_date">Data</string>
+    <string name="sort_dir_newest">Più recenti</string>
+    <string name="sort_dir_oldest">Meno recenti</string>
+    <string name="sort_dir_largest">Più grandi</string>
+    <string name="sort_dir_smallest">Più piccoli</string>
+    <string name="sort_dir_most">Più elementi</string>
+    <string name="sort_dir_fewest">Meno elementi</string>
+    <string name="search_pill_offline_ai">Prova la ricerca scene offline</string>
+    <string name="setting_footer_private_on_device" formatted="false">100% su dispositivo e privato</string>
     <string name="dialog_multi_trash_msg">Spostare nel cestino gli elementi selezionati (%1$d)?</string>
     <string name="search_empty_title">Cerca foto e video</string>
     <string name="search_empty_subtitle">Cerca per nome file, formato, album, data, testo all\'interno delle foto, oppure descrivi una scena.</string>
@@ -531,8 +547,6 @@
     <string name="sort_name_z_to_a_short">Nome (da Z a A)</string>
     <string name="sort_count_most">Numero di elementi (più elementi)</string>
     <string name="sort_count_least">Numero di elementi (meno elementi)</string>
-    <string name="align_left">Sinistra</string>
-    <string name="align_center">Centro</string>
     <string name="layout_standard">Standard</string>
     <string name="layout_editorial_mosaic">Mosaico editoriale</string>
     <string name="dialog_clear_face_title">Cancella indice dei volti</string>

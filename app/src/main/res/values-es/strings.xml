@@ -68,7 +68,9 @@
     <string name="settings_title">Ajustes</string>
     <string name="category_general">General</string>
     <string name="category_theme_display">Tema y pantalla</string>
-    <string name="category_layout_navigation">Diseño y navegación</string>
+    <string name="category_timeline_albums">Línea temporal y álbumes</string>
+    <string name="category_nav_toolbars">Navegación y barras</string>
+    <string name="category_media_viewer">Visor multimedia</string>
     <string name="category_security_privacy">Seguridad y privacidad</string>
     <string name="category_about">Acerca de</string>
 
@@ -128,8 +130,10 @@
     <string name="section_utilities">Utilidades y herramientas</string>
     <string name="action_show_all">Ver todo</string>
     <string name="settings_category_theme_sub">Tema, colores, negro AMOLED y preferencias de pantalla</string>
-    <string name="settings_category_layout_sub">Columnas de cuadrícula, estilo de barra y formas de álbumes</string>
-    <string name="settings_category_general_sub">Visibilidad de álbumes, vibración, reproducción de vídeo y confirmaciones</string>
+    <string name="settings_category_timeline_albums_sub">Columnas, pilas de fotos, recuerdos y álbumes</string>
+    <string name="settings_category_nav_toolbars_sub">Estilo de barra, pestaña inicial y barras personalizadas</string>
+    <string name="settings_category_media_viewer_sub">Fondo difuminado, navegador de zoom, Ultra HDR y reproducción</string>
+    <string name="settings_category_general_sub">Papelera, vibración, idioma y copia de seguridad</string>
     <string name="settings_category_smart_search_sub">Búsqueda semántica por IA, agrupación de rostros y reconocimiento de texto</string>
     <string name="settings_category_privacy_sub">Eliminación de metadatos, reglas de borrado y control de datos</string>
     <string name="settings_category_about_sub">Información de la app, actualizaciones, mantenedor y licencias de código abierto</string>
@@ -361,7 +365,6 @@
     <string name="setting_use_system_font_title">Usar fuente del sistema</string>
     <string name="setting_use_system_font_sub">Usar la fuente predeterminada del dispositivo en lugar de la tipografía personalizada de Photon</string>
     <string name="setting_timeline_grid_title">Diseño y cuadrícula de la cronología</string>
-    <string name="setting_date_header_align">Alineación del encabezado de fecha</string>
     <string name="setting_grid_style_title">Estilo de cuadrícula de la galería</string>
     <string name="setting_grid_style_sub">Elige cómo se organizan las fotos y los vídeos en la cronología principal</string>
     <string name="setting_grid_items_per_row">Elementos por fila en la cuadrícula</string>
@@ -446,6 +449,19 @@
     <string name="dialog_restore_items_msg">¿Restaurar %1$d elementos de la papelera?</string>
     <string name="dialog_delete_perm_title">Eliminar permanentemente</string>
     <string name="dialog_delete_perm_msg">¿Eliminar permanentemente %1$d elementos? Esta acción no se puede deshacer.</string>
+    <string name="action_empty_trash">Vaciar papelera</string>
+    <string name="dialog_empty_trash_title">¿Vaciar papelera?</string>
+    <string name="dialog_empty_trash_msg">¿Eliminar permanentemente los %1$d elementos de la papelera? Esta acción no se puede deshacer.</string>
+    <string name="sort_by_header">Ordenar por</string>
+    <string name="sort_cat_date">Fecha</string>
+    <string name="sort_dir_newest">Más recientes</string>
+    <string name="sort_dir_oldest">Más antiguos</string>
+    <string name="sort_dir_largest">Más grandes</string>
+    <string name="sort_dir_smallest">Más pequeños</string>
+    <string name="sort_dir_most">Más elementos</string>
+    <string name="sort_dir_fewest">Menos elementos</string>
+    <string name="search_pill_offline_ai">Probar búsqueda de escenas</string>
+    <string name="setting_footer_private_on_device" formatted="false">100% local y privado</string>
     <string name="dialog_multi_trash_msg">¿Mover %1$d elementos a la papelera?</string>
     <string name="search_empty_title">Buscar fotos y vídeos</string>
     <string name="search_empty_subtitle">Busca por nombre de archivo, formato, álbum, fecha, texto dentro de las fotos o describe una escena.</string>
@@ -459,8 +475,6 @@
     <string name="sort_name_z_to_a_short">Nombre (Z a la A)</string>
     <string name="sort_count_most">Recuento de elementos (más elementos primero)</string>
     <string name="sort_count_least">Recuento de elementos (menos elementos primero)</string>
-    <string name="align_left">Izquierda</string>
-    <string name="align_center">Centro</string>
     <string name="layout_standard">Estándar</string>
     <string name="layout_editorial_mosaic">Mosaico editorial</string>
     <string name="dialog_clear_face_title">Borrar índice de rostros</string>

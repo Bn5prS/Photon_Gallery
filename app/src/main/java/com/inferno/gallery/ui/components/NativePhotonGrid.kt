@@ -181,7 +181,6 @@ fun NativePhotonGrid(
     onEndDragSelection: (() -> Unit)? = null,
     thumbnailCornerRadius: Float = 0f,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    dateHeaderAlignment: String = "LEFT",
     headerContent: (@Composable () -> Unit)? = null,
     scrollToTopTrigger: Flow<Unit>? = null,
     scrollToTopKey: Any? = null,
@@ -189,7 +188,10 @@ fun NativePhotonGrid(
     initialFirstVisibleItemIndex: Int = 0,
     initialFirstVisibleItemScrollOffset: Int = 0,
     onSaveScrollPosition: ((Int, Int) -> Unit)? = null,
-    onScrollDateStateChanged: ((visible: Boolean, dateText: String) -> Unit)? = null
+    onScrollDateStateChanged: ((visible: Boolean, dateText: String) -> Unit)? = null,
+    showFastScroller: Boolean = true,
+    showFastScrollerDateBubble: Boolean = true,
+    onFastScrollStateChanged: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val imageLoader = remember(context) { context.imageLoader }
@@ -232,6 +234,7 @@ fun NativePhotonGrid(
     val currentOnScrolledAwayFromTop by rememberUpdatedState(onScrolledAwayFromTop)
     val currentOnSaveScrollPosition by rememberUpdatedState(onSaveScrollPosition)
     val currentOnScrollDateStateChanged by rememberUpdatedState(onScrollDateStateChanged)
+    val currentOnFastScrollStateChanged by rememberUpdatedState(onFastScrollStateChanged)
 
     val dragSelectHelper = remember {
         NativeGridDragSelectHelper(
@@ -294,6 +297,7 @@ fun NativePhotonGrid(
     DisposableEffect(Unit) {
         onDispose {
             ThumbnailScrollThrottle.isFastScrolling = false
+            currentOnFastScrollStateChanged?.invoke(false)
         }
     }
 
@@ -341,7 +345,6 @@ fun NativePhotonGrid(
                         isSelectionMode = isSelectionMode,
                         initialSelectedUris = selectedUris,
                         initialFavoriteIds = favoriteIds,
-                        dateHeaderAlignment = dateHeaderAlignment,
                         onMediaClick = { media ->
                             val lm = gridLayoutManager
                             val firstPos = lm.findFirstVisibleItemPosition()
@@ -380,8 +383,8 @@ fun NativePhotonGrid(
                     }
                     gridLayoutManager.spanSizeLookup.isSpanIndexCacheEnabled = true
 
-                    // Hairline 1dp tile spacing item decoration
-                    val spacingPx = (1f * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                    // Clean 2dp tile spacing item decoration
+                    val spacingPx = (2f * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
                     addItemDecoration(GridSpacingItemDecoration(spacingPx) { gridLayoutManager.spanCount })
 
                     // Scroll state and position tracking
@@ -410,11 +413,24 @@ fun NativePhotonGrid(
                         val adapterRef = rv.adapter as? NativePhotonAdapter ?: return
                         val firstPos = lm.findFirstVisibleItemPosition()
                         if (firstPos != RecyclerView.NO_POSITION && firstPos >= 0) {
+                            val firstItem = adapterRef.getItem(firstPos)
+                            val secondItem = if (firstPos + 1 < adapterRef.itemCount) adapterRef.getItem(firstPos + 1) else null
+                            val secondView = if (secondItem is NativeTimelineItem.Header) lm.findViewByPosition(firstPos + 1) else null
+                            val inlineHeaderNearTop = firstItem is NativeTimelineItem.Header ||
+                                (secondView != null && secondView.top <= rv.paddingTop + (56f * density.density))
+                            if (inlineHeaderNearTop) {
+                                if (lastEmittedVisible) {
+                                    lastEmittedVisible = false
+                                    lastPillFirstPos = -1
+                                    callback(false, lastEmittedDate)
+                                }
+                                return
+                            }
                             if (lastEmittedVisible && firstPos == lastPillFirstPos) return
                             lastPillFirstPos = firstPos
-                            val date = when (val item = adapterRef.getItem(firstPos)) {
-                                is NativeTimelineItem.Header -> item.title
-                                is NativeTimelineItem.Media -> com.inferno.gallery.ui.GalleryViewModel.formatGroupHeader(item.dateAdded)
+                            val date = when (firstItem) {
+                                is NativeTimelineItem.Header -> firstItem.title
+                                is NativeTimelineItem.Media -> com.inferno.gallery.ui.GalleryViewModel.formatGroupHeader(firstItem.dateAdded)
                                 null -> ""
                             }
                             if (date.isNotEmpty() && (!lastEmittedVisible || date != lastEmittedDate)) {
@@ -534,6 +550,11 @@ fun NativePhotonGrid(
                 }
 
                 scroller.addView(rv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                scroller.isFastScrollEnabled = showFastScroller
+                scroller.showDateBubble = showFastScrollerDateBubble
+                scroller.onFastScrollStateChanged = { active ->
+                    currentOnFastScrollStateChanged?.invoke(active)
+                }
                 scroller.attachRecyclerView(rv)
                 scroller.setTrackPadding(topPaddingPx, bottomPaddingPx)
                 scroller.onFastScrollSettled = { firstPos, topOffset ->
@@ -550,6 +571,11 @@ fun NativePhotonGrid(
 
                 targetRecyclerView = recyclerView
 
+                scroller.isFastScrollEnabled = showFastScroller
+                scroller.showDateBubble = showFastScrollerDateBubble
+                scroller.onFastScrollStateChanged = { active ->
+                    currentOnFastScrollStateChanged?.invoke(active)
+                }
                 scroller.timelineItems = items
                 scroller.dateLookup = { pos ->
                     when (val item = adapter.getItem(pos)) {
@@ -570,12 +596,6 @@ fun NativePhotonGrid(
 
                 // Header content
                 adapter.setHeaderContent(headerContent)
-
-                // Date header alignment
-                if (adapter.dateHeaderAlignment != dateHeaderAlignment) {
-                    adapter.dateHeaderAlignment = dateHeaderAlignment
-                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
-                }
 
                 // Update span count with smooth FLIP shuffle/resize animation
                 if (layoutManager.spanCount != safeSpanCount) {
@@ -753,6 +773,7 @@ fun NativePhotonGrid(
                 targetRecyclerView = null
                 recycledViewPool.clear()
                 ThumbnailScrollThrottle.isFastScrolling = false
+                currentOnFastScrollStateChanged?.invoke(false)
             }
         )
 
@@ -810,7 +831,6 @@ fun NativePhotonGrid(
     onEndDragSelection: (() -> Unit)? = null,
     thumbnailCornerRadius: Float = 0f,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    dateHeaderAlignment: String = "LEFT",
     headerContent: (@Composable () -> Unit)? = null,
     scrollToTopTrigger: Flow<Unit>? = null,
     scrollToTopKey: Any? = null,
@@ -818,7 +838,10 @@ fun NativePhotonGrid(
     initialFirstVisibleItemIndex: Int = 0,
     initialFirstVisibleItemScrollOffset: Int = 0,
     onSaveScrollPosition: ((Int, Int) -> Unit)? = null,
-    onScrollDateStateChanged: ((visible: Boolean, dateText: String) -> Unit)? = null
+    onScrollDateStateChanged: ((visible: Boolean, dateText: String) -> Unit)? = null,
+    showFastScroller: Boolean = true,
+    showFastScrollerDateBubble: Boolean = true,
+    onFastScrollStateChanged: ((Boolean) -> Unit)? = null
 ) = NativePhotonGrid(
     items = items,
     modifier = modifier,
@@ -835,7 +858,6 @@ fun NativePhotonGrid(
     onEndDragSelection = onEndDragSelection,
     thumbnailCornerRadius = thumbnailCornerRadius,
     contentPadding = contentPadding,
-    dateHeaderAlignment = dateHeaderAlignment,
     headerContent = headerContent,
     scrollToTopTrigger = scrollToTopTrigger,
     scrollToTopKey = scrollToTopKey,
@@ -843,7 +865,10 @@ fun NativePhotonGrid(
     initialFirstVisibleItemIndex = initialFirstVisibleItemIndex,
     initialFirstVisibleItemScrollOffset = initialFirstVisibleItemScrollOffset,
     onSaveScrollPosition = onSaveScrollPosition,
-    onScrollDateStateChanged = onScrollDateStateChanged
+    onScrollDateStateChanged = onScrollDateStateChanged,
+    showFastScroller = showFastScroller,
+    showFastScrollerDateBubble = showFastScrollerDateBubble,
+    onFastScrollStateChanged = onFastScrollStateChanged
 )
 
 /**
@@ -872,7 +897,6 @@ private class NativePhotonAdapter(
     var isSelectionMode: Boolean,
     initialSelectedUris: Set<String>,
     initialFavoriteIds: Set<String>,
-    var dateHeaderAlignment: String,
     val onMediaClick: (NativeTimelineItem.Media) -> Unit,
     val onToggleSelection: (NativeTimelineItem.Media) -> Unit,
     val onMediaLongClick: (position: Int, media: NativeTimelineItem.Media) -> Unit
@@ -1010,11 +1034,11 @@ private class NativePhotonAdapter(
             VIEW_TYPE_HEADER -> {
                 val textView = TextView(parent.context).apply {
                     val density = resources.displayMetrics.density
-                    val padH = (16 * density).toInt()
-                    val padTop = (20 * density).toInt()
-                    val padBottom = (16 * density).toInt()
+                    val padH = (14 * density).toInt()
+                    val padTop = (14 * density).toInt()
+                    val padBottom = (8 * density).toInt()
                     setPadding(padH, padTop, padH, padBottom)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     letterSpacing = 0.01f
                     layoutParams = ViewGroup.LayoutParams(
@@ -1022,7 +1046,7 @@ private class NativePhotonAdapter(
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     )
                 }
-                HeaderViewHolder(textView, colorSchemeProvider, dateHeaderAlignment)
+                HeaderViewHolder(textView, colorSchemeProvider)
             }
             VIEW_TYPE_MEDIA -> {
                 val components = createMediaViewComponents(parent.context)
@@ -1161,8 +1185,7 @@ private class ComposeHeaderViewHolder(
  */
 private class HeaderViewHolder(
     private val textView: TextView,
-    private val colorSchemeProvider: () -> GridColorScheme,
-    var dateHeaderAlignment: String = "LEFT"
+    private val colorSchemeProvider: () -> GridColorScheme
 ) : RecyclerView.ViewHolder(textView) {
 
     fun bind(header: NativeTimelineItem.Header) {
@@ -1175,7 +1198,7 @@ private class HeaderViewHolder(
         }
         textView.text = displayTitle
         textView.setTextColor(colorSchemeProvider().onSurface)
-        textView.gravity = if (dateHeaderAlignment == "CENTER") Gravity.CENTER else Gravity.START
+        textView.gravity = Gravity.START
     }
 }
 
@@ -1192,6 +1215,7 @@ private class MediaViewHolder(
 
     private var currentDisposable: Disposable? = null
     private var loadedUri: Uri? = null
+    private var loadedTargetPx: Int = 0
     var boundMediaKey: String? = null
         private set
     private var boundCornerRadiusDp: Float = 0f
@@ -1297,15 +1321,22 @@ private class MediaViewHolder(
         }
     }
 
+    private fun applySelectionBadgeDrawable(colors: GridColorScheme, spanCount: Int) {
+        val density = components.container.resources.displayMetrics.density
+        val strokeWidthPx = (if (spanCount >= 6) 1.5f * density else 2f * density).toInt().coerceAtLeast(1)
+        val circleDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(colors.primary)
+            setStroke(strokeWidthPx, Color.WHITE)
+        }
+        components.selectionBadge.background = circleDrawable
+    }
+
     fun updateColors() {
         val colors = colorSchemeProvider()
         appliedColors = colors
         components.container.setBackgroundColor(colors.surfaceContainer)
-        val circleDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(colors.primary)
-        }
-        components.selectionBadge.background = circleDrawable
+        applySelectionBadgeDrawable(colors, appliedSpanCount)
         components.checkIcon.setColorFilter(colors.onPrimary)
     }
 
@@ -1339,6 +1370,7 @@ private class MediaViewHolder(
 
     fun updateSpan(spanCount: Int) {
         appliedSpanCount = spanCount
+        applySelectionBadgeDrawable(appliedColors ?: colorSchemeProvider(), spanCount)
         val density = components.container.resources.displayMetrics.density
         val badgeSizePx = when {
             spanCount <= 3 -> (24 * density).toInt()
@@ -1475,8 +1507,9 @@ private class MediaViewHolder(
     fun bindThumbnail(item: NativeTimelineItem.Media, spanCount: Int) {
         val targetPx = thumbnailTargetPx(spanCount)
         val cacheKey = thumbnailMemoryKey(item.id, targetPx, item.dateModified)
+        val isSameItem = loadedUri == item.uri
 
-        if (loadedUri == item.uri && components.thumbnailView.drawable != null) {
+        if (isSameItem && loadedTargetPx >= targetPx && components.thumbnailView.drawable != null) {
             return
         }
 
@@ -1487,6 +1520,7 @@ private class MediaViewHolder(
             currentDisposable?.dispose()
             currentDisposable = null
             loadedUri = item.uri
+            loadedTargetPx = targetPx
             val bitmap = (cached.image as? coil3.BitmapImage)?.bitmap
             if (bitmap != null) {
                 components.thumbnailView.setImageBitmap(bitmap)
@@ -1496,10 +1530,14 @@ private class MediaViewHolder(
             return
         }
 
-        // Fast-path 2: Rapid continuous streaming background load
+        // Fast-path 2: Rapid continuous streaming background load.
+        // Keep the existing drawable visible while upgrading resolution on zoom-in to avoid flicker.
         currentDisposable?.dispose()
         loadedUri = item.uri
-        components.thumbnailView.setImageDrawable(null)
+        if (!isSameItem) {
+            loadedTargetPx = 0
+            components.thumbnailView.setImageDrawable(null)
+        }
 
         val loadUri = if (item.uri != Uri.EMPTY) item.uri else Uri.parse("file://${item.path}")
         val req = ImageRequest.Builder(itemView.context)
@@ -1513,6 +1551,7 @@ private class MediaViewHolder(
             .crossfade(false)
             .target(
                 onSuccess = { image ->
+                    loadedTargetPx = targetPx
                     val bitmap = (image as? coil3.BitmapImage)?.bitmap
                     if (bitmap != null) {
                         components.thumbnailView.setImageBitmap(bitmap)
@@ -1521,7 +1560,10 @@ private class MediaViewHolder(
                     }
                 },
                 onError = {
-                    components.thumbnailView.setImageDrawable(null)
+                    if (!isSameItem) {
+                        loadedTargetPx = 0
+                        components.thumbnailView.setImageDrawable(null)
+                    }
                 }
             )
             .build()
@@ -1533,6 +1575,7 @@ private class MediaViewHolder(
         currentDisposable?.dispose()
         currentDisposable = null
         loadedUri = null
+        loadedTargetPx = 0
         components.thumbnailView.setImageDrawable(null)
     }
 }

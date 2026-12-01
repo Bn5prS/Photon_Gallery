@@ -39,26 +39,32 @@ interface FaceDao {
     suspend fun getPersonById(id: Long): PersonEntity?
 
     @Query("""
-        SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
-               (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
-                INNER JOIN core_media c ON f.mediaId = c.id 
-                WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                  AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
-        FROM persons p
-        WHERE p.isPromoted = 1 AND p.isHidden = 0
-        ORDER BY p.isFavorite DESC, faceCount DESC
+        SELECT * FROM (
+            SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
+                   (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
+                    INNER JOIN core_media c ON f.mediaId = c.id 
+                    WHERE f.personId = p.id AND c.bucketName != 'Trash' 
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+            FROM persons p
+            WHERE p.isPromoted = 1 AND p.isHidden = 0
+        )
+        WHERE faceCount > 0
+        ORDER BY isFavorite DESC, faceCount DESC
     """)
     fun observePromotedPersons(): Flow<List<PersonEntity>>
 
     @Query("""
-        SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
-               (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
-                INNER JOIN core_media c ON f.mediaId = c.id 
-                WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                  AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
-        FROM persons p
-        WHERE p.isHidden = 0
-        ORDER BY p.isFavorite DESC, faceCount DESC
+        SELECT * FROM (
+            SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
+                   (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
+                    INNER JOIN core_media c ON f.mediaId = c.id 
+                    WHERE f.personId = p.id AND c.bucketName != 'Trash' 
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+            FROM persons p
+            WHERE p.isHidden = 0
+        )
+        WHERE faceCount > 0
+        ORDER BY isFavorite DESC, faceCount DESC
     """)
     fun observeAllVisiblePersons(): Flow<List<PersonEntity>>
 
@@ -66,25 +72,31 @@ interface FaceDao {
     suspend fun getAllPersonsWithCentroids(): List<PersonEntity>
 
     @Query("""
-        SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
-               (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
-                INNER JOIN core_media c ON f.mediaId = c.id 
-                WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                  AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
-        FROM persons p
-        WHERE p.isHidden = 1
+        SELECT * FROM (
+            SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
+                   (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
+                    INNER JOIN core_media c ON f.mediaId = c.id 
+                    WHERE f.personId = p.id AND c.bucketName != 'Trash' 
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+            FROM persons p
+            WHERE p.isHidden = 1
+        )
+        WHERE faceCount > 0
         ORDER BY faceCount DESC
     """)
     fun observeHiddenPersons(): Flow<List<PersonEntity>>
 
     @Query("""
-        SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
-               (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
-                INNER JOIN core_media c ON f.mediaId = c.id 
-                WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                  AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
-        FROM persons p
-        ORDER BY p.isFavorite DESC, p.isHidden ASC, faceCount DESC
+        SELECT * FROM (
+            SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
+                   (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
+                    INNER JOIN core_media c ON f.mediaId = c.id 
+                    WHERE f.personId = p.id AND c.bucketName != 'Trash' 
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+            FROM persons p
+        )
+        WHERE faceCount > 0
+        ORDER BY isFavorite DESC, isHidden ASC, faceCount DESC
     """)
     fun observeAllPersonsIncludingHidden(): Flow<List<PersonEntity>>
 
@@ -92,13 +104,16 @@ interface FaceDao {
     suspend fun findPersonByName(name: String, excludePersonId: Long): PersonEntity?
 
     @Query("""
-        SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
-               (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
-                INNER JOIN core_media c ON f.mediaId = c.id 
-                WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                  AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
-        FROM persons p
-        WHERE p.name IS NOT NULL AND LOWER(p.name) LIKE '%' || LOWER(:query) || '%' AND p.isHidden = 0
+        SELECT * FROM (
+            SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
+                   (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
+                    INNER JOIN core_media c ON f.mediaId = c.id 
+                    WHERE f.personId = p.id AND c.bucketName != 'Trash' 
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+            FROM persons p
+            WHERE p.name IS NOT NULL AND LOWER(p.name) LIKE '%' || LOWER(:query) || '%' AND p.isHidden = 0
+        )
+        WHERE faceCount > 0
         ORDER BY faceCount DESC
     """)
     suspend fun searchPersonsByName(query: String): List<PersonEntity>
@@ -464,7 +479,18 @@ interface FaceDao {
         INNER JOIN persons pb ON s.personIdB = pb.id
         WHERE s.status = 'PENDING'
           AND pa.isHidden = 0 AND pb.isHidden = 0
-          AND pa.faceCount > 0 AND pb.faceCount > 0
+          AND EXISTS (
+              SELECT 1 FROM faces fa
+              INNER JOIN core_media ca ON fa.mediaId = ca.id
+              WHERE fa.personId = pa.id AND ca.bucketName != 'Trash'
+                AND ca.uriString NOT IN (SELECT originalUri FROM vault_media)
+          )
+          AND EXISTS (
+              SELECT 1 FROM faces fb
+              INNER JOIN core_media cb ON fb.mediaId = cb.id
+              WHERE fb.personId = pb.id AND cb.bucketName != 'Trash'
+                AND cb.uriString NOT IN (SELECT originalUri FROM vault_media)
+          )
         ORDER BY s.similarity DESC
     """)
     fun observePendingMergeSuggestions(): Flow<List<MergeSuggestionWithPersons>>

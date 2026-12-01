@@ -59,6 +59,7 @@ import com.inferno.gallery.ui.SortOrder
 import com.inferno.gallery.ui.TimelineGroupBy
 import com.inferno.gallery.ui.ViewMode
 import com.inferno.gallery.ui.theme.ShapeEdgeTop
+import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeMedium
 
 /**
@@ -378,101 +379,112 @@ fun DisplayAndSortBottomSheet(
                 modifier = Modifier.padding(bottom = 12.dp)
             )
 
-            // Sort Order Section
-            Text(
-                text = stringResource(R.string.menu_sort_order).uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            // Sort Order Section (Compact category pills + direction toggle)
+            val directionToggle: Pair<Int, SortOrder> = when (activeSort) {
+                SortOrder.NewToOld -> R.string.sort_dir_newest to SortOrder.OldToNew
+                SortOrder.OldToNew -> R.string.sort_dir_oldest to SortOrder.NewToOld
+                SortOrder.DateModifiedNewToOld -> R.string.sort_dir_newest to SortOrder.DateModifiedOldToNew
+                SortOrder.DateModifiedOldToNew -> R.string.sort_dir_oldest to SortOrder.DateModifiedNewToOld
+                SortOrder.BigToSmall -> R.string.sort_dir_largest to SortOrder.SmallToBig
+                SortOrder.SmallToBig -> R.string.sort_dir_smallest to SortOrder.BigToSmall
+                SortOrder.NameAsc -> R.string.sort_opt_a_to_z to SortOrder.NameDesc
+                SortOrder.NameDesc -> R.string.sort_opt_z_to_a to SortOrder.NameAsc
+                SortOrder.CountDesc -> R.string.sort_dir_most to SortOrder.CountAsc
+                SortOrder.CountAsc -> R.string.sort_dir_fewest to SortOrder.CountDesc
+            }
 
-            Column(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.sort_by_header).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    onClick = { onSelectSort(directionToggle.second) },
+                    shape = ShapeFull,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_sort),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(directionToggle.first),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+                }
+            }
+
+            val isDateCategory = activeSort == SortOrder.NewToOld ||
+                activeSort == SortOrder.OldToNew ||
+                activeSort == SortOrder.DateModifiedNewToOld ||
+                activeSort == SortOrder.DateModifiedOldToNew
+            val isSizeCategory = activeSort == SortOrder.BigToSmall || activeSort == SortOrder.SmallToBig
+            val isNameCategory = activeSort == SortOrder.NameAsc || activeSort == SortOrder.NameDesc
+            val isCountCategory = activeSort == SortOrder.CountDesc || activeSort == SortOrder.CountAsc
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (isAlbumsScreen) {
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_name),
-                        option1Label = stringResource(R.string.sort_opt_a_to_z),
-                        option1 = SortOrder.NameAsc,
-                        option2Label = stringResource(R.string.sort_opt_z_to_a),
-                        option2 = SortOrder.NameDesc,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
+                    SortPill(
+                        label = stringResource(R.string.sort_cat_name),
+                        isSelected = isNameCategory,
+                        onClick = { if (!isNameCategory) onSelectSort(SortOrder.NameAsc) },
+                        modifier = Modifier.weight(1f)
                     )
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_date_added),
-                        option1Label = stringResource(R.string.sort_opt_newest),
-                        option1 = SortOrder.DateModifiedNewToOld,
-                        option2Label = stringResource(R.string.sort_opt_oldest),
-                        option2 = SortOrder.DateModifiedOldToNew,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
+                    SortPill(
+                        label = stringResource(R.string.sort_cat_date),
+                        isSelected = isDateCategory,
+                        onClick = { if (!isDateCategory) onSelectSort(SortOrder.NewToOld) },
+                        modifier = Modifier.weight(1f)
                     )
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_date_taken),
-                        option1Label = stringResource(R.string.sort_opt_newest),
-                        option1 = SortOrder.NewToOld,
-                        option2Label = stringResource(R.string.sort_opt_oldest),
-                        option2 = SortOrder.OldToNew,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
+                    SortPill(
+                        label = stringResource(R.string.sort_cat_count),
+                        isSelected = isCountCategory,
+                        onClick = { if (!isCountCategory) onSelectSort(SortOrder.CountDesc) },
+                        modifier = Modifier.weight(1f)
                     )
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_count),
-                        option1Label = stringResource(R.string.sort_opt_most),
-                        option1 = SortOrder.CountDesc,
-                        option2Label = stringResource(R.string.sort_opt_least),
-                        option2 = SortOrder.CountAsc,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
-                    )
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_size),
-                        option1Label = stringResource(R.string.sort_opt_large_to_small),
-                        option1 = SortOrder.BigToSmall,
-                        option2Label = stringResource(R.string.sort_opt_small_to_large),
-                        option2 = SortOrder.SmallToBig,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
+                    SortPill(
+                        label = stringResource(R.string.sort_cat_size),
+                        isSelected = isSizeCategory,
+                        onClick = { if (!isSizeCategory) onSelectSort(SortOrder.BigToSmall) },
+                        modifier = Modifier.weight(1f)
                     )
                 } else {
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_date_taken),
-                        option1Label = stringResource(R.string.sort_opt_newest),
-                        option1 = SortOrder.NewToOld,
-                        option2Label = stringResource(R.string.sort_opt_oldest),
-                        option2 = SortOrder.OldToNew,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
+                    SortPill(
+                        label = stringResource(R.string.sort_cat_date),
+                        isSelected = isDateCategory,
+                        onClick = { if (!isDateCategory) onSelectSort(SortOrder.NewToOld) },
+                        modifier = Modifier.weight(1f)
                     )
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_date_added),
-                        option1Label = stringResource(R.string.sort_opt_newest),
-                        option1 = SortOrder.DateModifiedNewToOld,
-                        option2Label = stringResource(R.string.sort_opt_oldest),
-                        option2 = SortOrder.DateModifiedOldToNew,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
+                    SortPill(
+                        label = stringResource(R.string.sort_cat_size),
+                        isSelected = isSizeCategory,
+                        onClick = { if (!isSizeCategory) onSelectSort(SortOrder.BigToSmall) },
+                        modifier = Modifier.weight(1f)
                     )
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_size),
-                        option1Label = stringResource(R.string.sort_opt_large_to_small),
-                        option1 = SortOrder.BigToSmall,
-                        option2Label = stringResource(R.string.sort_opt_small_to_large),
-                        option2 = SortOrder.SmallToBig,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
-                    )
-                    InlineSortRow(
-                        categoryTitle = stringResource(R.string.sort_cat_name),
-                        option1Label = stringResource(R.string.sort_opt_a_to_z),
-                        option1 = SortOrder.NameAsc,
-                        option2Label = stringResource(R.string.sort_opt_z_to_a),
-                        option2 = SortOrder.NameDesc,
-                        selectedSort = activeSort,
-                        onSortChange = onSelectSort
+                    SortPill(
+                        label = stringResource(R.string.sort_cat_name),
+                        isSelected = isNameCategory,
+                        onClick = { if (!isNameCategory) onSelectSort(SortOrder.NameAsc) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -546,47 +558,6 @@ private fun ViewModePill(
                     color = subtitleColor
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun InlineSortRow(
-    categoryTitle: String,
-    option1Label: String,
-    option1: SortOrder,
-    option2Label: String,
-    option2: SortOrder,
-    selectedSort: SortOrder,
-    onSortChange: (SortOrder) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = categoryTitle,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SortPill(
-                label = option1Label,
-                isSelected = selectedSort == option1,
-                onClick = { onSortChange(option1) }
-            )
-            SortPill(
-                label = option2Label,
-                isSelected = selectedSort == option2,
-                onClick = { onSortChange(option2) }
-            )
         }
     }
 }

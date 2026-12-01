@@ -48,21 +48,6 @@ fun googleSansFlex(
     )
 }
 
-// Global references to bundled Google Fonts
-val GoogleSansFlexFont = googleSansFlex()
-
-/**
- * Main Screen Title Style for the primary screens (Photos, Albums, Search).
- * Scaled up by 20% from baseline headlineMedium (26sp -> 31.2sp, lineHeight 34sp -> 40.8sp).
- */
-val MainScreenTitleStyle = TextStyle(
-    fontFamily = googleSansFlex(weight = 700, width = 100f, opticalSize = 32f, roundness = 100f),
-    fontWeight = FontWeight.Bold,
-    fontSize = 31.2.sp,
-    lineHeight = 40.8.sp,
-    letterSpacing = (-0.2).sp
-)
-
 @Composable
 fun mainScreenTitleStyle(): TextStyle {
     val base = MaterialTheme.typography.headlineMedium
@@ -84,17 +69,6 @@ val EditorialPunchyHeadline = TextStyle(
     fontSize = 28.sp,
     lineHeight = 34.sp,
     letterSpacing = (-0.2).sp
-)
-
-/**
- * Spaced title style configured with font weight 400, 24sp font size, and 1.0sp tracking.
- */
-val TechnicalMinimalistTitle = TextStyle(
-    fontFamily = googleSansFlex(weight = 400, width = 100f, opticalSize = 24f, roundness = 100f),
-    fontWeight = FontWeight.Normal,
-    fontSize = 24.sp,
-    lineHeight = 30.sp,
-    letterSpacing = 1.0.sp
 )
 
 /**

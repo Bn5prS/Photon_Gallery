@@ -197,12 +197,13 @@ fun PeopleScreen(
     val isFindingMoreMatches by viewModel.isFindingMoreMatches.collectAsState()
 
     val displayPeople = remember(allPeople, minPhotosThreshold) {
-        if (minPhotosThreshold <= 1) {
-            allPeople
-        } else {
-            allPeople.filter { person ->
-                person.faceCount >= minPhotosThreshold || !person.name.isNullOrBlank() || person.isFavorite
-            }
+        allPeople.filter { person ->
+            person.faceCount > 0 && (
+                minPhotosThreshold <= 1 ||
+                person.faceCount >= minPhotosThreshold ||
+                !person.name.isNullOrBlank() ||
+                person.isFavorite
+            )
         }
     }
 
@@ -1741,8 +1742,14 @@ private fun FilterCountSheet(
 ) {
     var tempThreshold by remember { mutableIntStateOf(currentThreshold) }
     val matchedCount = remember(allPeople, tempThreshold) {
-        if (tempThreshold <= 1) allPeople.size
-        else allPeople.count { it.faceCount >= tempThreshold || !it.name.isNullOrBlank() || it.isFavorite }
+        allPeople.count {
+            it.faceCount > 0 && (
+                tempThreshold <= 1 ||
+                it.faceCount >= tempThreshold ||
+                !it.name.isNullOrBlank() ||
+                it.isFavorite
+            )
+        }
     }
     val hiddenCount = (allPeople.size - matchedCount).coerceAtLeast(0)
 

@@ -207,16 +207,6 @@ fun HapticFeedback.thud() {
     }
 }
 
-/** Generic safe perform for any HapticFeedbackType */
-fun HapticFeedback.safePerform(type: HapticFeedbackType) {
-    if (!PremiumHapticsManager.enabled) return
-    try {
-        performHapticFeedback(type)
-    } catch (_: Throwable) {
-        // Complete fail-soft
-    }
-}
-
 // ── Haptic click modifiers ──────────────────────────────────────────
 
 /**
@@ -232,29 +222,4 @@ fun Modifier.haptickClickable(
         view.tick()
         onClick()
     }
-}
-
-/**
- * Drop-in replacement for [Modifier.combinedClickable] with haptic
- * feedback on both tap (light tick) and long-press (firm thud).
- */
-fun Modifier.haptickCombinedClickable(
-    enabled: Boolean = true,
-    onLongClick: (() -> Unit)? = null,
-    onClick: () -> Unit
-): Modifier = composed {
-    val view = LocalView.current
-    this.combinedClickable(
-        enabled = enabled,
-        onLongClick = if (onLongClick != null) {
-            {
-                view.thud()
-                onLongClick()
-            }
-        } else null,
-        onClick = {
-            view.tick()
-            onClick()
-        }
-    )
 }

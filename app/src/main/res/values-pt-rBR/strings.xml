@@ -68,7 +68,9 @@
     <string name="settings_title">Configurações</string>
     <string name="category_general">Geral</string>
     <string name="category_theme_display">Tema e Tela</string>
-    <string name="category_layout_navigation">Layout e Navegação</string>
+    <string name="category_timeline_albums">Linha do tempo e álbuns</string>
+    <string name="category_nav_toolbars">Navegação e barras</string>
+    <string name="category_media_viewer">Visualizador de mídia</string>
     <string name="category_security_privacy">Segurança e Privacidade</string>
     <string name="category_about">Sobre</string>
 
@@ -128,8 +130,10 @@
     <string name="section_utilities">Utilitários e ferramentas</string>
     <string name="action_show_all">Ver tudo</string>
     <string name="settings_category_theme_sub">Tema, cores, preto AMOLED e preferências de exibição</string>
-    <string name="settings_category_layout_sub">Colunas da grade, estilo de barra e formas dos álbuns</string>
-    <string name="settings_category_general_sub">Visibilidade de álbuns, vibração, reprodução de vídeo e confirmações</string>
+    <string name="settings_category_timeline_albums_sub">Colunas, pilhas de fotos, memórias e álbuns</string>
+    <string name="settings_category_nav_toolbars_sub">Estilo do dock, aba inicial e barras personalizadas</string>
+    <string name="settings_category_media_viewer_sub">Fundo desfocado, navegador de zoom, Ultra HDR e reprodução</string>
+    <string name="settings_category_general_sub">Lixeira, vibração, idioma e backup e restauração</string>
     <string name="settings_category_smart_search_sub">Busca semântica por IA, agrupamento de rostos e reconhecimento de texto</string>
     <string name="settings_category_privacy_sub">Remoção de metadados, regras de exclusão e controle de dados</string>
     <string name="settings_category_about_sub">Informações do app, atualizações, desenvolvedor e licenças</string>
@@ -361,7 +365,6 @@
     <string name="setting_use_system_font_title">Usar fonte do sistema</string>
     <string name="setting_use_system_font_sub">Usar a fonte padrão do dispositivo em vez da tipografia expressiva do Photon</string>
     <string name="setting_timeline_grid_title">Layout e grade da linha do tempo</string>
-    <string name="setting_date_header_align">Alinhamento do cabeçalho de data</string>
     <string name="setting_grid_style_title">Estilo de grade da galeria</string>
     <string name="setting_grid_style_sub">Escolha como fotos e vídeos são organizados em sua linha do tempo principal</string>
     <string name="setting_grid_items_per_row">Itens por linha na grade</string>
@@ -446,6 +449,19 @@
     <string name="dialog_restore_items_msg">Restaurar %1$d itens da lixeira?</string>
     <string name="dialog_delete_perm_title">Excluir permanentemente</string>
     <string name="dialog_delete_perm_msg">Excluir permanentemente %1$d itens? Esta ação não pode ser desfeita.</string>
+    <string name="action_empty_trash">Esvaziar lixeira</string>
+    <string name="dialog_empty_trash_title">Esvaziar lixeira?</string>
+    <string name="dialog_empty_trash_msg">Excluir permanentemente todos os %1$d itens da lixeira? Esta ação não pode ser desfeita.</string>
+    <string name="sort_by_header">Ordenar por</string>
+    <string name="sort_cat_date">Data</string>
+    <string name="sort_dir_newest">Mais recentes</string>
+    <string name="sort_dir_oldest">Mais antigos</string>
+    <string name="sort_dir_largest">Maiores</string>
+    <string name="sort_dir_smallest">Menores</string>
+    <string name="sort_dir_most">Mais itens</string>
+    <string name="sort_dir_fewest">Menos itens</string>
+    <string name="search_pill_offline_ai">Testar busca de cenas offline</string>
+    <string name="setting_footer_private_on_device" formatted="false">100% local e privado</string>
     <string name="dialog_multi_trash_msg">Mover %1$d itens para a lixeira?</string>
     <string name="search_empty_title">Pesquisar fotos e vídeos</string>
     <string name="search_empty_subtitle">Pesquise por nome, formato, álbum, data, texto nas fotos ou descreva uma cena.</string>
@@ -459,8 +475,6 @@
     <string name="sort_name_z_to_a_short">Nome (Z a A)</string>
     <string name="sort_count_most">Contagem de itens (Mais itens)</string>
     <string name="sort_count_least">Contagem de itens (Menos itens)</string>
-    <string name="align_left">Esquerda</string>
-    <string name="align_center">Centro</string>
     <string name="layout_standard">Padrão</string>
     <string name="layout_editorial_mosaic">Mosaico editorial</string>
     <string name="dialog_clear_face_title">Limpar índice de rostos</string>

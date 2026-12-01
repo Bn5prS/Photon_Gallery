@@ -81,7 +81,9 @@
     <string name="settings_title">Settings</string>
     <string name="category_general">General</string>
     <string name="category_theme_display">Theme &amp; Display</string>
-    <string name="category_layout_navigation">Layout &amp; Navigation</string>
+    <string name="category_timeline_albums">Timeline &amp; Albums</string>
+    <string name="category_nav_toolbars">Navigation &amp; Toolbars</string>
+    <string name="category_media_viewer">Media Viewer</string>
     <string name="category_security_privacy">Security &amp; Privacy</string>
     <string name="category_about">About</string>
 
@@ -151,8 +153,10 @@
     <string name="tool_sub_duplicates">Duplicates</string>
     <string name="action_show_all">Show all</string>
     <string name="settings_category_theme_sub">Theme, colors, AMOLED black, and display preferences</string>
-    <string name="settings_category_layout_sub">Grid columns, dock style, and album shapes</string>
-    <string name="settings_category_general_sub">Albums visibility, haptics, video autoplay, and confirmations</string>
+    <string name="settings_category_timeline_albums_sub">Grid columns, photo stacks, memories, and albums</string>
+    <string name="settings_category_nav_toolbars_sub">Dock style, startup tab, and custom toolbars</string>
+    <string name="settings_category_media_viewer_sub">Blur background, zoom navigator, Ultra HDR, and autoplay</string>
+    <string name="settings_category_general_sub">Trash rules, haptics, language, and backup &amp; restore</string>
     <string name="settings_category_smart_search_sub">Semantic AI search, face clustering, and text recognition</string>
     <string name="settings_category_privacy_sub">Metadata stripping, deletion rules, and data control</string>
     <string name="settings_category_about_sub">App info, updates, maintainer, and open-source licenses</string>
@@ -406,7 +410,6 @@
     <string name="setting_use_system_font_title">Use System Font</string>
     <string name="setting_use_system_font_sub">Use device default font instead of Photon\'s custom expressive typography</string>
     <string name="setting_timeline_grid_title">Timeline Layout &amp; Grid</string>
-    <string name="setting_date_header_align">Date Header Alignment</string>
     <string name="setting_grid_style_title">Main Gallery Grid Style</string>
     <string name="setting_grid_style_sub">Choose how photos and videos are arranged in your main timeline</string>
     <string name="setting_grid_items_per_row">Grid Items per Row</string>
@@ -518,6 +521,19 @@
     <string name="dialog_restore_items_msg">Restore %1$d items from the Recycle Bin?</string>
     <string name="dialog_delete_perm_title">Delete Permanently</string>
     <string name="dialog_delete_perm_msg">Permanently delete %1$d items? This action cannot be undone.</string>
+    <string name="action_empty_trash">Empty Trash</string>
+    <string name="dialog_empty_trash_title">Empty Trash?</string>
+    <string name="dialog_empty_trash_msg">Permanently delete all %1$d items in Trash? This action cannot be undone.</string>
+    <string name="sort_by_header">Sort by</string>
+    <string name="sort_cat_date">Date</string>
+    <string name="sort_dir_newest">Newest first</string>
+    <string name="sort_dir_oldest">Oldest first</string>
+    <string name="sort_dir_largest">Largest first</string>
+    <string name="sort_dir_smallest">Smallest first</string>
+    <string name="sort_dir_most">Most items</string>
+    <string name="sort_dir_fewest">Fewest items</string>
+    <string name="search_pill_offline_ai">Try offline scene search</string>
+    <string name="setting_footer_private_on_device" formatted="false">100% On-Device &amp; Private</string>
     <string name="dialog_multi_trash_msg">Move %1$d items to the Recycle Bin?</string>
     <string name="search_empty_title">Search photos &amp; videos</string>
     <string name="search_empty_subtitle">Search by file name, format, album, date, text inside photos, or describe any scene.</string>
@@ -531,8 +547,6 @@
     <string name="sort_name_z_to_a_short">Name (Z to A)</string>
     <string name="sort_count_most">Item Count (Most items)</string>
     <string name="sort_count_least">Item Count (Least items)</string>
-    <string name="align_left">Left</string>
-    <string name="align_center">Center</string>
     <string name="layout_standard">Standard</string>
     <string name="layout_editorial_mosaic">Editorial Mosaic</string>
     <string name="dialog_clear_face_title">Clear Face Index</string>
@@ -855,8 +869,6 @@ You will not be able to scan or cluster new faces until you download it again. E
     <string name="setting_palette_custom_active">Custom Color Active</string>
     <string name="setting_typography_title">Typography</string>
     <string name="setting_corner_radius_dp">%1$d dp</string>
-    <string name="setting_date_align_left_desc">Left-aligned timeline date headers and floating scroll badge</string>
-    <string name="setting_date_align_center_desc">Center-aligned timeline date headers and floating scroll badge</string>
     <string name="setting_default_startup_tab">Default Startup Tab</string>
     <string name="setting_default_startup_tab_sub">Choose which tab opens first when launching Photon Gallery</string>
     <string name="setting_media_viewer_playback_title">Media Viewer &amp; Playback</string>

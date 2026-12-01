@@ -137,7 +137,6 @@ fun PrivateSpaceScreen(
     val thumbnailCornerRadius by viewModel.thumbnailCornerRadius.collectAsState()
     val viewMode by viewModel.viewMode.collectAsState()
     val timelineGroupBy by viewModel.timelineGroupBy.collectAsState()
-    val dateHeaderAlignment by viewModel.dateHeaderAlignment.collectAsState()
     val lazyGridState = rememberLazyGridState()
     LaunchedEffect(isUnlocked) {
         if (isUnlocked) {
@@ -722,8 +721,7 @@ fun PrivateSpaceScreen(
                                     when (entry) {
                                         is VaultGridEntry.Header -> {
                                             TimelineSectionHeader(
-                                                title = entry.title,
-                                                alignment = dateHeaderAlignment
+                                                title = entry.title
                                             )
                                         }
                                         is VaultGridEntry.Media -> {

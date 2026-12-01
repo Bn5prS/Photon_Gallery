@@ -5,7 +5,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.ui.graphics.Shape
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.CornerRounding
-import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import androidx.graphics.shapes.star
 import androidx.graphics.shapes.circle
@@ -30,31 +29,6 @@ class ExpressivePolygonShape(private val polygon: RoundedPolygon) : Shape {
     ): Outline {
         val bounds = RectF()
         val androidPath = polygon.toPath()
-        androidPath.computeBounds(bounds, true)
-        val matrix = Matrix()
-        matrix.postTranslate(-bounds.left, -bounds.top)
-        val scaleX = if (bounds.width() > 0) size.width / bounds.width() else 1f
-        val scaleY = if (bounds.height() > 0) size.height / bounds.height() else 1f
-        matrix.postScale(scaleX, scaleY)
-        androidPath.transform(matrix)
-        return Outline.Generic(androidPath.asComposePath())
-    }
-}
-
-/**
- * Dynamic shape morphing between two RoundedPolygon shapes at a given [progress] (0f..1f).
- */
-class ExpressiveMorphShape(
-    private val morph: Morph,
-    private val progress: Float
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val bounds = RectF()
-        val androidPath = morph.toPath(progress)
         androidPath.computeBounds(bounds, true)
         val matrix = Matrix()
         matrix.postTranslate(-bounds.left, -bounds.top)

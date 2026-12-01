@@ -160,30 +160,3 @@ fun PhotonOverflowMenuButton(
         )
     }
 }
-
-/**
- * Helper section header composable for settings and dialog sections.
- */
-@Composable
-fun PhotonHeaderSection(
-    title: String,
-    modifier: Modifier = Modifier,
-    action: (@Composable RowScope.() -> Unit)? = null
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f)
-        )
-        if (action != null) {
-            action()
-        }
-    }
-}

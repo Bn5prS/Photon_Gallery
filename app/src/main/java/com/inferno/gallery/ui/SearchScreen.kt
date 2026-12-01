@@ -389,13 +389,23 @@ private fun EmptySearchState(
     viewModel: GalleryViewModel
 ) {
     val haptic = LocalHapticFeedback.current
+    val isSearchAiBannerDismissed by viewModel.isSearchAiBannerDismissed.collectAsState()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (!smartSearchStatus.modelDownloaded || smartSearchStatus.isModelDownloading || smartSearchStatus.isIndexing ||
+        if (!smartSearchStatus.modelDownloaded && !smartSearchStatus.isModelDownloading) {
+            if (!isSearchAiBannerDismissed) {
+                item(key = "offline_scene_search_pill") {
+                    OfflineSceneSearchPill(
+                        onSetupClick = onOpenSmartSearchSettings,
+                        onDismissClick = { viewModel.dismissSearchAiBanner() }
+                    )
+                }
+            }
+        } else if (smartSearchStatus.isModelDownloading || smartSearchStatus.isIndexing ||
             (smartSearchStatus.totalCount > 0 && smartSearchStatus.indexedCount < smartSearchStatus.totalCount)
         ) {
             item(key = "semantic_status_banner") {
@@ -546,6 +556,73 @@ private fun EmptySearchState(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 48.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineSceneSearchPill(
+    onSetupClick: () -> Unit,
+    onDismissClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        shape = ShapeFull,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            width = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+        ),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search_sparkle),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.search_pill_offline_ai),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = stringResource(R.string.search_banner_btn_setup),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(ShapeFull)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSetupClick()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+            IconButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onDismissClick()
+                },
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

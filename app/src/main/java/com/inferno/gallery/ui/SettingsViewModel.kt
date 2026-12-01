@@ -82,7 +82,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             repository.colorPresetNameFlow.first()
             repository.appSeedColorFlow.first()
             repository.motionStyleFlow.first()
-            repository.dateHeaderAlignmentFlow.first()
             _isLoading.value = false
         }
 
@@ -320,18 +319,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setMotionStyle(style: String) {
         viewModelScope.launch {
             repository.updateMotionStyle(style)
-        }
-    }
-
-    val dateHeaderAlignment: StateFlow<String> = repository.dateHeaderAlignmentFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = "CENTER"
-    )
-
-    fun setDateHeaderAlignment(alignment: String) {
-        viewModelScope.launch {
-            repository.updateDateHeaderAlignment(alignment)
         }
     }
 

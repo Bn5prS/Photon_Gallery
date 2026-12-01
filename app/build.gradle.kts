@@ -209,8 +209,5 @@ dependencies {
     implementation(libs.osmdroid)
 
 
-    // ── Lottie Animations ──
-    implementation(libs.lottie.compose)
-
     implementation(libs.material)
 }

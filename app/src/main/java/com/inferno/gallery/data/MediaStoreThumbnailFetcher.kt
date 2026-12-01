@@ -51,11 +51,14 @@ class MediaStoreThumbnailFetcher(
         val effectiveUri = MediaUriUtils.normalizeMediaUri(uri)
         val isVideo = effectiveUri.toString().contains("video", ignoreCase = true)
         
-        // Dynamically resolve target dimension based on Coil request size (clamped 128..512)
+        // Dynamically resolve target dimension based on Coil request size (clamped 128..768)
         val reqWidth = (options.size.width as? Dimension.Pixels)?.px
         val reqHeight = (options.size.height as? Dimension.Pixels)?.px
-        val targetDim = maxOf(reqWidth ?: 256, reqHeight ?: 256).coerceIn(128, 512)
-        val targetSize = Size(targetDim, targetDim)
+        val targetDim = maxOf(reqWidth ?: 256, reqHeight ?: 256).coerceIn(128, 768)
+        // Request at least 512px (and ~1.5x for non-square photos) from MediaStore so Android
+        // uses crisp thumbnails instead of blurry low-res embedded EXIF previews.
+        val providerDim = computeProviderRequestDim(targetDim)
+        val targetSize = Size(providerDim, providerDim)
 
         coroutineContext.ensureActive()
 
@@ -98,7 +101,7 @@ class MediaStoreThumbnailFetcher(
                     coroutineContext.ensureActive()
                     tempBitmap = videoDecodeSemaphore.withPermit {
                         coroutineContext.ensureActive()
-                        getVideoFrameFallback(context, effectiveUri, targetDim)
+                        getVideoFrameFallback(context, effectiveUri, providerDim)
                     }
                 } else if (tempBitmap != null) {
                     isFromSystem = true
@@ -163,25 +166,19 @@ class MediaStoreThumbnailFetcher(
     }
 
     /**
-     * Downscales provider-returned bitmaps that exceed the requested bucket.
+     * Downscales provider-returned bitmaps that exceed the requested bucket while preserving
+     * full detail along the shorter crop side (used by `CenterCrop` square grid cells).
      *
-     * MediaProvider routinely hands back ~512 px for a 160 px grid request. At 4 bytes/pixel
-     * that is ~1 MB per cell instead of ~100 KB: GPU upload time per cell multiplies and the
-     * LRU evicts hot entries far sooner, so the grid refetches the same thumbnails it just
-     * dropped. HARDWARE bitmaps are already GPU-resident and cannot be cheaply reconfigured,
-     * so they are passed through untouched.
+     * Scaling against `maxOf(w, h)` previously shrank 3:4 portrait photos to 75% and 9:20
+     * screenshots to 45% of [targetPx] on their visible width, leaving cells noticeably blurry.
+     * HARDWARE bitmaps are already GPU-resident and cannot be cheaply reconfigured, so they
+     * are passed through untouched.
      */
     private fun rightSizeToTarget(bitmap: Bitmap, targetPx: Int): Bitmap {
         if (bitmap.config == Bitmap.Config.HARDWARE) return bitmap
-        val maxSide = maxOf(bitmap.width, bitmap.height)
-        val budget = (targetPx * 1.25f).toInt()
-        if (maxSide <= budget) return bitmap
-
-        val scale = targetPx.toFloat() / maxSide
-        val width = (bitmap.width * scale).toInt().coerceIn(1, bitmap.width)
-        val height = (bitmap.height * scale).toInt().coerceIn(1, bitmap.height)
+        val scaledDims = computeRightSizedDimensions(bitmap.width, bitmap.height, targetPx) ?: return bitmap
         return try {
-            val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+            val scaled = Bitmap.createScaledBitmap(bitmap, scaledDims.first, scaledDims.second, true)
             if (scaled != null && scaled != bitmap) {
                 bitmap.recycle()
                 scaled
@@ -203,11 +200,7 @@ class MediaStoreThumbnailFetcher(
             val outHeight = boundsOpts.outHeight
             if (outWidth <= 0 || outHeight <= 0) return null
 
-            var inSampleSize = 1
-            val maxDim = maxOf(outWidth, outHeight)
-            while ((maxDim / (inSampleSize * 2)) >= targetDim) {
-                inSampleSize *= 2
-            }
+            val inSampleSize = computeInSampleSize(outWidth, outHeight, targetDim)
 
             val decodeOpts = BitmapFactory.Options().apply {
                 this.inSampleSize = inSampleSize
@@ -264,6 +257,52 @@ class MediaStoreThumbnailFetcher(
             if (width > 1024) return null
 
             return MediaStoreThumbnailFetcher(data, options, context)
+        }
+    }
+
+    companion object {
+        internal fun computeProviderRequestDim(targetDim: Int): Int =
+            maxOf((targetDim * 1.5f).toInt(), 512).coerceAtMost(768)
+
+        internal fun computeRightSizedDimensions(
+            srcWidth: Int,
+            srcHeight: Int,
+            targetMinSidePx: Int
+        ): Pair<Int, Int>? {
+            if (srcWidth <= 0 || srcHeight <= 0 || targetMinSidePx <= 0) return null
+            val minSide = minOf(srcWidth, srcHeight)
+            val maxSide = maxOf(srcWidth, srcHeight)
+            val minSideBudget = (targetMinSidePx * 1.25f).toInt()
+            val maxSideCap = maxOf((targetMinSidePx * 2.5f).toInt(), 768)
+            if (minSide <= minSideBudget && maxSide <= maxSideCap) return null
+
+            val scaleByMin = if (minSide > targetMinSidePx) targetMinSidePx.toFloat() / minSide else 1f
+            val scaleByMax = if (maxSide > maxSideCap) maxSideCap.toFloat() / maxSide else 1f
+            val scale = minOf(scaleByMin, scaleByMax)
+            if (scale >= 0.99f) return null
+
+            val width = (srcWidth * scale).toInt().coerceIn(1, srcWidth)
+            val height = (srcHeight * scale).toInt().coerceIn(1, srcHeight)
+            return Pair(width, height)
+        }
+
+        internal fun computeInSampleSize(
+            outWidth: Int,
+            outHeight: Int,
+            targetMinSidePx: Int
+        ): Int {
+            if (outWidth <= 0 || outHeight <= 0 || targetMinSidePx <= 0) return 1
+            val minSide = minOf(outWidth, outHeight)
+            val maxSide = maxOf(outWidth, outHeight)
+            val maxAllowedLongestSide = maxOf(targetMinSidePx * 5, 1280)
+            var inSampleSize = 1
+            while ((minSide / (inSampleSize * 2)) >= targetMinSidePx) {
+                inSampleSize *= 2
+            }
+            while ((maxSide / inSampleSize) > maxAllowedLongestSide) {
+                inSampleSize *= 2
+            }
+            return inSampleSize
         }
     }
 }

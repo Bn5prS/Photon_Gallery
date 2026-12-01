@@ -356,7 +356,7 @@ class NativeTimelineRepository(
                          sortOrder == SortOrder.DateModifiedNewToOld ||
                          sortOrder == SortOrder.DateModifiedOldToNew) && 
                          (viewMode == ViewMode.Grouped) &&
-                         (bucket != BucketNames.SEARCH_SMART)
+                         !BucketNames.isFlatGridBucket(bucket)
 
         val sql = "SELECT cm.id, cm.filePath, cm.uriString, cm.dateAdded, cm.dateModified, cm.isVideo, cm.durationMs, cm.bucketName, cm.size FROM core_media cm $whereClause $orderClause"
 

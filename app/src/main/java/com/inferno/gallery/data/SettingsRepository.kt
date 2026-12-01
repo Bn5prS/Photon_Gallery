@@ -190,7 +190,6 @@ class SettingsRepository private constructor(private val context: Context) {
         val CONTRAST_PRESET = stringPreferencesKey("contrast_preset")               // "Reduced" | "Default" | "Medium" | "High"
         val ANIMATE_THEME_TRANSITIONS = booleanPreferencesKey("animate_theme_transitions")
         val MOTION_STYLE = stringPreferencesKey("motion_style")
-        val DATE_HEADER_ALIGNMENT = stringPreferencesKey("date_header_alignment")
 
         // Auto Updates
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
@@ -203,13 +202,13 @@ class SettingsRepository private constructor(private val context: Context) {
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val APP_LOCK_BIOMETRIC_ENABLED = booleanPreferencesKey("app_lock_biometric_enabled")
         val APP_LOCK_TIMEOUT_SECONDS = intPreferencesKey("app_lock_timeout_seconds")
-        val DATE_HEADER_DEFAULT_MIGRATED_V210 = booleanPreferencesKey("date_header_default_migrated_v210")
 
         // One-time Feature Discovery Tips
         const val TIP_ALBUMS_CUSTOMIZE = "tip_albums_customize"
         const val TIP_PEOPLE_COVER = "tip_people_cover"
         const val TIP_MOTION_PHOTO = "tip_motion_photo"
         const val TIP_MARKUP_GESTURES = "tip_markup_gestures"
+        const val TIP_SEARCH_OFFLINE_AI = "tip_search_offline_ai"
 
         val EXCLUDED_BACKUP_KEYS = setOf(
             ONBOARDING_COMPLETED.name,
@@ -217,7 +216,6 @@ class SettingsRepository private constructor(private val context: Context) {
             LAST_UPDATE_CHECK_TIMESTAMP.name,
             DOC_CLASSIFIER_VERSION.name,
             THEME_DEFAULT_MIGRATED_V210.name,
-            DATE_HEADER_DEFAULT_MIGRATED_V210.name,
             APP_LOCK_ENABLED.name
         )
 
@@ -309,6 +307,7 @@ class SettingsRepository private constructor(private val context: Context) {
     val tipPeopleCoverDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_PEOPLE_COVER)
     val tipMotionPhotoDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_MOTION_PHOTO)
     val tipMarkupGesturesDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_MARKUP_GESTURES)
+    val searchAiBannerDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_SEARCH_OFFLINE_AI)
 
     val autoCheckUpdatesFlow: Flow<Boolean> = context.dataStore.data
         .map { preferences -> preferences[AUTO_CHECK_UPDATES] ?: true }
@@ -1616,14 +1615,6 @@ class SettingsRepository private constructor(private val context: Context) {
 
     suspend fun updateMotionStyle(style: String) {
         context.dataStore.edit { it[MOTION_STYLE] = style }
-    }
-
-
-    val dateHeaderAlignmentFlow: Flow<String> = context.dataStore.data
-        .map { it[DATE_HEADER_ALIGNMENT] ?: "CENTER" }
-
-    suspend fun updateDateHeaderAlignment(alignment: String) {
-        context.dataStore.edit { it[DATE_HEADER_ALIGNMENT] = alignment }
     }
 
     val appLockEnabledFlow: Flow<Boolean> = context.dataStore.data

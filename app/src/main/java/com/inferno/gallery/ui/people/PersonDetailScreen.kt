@@ -89,6 +89,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -1409,7 +1410,7 @@ private fun PersonMediaTile(
                 Surface(
                     shape = ShapeFull,
                     color = MaterialTheme.colorScheme.primary,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(2.dp, Color.White),
                     modifier = Modifier
                         .padding(6.dp)
                         .size(24.dp)

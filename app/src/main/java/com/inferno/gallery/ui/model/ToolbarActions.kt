@@ -64,7 +64,7 @@ sealed class SelectionDockAction(
             Share, Copy, Move, Create, Delete, Vault, SelectAll, Collage, Stitch
         )
 
-        val DEFAULTS: List<String> = listOf("share", "copy", "move", "create", "delete")
+        val DEFAULTS: List<String> = listOf("share", "move", "delete")
 
         fun fromId(id: String): SelectionDockAction? = ALL.find { it.id == id }
 

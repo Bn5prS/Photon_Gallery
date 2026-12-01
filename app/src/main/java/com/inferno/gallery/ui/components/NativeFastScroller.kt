@@ -69,6 +69,41 @@ class NativeFastScroller @JvmOverloads constructor(
     var dateLookup: ((position: Int) -> String?)? = null
     var totalEstimatedItems: Int? = null
 
+    var isFastScrollEnabled: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                if (!value) {
+                    removeCallbacks(hideRunnable)
+                    val wasDragging = isDragging
+                    isDragging = false
+                    thumbView.setInteracting(false)
+                    ThumbnailScrollThrottle.isFastScrolling = false
+                    if (wasDragging) {
+                        onFastScrollStateChanged?.invoke(false)
+                    }
+                    thumbView.animate().cancel()
+                    thumbView.alpha = 0f
+                    thumbView.visibility = View.INVISIBLE
+                    bubbleView.animate().cancel()
+                    bubbleView.alpha = 0f
+                    bubbleView.visibility = View.GONE
+                }
+            }
+        }
+
+    var showDateBubble: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                if (!value) {
+                    bubbleView.animate().cancel()
+                    bubbleView.alpha = 0f
+                    bubbleView.visibility = View.GONE
+                }
+            }
+        }
+
     var attachedRecyclerView: RecyclerView? = null
         private set
 
@@ -119,6 +154,7 @@ class NativeFastScroller @JvmOverloads constructor(
 
     private val scrollListener = object : RecyclerView.OnScrollListener() {
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            if (!isFastScrollEnabled) return
             if (!isDragging) {
                 updateThumbPositionFromRecyclerView()
                 showHandle()
@@ -127,6 +163,7 @@ class NativeFastScroller @JvmOverloads constructor(
         }
 
         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            if (!isFastScrollEnabled) return
             if (newState == RecyclerView.SCROLL_STATE_DRAGGING || newState == RecyclerView.SCROLL_STATE_SETTLING) {
                 if (!isDragging) {
                     showHandle()
@@ -150,7 +187,7 @@ class NativeFastScroller @JvmOverloads constructor(
         bubbleView.setPadding(bubblePadH, bubblePadV, bubblePadH, bubblePadV)
 
         val thumbWidthPx = dpToPx(36f).toInt()
-        val thumbHeightPx = dpToPx(46f).toInt()
+        val thumbHeightPx = dpToPx(50f).toInt()
 
         val bubbleParams = LayoutParams(
             LayoutParams.WRAP_CONTENT,
@@ -231,6 +268,7 @@ class NativeFastScroller @JvmOverloads constructor(
     private val effectiveBottom: Float get() = (paddingBottom + trackPaddingBottom).toFloat()
 
     fun showHandle() {
+        if (!isFastScrollEnabled) return
         removeCallbacks(hideRunnable)
         thumbView.animate().cancel()
         thumbView.visibility = View.VISIBLE
@@ -279,7 +317,12 @@ class NativeFastScroller @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         removeCallbacks(hideRunnable)
+        val wasDragging = isDragging
+        isDragging = false
         ThumbnailScrollThrottle.isFastScrolling = false
+        if (wasDragging) {
+            onFastScrollStateChanged?.invoke(false)
+        }
     }
 
     // ── Nested Scrolling Interop (Parent & Child Proxy) ──────────────────────
@@ -463,6 +506,10 @@ class NativeFastScroller @JvmOverloads constructor(
     // ── Scroll Tracking & Calculation ───────────────────────────────────────
 
     private fun updateThumbPositionFromRecyclerView() {
+        if (!isFastScrollEnabled) {
+            thumbView.visibility = View.INVISIBLE
+            return
+        }
         val rv = attachedRecyclerView ?: return
         val totalItems = resolveTotalItemCount()
         if (totalItems <= 1) {
@@ -538,7 +585,7 @@ class NativeFastScroller @JvmOverloads constructor(
 
         val rightEdge = width.toFloat()
         val thumbW = if (thumbView.width > 0) thumbView.width.toFloat() else dpToPx(36f)
-        val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(46f)
+        val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(50f)
 
         // Ergonomic touch target centered strictly around the visible thumb handle pill:
         // 16dp horizontal slop inwards (total ~52dp from right edge) and 20dp vertical padding
@@ -551,11 +598,12 @@ class NativeFastScroller @JvmOverloads constructor(
 
     private fun calculateGrabOffset(touchY: Float) {
         val thumbTop = thumbView.translationY
-        val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(46f)
+        val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(50f)
         grabOffsetY = (touchY - thumbTop).coerceIn(0f, thumbH)
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (!isFastScrollEnabled) return false
         val scrollableH = (height - effectiveTop - effectiveBottom - thumbView.height).coerceAtLeast(1f)
         if (scrollableH <= 0f) return false
 
@@ -575,6 +623,7 @@ class NativeFastScroller @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (!isFastScrollEnabled) return super.onTouchEvent(ev)
         val scrollableH = (height - effectiveTop - effectiveBottom - thumbView.height).coerceAtLeast(1f)
         if (scrollableH <= 0f) return super.onTouchEvent(ev)
 
@@ -706,7 +755,7 @@ class NativeFastScroller @JvmOverloads constructor(
     // ── Instant O(1) Date Lookup ────────────────────────────────────────────
 
     private fun lookupDate(position: Int): String? {
-        if (position < 0) return null
+        if (!showDateBubble || position < 0) return null
 
         // 1. Explicit custom date lookup lambda
         dateLookup?.let { lookup ->
@@ -779,13 +828,16 @@ class NativeFastScroller @JvmOverloads constructor(
     }
 
     private fun applyColors() {
-        thumbView.setColors(primaryColor, onPrimaryColor)
+        thumbView.setColors(primaryColor, onPrimaryColor, surfaceContainerHighestColor)
 
         val bubbleBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dpToPx(999f)
             setColor(surfaceContainerHighestColor)
-            // Strictly NO outlines, NO borders
+            setStroke(
+                dpToPx(1f).toInt().coerceAtLeast(1),
+                androidx.core.graphics.ColorUtils.setAlphaComponent(onSurfaceColor, 48)
+            )
         }
         bubbleView.background = bubbleBg
         bubbleView.setTextColor(onSurfaceColor)
@@ -799,18 +851,21 @@ class NativeFastScroller @JvmOverloads constructor(
     private class ThumbView(context: Context) : View(context) {
         @ColorInt private var primaryColor: Int = 0xFF2196F3.toInt()
         @ColorInt private var onPrimaryColor: Int = 0xFFFFFFFF.toInt()
+        @ColorInt private var restingSurfaceColor: Int = 0xFF2E2221.toInt()
 
         private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
 
-        private val chevronPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
         }
 
-        private val chevronPath = Path()
+        private val trianglePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+        private val trianglePath = Path()
         private val pillPath = Path()
         private val cornerRadii = FloatArray(8)
         private val pillRect = RectF()
@@ -822,17 +877,21 @@ class NativeFastScroller @JvmOverloads constructor(
             updatePaints()
         }
 
-        fun setColors(@ColorInt primary: Int, @ColorInt onPrimary: Int) {
+        fun setColors(
+            @ColorInt primary: Int,
+            @ColorInt onPrimary: Int,
+            @ColorInt restingSurface: Int
+        ) {
             this.primaryColor = primary
             this.onPrimaryColor = onPrimary
+            this.restingSurfaceColor = restingSurface
             updatePaints()
             invalidate()
         }
 
         private fun updatePaints() {
-            pillPaint.color = primaryColor
-            chevronPaint.color = onPrimaryColor
-            chevronPaint.strokeWidth = dpToPx(1.75f)
+            borderPaint.strokeWidth = dpToPx(1f)
+            invalidate()
         }
 
         fun setInteracting(interacting: Boolean) {
@@ -853,7 +912,7 @@ class NativeFastScroller @JvmOverloads constructor(
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val widthPx = dpToPx(36f).toInt()
-            val heightPx = dpToPx(46f).toInt()
+            val heightPx = dpToPx(50f).toInt()
             setMeasuredDimension(widthPx, heightPx)
         }
 
@@ -862,53 +921,96 @@ class NativeFastScroller @JvmOverloads constructor(
 
             val baseWidth = dpToPx(28f)
             val expandedWidth = dpToPx(36f)
-            val baseHeight = dpToPx(38f)
-            val expandedHeight = dpToPx(46f)
+            val baseHeight = dpToPx(48f)
+            val expandedHeight = dpToPx(50f)
 
             val currentWidth = baseWidth + (expandedWidth - baseWidth) * interactionProgress
             val currentHeight = baseHeight + (expandedHeight - baseHeight) * interactionProgress
-            val cornerRadius = dpToPx(10f)
+            val leftRadius = currentHeight * 0.48f
+            val rightRadius = currentHeight * 0.14f
 
+            pillPaint.color = androidx.core.graphics.ColorUtils.blendARGB(
+                restingSurfaceColor,
+                primaryColor,
+                interactionProgress
+            )
+            pillPaint.alpha = 255
+            trianglePaint.color = androidx.core.graphics.ColorUtils.blendARGB(
+                primaryColor,
+                onPrimaryColor,
+                interactionProgress
+            )
+
+            val borderAlpha = ((1f - interactionProgress) * 97f).toInt().coerceIn(0, 255)
             val pillLeft = width.toFloat() - currentWidth
             val pillTop = (height.toFloat() - currentHeight) / 2f
             val pillRight = width.toFloat()
             val pillBottom = pillTop + currentHeight
 
-            // 1. Draw Expressive M3 handle pill: rounded on left edges, flat on right screen edges
+            // 1. Draw flush Teardrop Handle fill
             pillRect.set(pillLeft, pillTop, pillRight, pillBottom)
-            cornerRadii[0] = cornerRadius // Top-left X
-            cornerRadii[1] = cornerRadius // Top-left Y
-            cornerRadii[2] = 0f           // Top-right X (flat against screen edge)
-            cornerRadii[3] = 0f           // Top-right Y
-            cornerRadii[4] = 0f           // Bottom-right X (flat against screen edge)
-            cornerRadii[5] = 0f           // Bottom-right Y
-            cornerRadii[6] = cornerRadius // Bottom-left X
-            cornerRadii[7] = cornerRadius // Bottom-left Y
+            cornerRadii[0] = leftRadius
+            cornerRadii[1] = leftRadius
+            cornerRadii[2] = rightRadius
+            cornerRadii[3] = rightRadius
+            cornerRadii[4] = rightRadius
+            cornerRadii[5] = rightRadius
+            cornerRadii[6] = leftRadius
+            cornerRadii[7] = leftRadius
 
             pillPath.reset()
             pillPath.addRoundRect(pillRect, cornerRadii, Path.Direction.CW)
             canvas.drawPath(pillPath, pillPaint)
 
-            // 2. Draw unfolding chevrons icon with increased gap between arrows
+            // 2. Subtle accent outline at rest, clipped cleanly along flush right edge
+            if (borderAlpha > 0) {
+                borderPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(primaryColor, borderAlpha)
+                val borderStroke = borderPaint.strokeWidth
+                val halfStroke = borderStroke / 2f
+                pillRect.set(
+                    pillLeft + halfStroke,
+                    pillTop + halfStroke,
+                    pillRight + borderStroke,
+                    pillBottom - halfStroke
+                )
+                cornerRadii[0] = (leftRadius - halfStroke).coerceAtLeast(0f)
+                cornerRadii[1] = cornerRadii[0]
+                cornerRadii[2] = 0f
+                cornerRadii[3] = 0f
+                cornerRadii[4] = 0f
+                cornerRadii[5] = 0f
+                cornerRadii[6] = cornerRadii[0]
+                cornerRadii[7] = cornerRadii[0]
+
+                pillPath.reset()
+                pillPath.addRoundRect(pillRect, cornerRadii, Path.Direction.CW)
+                canvas.save()
+                canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+                canvas.drawPath(pillPath, borderPaint)
+                canvas.restore()
+            }
+
+            // 3. Draw crisp solid Up and Down triangles
             val centerX = pillLeft + currentWidth / 2f + dpToPx(1f)
             val centerY = pillTop + currentHeight / 2f
+            val halfW = dpToPx(4.4f + 0.5f * interactionProgress)
+            val triH = dpToPx(4.6f + 0.4f * interactionProgress)
+            val gap = dpToPx(3.6f + 0.8f * interactionProgress)
 
-            val arrowHalfW = dpToPx(3.75f + 0.5f * interactionProgress)
-            val arrowH = dpToPx(2.5f)
-            val arrowGap = dpToPx(5.0f)
+            trianglePath.reset()
+            // Up triangle
+            trianglePath.moveTo(centerX, centerY - gap - triH)
+            trianglePath.lineTo(centerX - halfW, centerY - gap)
+            trianglePath.lineTo(centerX + halfW, centerY - gap)
+            trianglePath.close()
 
-            chevronPath.reset()
-            // Up chevron
-            chevronPath.moveTo(centerX - arrowHalfW, centerY - arrowGap)
-            chevronPath.lineTo(centerX, centerY - arrowGap - arrowH)
-            chevronPath.lineTo(centerX + arrowHalfW, centerY - arrowGap)
+            // Down triangle
+            trianglePath.moveTo(centerX, centerY + gap + triH)
+            trianglePath.lineTo(centerX - halfW, centerY + gap)
+            trianglePath.lineTo(centerX + halfW, centerY + gap)
+            trianglePath.close()
 
-            // Down chevron
-            chevronPath.moveTo(centerX - arrowHalfW, centerY + arrowGap)
-            chevronPath.lineTo(centerX, centerY + arrowGap + arrowH)
-            chevronPath.lineTo(centerX + arrowHalfW, centerY + arrowGap)
-
-            canvas.drawPath(chevronPath, chevronPaint)
+            canvas.drawPath(trianglePath, trianglePaint)
         }
 
         private fun dpToPx(dp: Float): Float =
@@ -975,101 +1077,5 @@ fun NativeFastScrollerOverlay(
             }
             scroller.totalEstimatedItems = totalEstimatedItems
         }
-    )
-}
-
-/**
- * All-in-one container that hosts both the [RecyclerView] and the attached [NativeFastScroller]
- * together cleanly within a single [AndroidView].
- */
-@Composable
-fun NativeFastScrollerContainer(
-    modifier: Modifier = Modifier,
-    items: List<NativeTimelineItem>? = null,
-    dateLookup: ((position: Int) -> String?)? = null,
-    totalEstimatedItems: Int? = null,
-    primaryColor: Color = MaterialTheme.colorScheme.primary,
-    onPrimaryColor: Color = MaterialTheme.colorScheme.onPrimary,
-    surfaceContainerHighestColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    onSurfaceColor: Color = MaterialTheme.colorScheme.onSurface,
-    factory: (Context) -> RecyclerView,
-    update: ((RecyclerView) -> Unit)? = null
-) {
-    val primaryArgb = primaryColor.toArgb()
-    val onPrimaryArgb = onPrimaryColor.toArgb()
-    val surfaceContainerHighestArgb = surfaceContainerHighestColor.toArgb()
-    val onSurfaceArgb = onSurfaceColor.toArgb()
-
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            val scroller = NativeFastScroller(context)
-            scroller.setThemeColors(
-                primary = primaryArgb,
-                onPrimary = onPrimaryArgb,
-                surfaceContainerHighest = surfaceContainerHighestArgb,
-                onSurface = onSurfaceArgb
-            )
-            val rv = factory(context)
-            scroller.addView(
-                rv,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            )
-            scroller.attachRecyclerView(rv, dateLookup)
-            if (items != null) {
-                scroller.timelineItems = items
-            }
-            scroller.totalEstimatedItems = totalEstimatedItems
-            scroller
-        },
-        update = { scroller ->
-            scroller.setThemeColors(
-                primary = primaryArgb,
-                onPrimary = onPrimaryArgb,
-                surfaceContainerHighest = surfaceContainerHighestArgb,
-                onSurface = onSurfaceArgb
-            )
-            if (items != null) {
-                scroller.timelineItems = items
-            }
-            if (dateLookup != null) {
-                scroller.dateLookup = dateLookup
-            }
-            scroller.totalEstimatedItems = totalEstimatedItems
-            scroller.attachedRecyclerView?.let { rv ->
-                update?.invoke(rv)
-            }
-        }
-    )
-}
-
-/**
- * Convenient alias for [NativeFastScrollerOverlay].
- */
-@Composable
-fun NativeFastScrollerView(
-    modifier: Modifier = Modifier,
-    recyclerView: RecyclerView? = null,
-    items: List<NativeTimelineItem>? = null,
-    dateLookup: ((position: Int) -> String?)? = null,
-    totalEstimatedItems: Int? = null,
-    primaryColor: Color = MaterialTheme.colorScheme.primary,
-    onPrimaryColor: Color = MaterialTheme.colorScheme.onPrimary,
-    surfaceContainerHighestColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    onSurfaceColor: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    NativeFastScrollerOverlay(
-        recyclerView = recyclerView,
-        modifier = modifier,
-        items = items,
-        dateLookup = dateLookup,
-        totalEstimatedItems = totalEstimatedItems,
-        primaryColor = primaryColor,
-        onPrimaryColor = onPrimaryColor,
-        surfaceContainerHighestColor = surfaceContainerHighestColor,
-        onSurfaceColor = onSurfaceColor
     )
 }

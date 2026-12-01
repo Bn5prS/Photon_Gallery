@@ -81,7 +81,9 @@
     <string name="settings_title">設定</string>
     <string name="category_general">一般</string>
     <string name="category_theme_display">主題與顯示</string>
-    <string name="category_layout_navigation">版面與導覽</string>
+    <string name="category_timeline_albums">時間軸與相簿</string>
+    <string name="category_nav_toolbars">導覽與工具列</string>
+    <string name="category_media_viewer">媒體檢視器</string>
     <string name="category_security_privacy">安全性與隱私權</string>
     <string name="category_about">關於</string>
 
@@ -151,8 +153,10 @@
     <string name="tool_sub_duplicates">重複項目</string>
     <string name="action_show_all">顯示全部</string>
     <string name="settings_category_theme_sub">主題、配色、AMOLED 純黑與顯示偏好設定</string>
-    <string name="settings_category_layout_sub">格線欄數、導覽列樣式與相簿造型</string>
-    <string name="settings_category_general_sub">相簿顯示、觸覺回饋、影片自動播放與刪除確認</string>
+    <string name="settings_category_timeline_albums_sub">格線欄數、照片堆疊、回憶與相簿顯示</string>
+    <string name="settings_category_nav_toolbars_sub">導覽列樣式、啟動分頁與自訂工具列</string>
+    <string name="settings_category_media_viewer_sub">背景模糊、縮放導覽器、Ultra HDR 與自動播放</string>
+    <string name="settings_category_general_sub">資源回收筒規則、觸覺回饋、語言與備份還原</string>
     <string name="settings_category_smart_search_sub">AI 語意搜尋、臉孔分群與文字辨識</string>
     <string name="settings_category_privacy_sub">中繼資料清除、刪除規則與資料控管</string>
     <string name="settings_category_about_sub">應用程式資訊、更新、維護者與開源授權</string>
@@ -406,7 +410,6 @@
     <string name="setting_use_system_font_title">使用系統字型</string>
     <string name="setting_use_system_font_sub">使用裝置預設字型，取代 Photon 的自訂靈動排版字型</string>
     <string name="setting_timeline_grid_title">時間軸版面與格線</string>
-    <string name="setting_date_header_align">日期標題對齊方式</string>
     <string name="setting_grid_style_title">主圖庫格線樣式</string>
     <string name="setting_grid_style_sub">選擇主時間軸中相片與影片的排列方式</string>
     <string name="setting_grid_items_per_row">每列顯示數量</string>
@@ -518,6 +521,19 @@
     <string name="dialog_restore_items_msg">要從垃圾桶還原這 %1$d 個項目嗎？</string>
     <string name="dialog_delete_perm_title">永久刪除</string>
     <string name="dialog_delete_perm_msg">確定要永久刪除這 %1$d 個項目嗎？此動作無法復原。</string>
+    <string name="action_empty_trash">清空垃圾桶</string>
+    <string name="dialog_empty_trash_title">清空垃圾桶？</string>
+    <string name="dialog_empty_trash_msg">確定要永久刪除垃圾桶中的全部 %1$d 個項目嗎？此動作無法復原。</string>
+    <string name="sort_by_header">排序方式</string>
+    <string name="sort_cat_date">日期</string>
+    <string name="sort_dir_newest">由新到舊</string>
+    <string name="sort_dir_oldest">由舊到新</string>
+    <string name="sort_dir_largest">由大到小</string>
+    <string name="sort_dir_smallest">由小到大</string>
+    <string name="sort_dir_most">項目最多</string>
+    <string name="sort_dir_fewest">項目最少</string>
+    <string name="search_pill_offline_ai">嘗試離線場景搜尋</string>
+    <string name="setting_footer_private_on_device" formatted="false">100% 本機與隱私保護</string>
     <string name="dialog_multi_trash_msg">要將這 %1$d 個項目移至垃圾桶嗎？</string>
     <string name="search_empty_title">搜尋相片與影片</string>
     <string name="search_empty_subtitle">可依檔案名稱、格式、相簿、日期、相片中的文字或描述畫面場景進行搜尋。</string>
@@ -531,8 +547,6 @@
     <string name="sort_name_z_to_a_short">名稱（Z 到 A）</string>
     <string name="sort_count_most">項目數量（由多到少）</string>
     <string name="sort_count_least">項目數量（由少到多）</string>
-    <string name="align_left">靠左對齊</string>
-    <string name="align_center">置中對齊</string>
     <string name="layout_standard">標準格線</string>
     <string name="layout_editorial_mosaic">雜誌拼貼</string>
     <string name="dialog_clear_face_title">清除臉孔索引</string>
@@ -855,8 +869,6 @@
     <string name="setting_palette_custom_active">已啟用自訂色彩</string>
     <string name="setting_typography_title">字型與排版</string>
     <string name="setting_corner_radius_dp">%1$d dp</string>
-    <string name="setting_date_align_left_desc">時間軸日期標題與懸浮捲動標籤採用靠左對齊</string>
-    <string name="setting_date_align_center_desc">時間軸日期標題與懸浮捲動標籤採用置中對齊</string>
     <string name="setting_default_startup_tab">預設啟動分頁</string>
     <string name="setting_default_startup_tab_sub">選擇開啟 Photon Gallery 時優先顯示的分頁</string>
     <string name="setting_media_viewer_playback_title">媒體檢視器與播放</string>

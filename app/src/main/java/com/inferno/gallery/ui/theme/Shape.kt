@@ -65,30 +65,6 @@ val ShapeEdgeTop: Shape = RoundedCornerShape(
     bottomStart = 0.dp, bottomEnd = 0.dp
 )
 
-/** Bottom-only rounding — top sheets, notification trays. */
-val ShapeEdgeBottom: Shape = RoundedCornerShape(
-    topStart = 0.dp, topEnd = 0.dp,
-    bottomStart = 28.dp, bottomEnd = 28.dp
-)
-
-/** Start-only rounding — end-anchored navigation drawers (RTL-aware). */
-val ShapeEdgeStart: Shape = RoundedCornerShape(
-    topStart = 28.dp, topEnd = 0.dp,
-    bottomStart = 28.dp, bottomEnd = 0.dp
-)
-
-/** End-only rounding — start-anchored navigation drawers (RTL-aware). */
-val ShapeEdgeEnd: Shape = RoundedCornerShape(
-    topStart = 0.dp, topEnd = 28.dp,
-    bottomStart = 0.dp, bottomEnd = 28.dp
-)
-
-/** Large top rounding (48dp) — highly rounded bottom sheets / modals. */
-val ShapeEdgeTopLarge: Shape = RoundedCornerShape(
-    topStart = 48.dp, topEnd = 48.dp,
-    bottomStart = 0.dp, bottomEnd = 0.dp
-)
-
 /**
  * Calculates connected segmented button shapes matching concentric stadium capsule geometry:
  * - Start tile: Outer corner follows concentric capsule curve, inner corner has subtle radius.
