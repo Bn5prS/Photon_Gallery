@@ -312,7 +312,7 @@
     <string name="setting_strip_metadata_sub">Elimina GPS, modelo de cámara, fecha, zona horaria y datos del autor al compartir</string>
     <string name="setting_excluded_folders_title">Carpetas excluidas</string>
     <string name="setting_folder_visibility_title">Visibilidad de carpetas</string>
-    <string name="setting_excluded_folders_desc">Las carpetas excluidas no aparecerán en la pestaña Fotos ni en la cuadrícula de Álbumes. Todavía puedes acceder a ellas mediante la búsqueda.</string>
+    <string name="setting_excluded_folders_desc">Las carpetas excluidas se ocultan de Fotos, Álbumes y la búsqueda. Puedes volver a mostrarlas aquí en cualquier momento.</string>
     <string name="about_developer">DESARROLLADOR</string>
     <string name="about_creator_maintainer">Mantenedor principal</string>
     <string name="about_star_project">Dar una estrella al proyecto</string>

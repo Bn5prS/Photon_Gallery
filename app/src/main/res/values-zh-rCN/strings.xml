@@ -356,7 +356,7 @@
     <string name="exif_strip_button_label">清除 EXIF 元数据</string>
     <string name="setting_excluded_folders_title">已排除的文件夹</string>
     <string name="setting_folder_visibility_title">文件夹可见性</string>
-    <string name="setting_excluded_folders_desc">被排除的文件夹不会出现在“照片”标签页或“相册”网格中，但仍可通过搜索访问。</string>
+    <string name="setting_excluded_folders_desc">被排除的文件夹会从“照片”、“相册”和“搜索”中隐藏，你可以随时在此处恢复显示。</string>
     <string name="about_developer">开发者</string>
     <string name="about_creator_maintainer">作者与主要维护者</string>
     <string name="about_star_project">点亮 Star</string>
