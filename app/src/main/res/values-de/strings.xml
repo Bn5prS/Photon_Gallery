@@ -573,4 +573,5 @@ Neue Gesichter können erst nach erneutem Download erkannt werden. Vorhandene Pe
     <string name="toast_vault_restored">In Galerie wiederhergestellt</string>
     <string name="toast_vault_deleted">Dauerhaft gelöscht</string>
     <string name="toast_select_at_least_two_photos">Wählen Sie mindestens 2 Fotos aus</string>
+    <string name="toast_share_strip_failed">Metadaten konnten nicht sicher entfernt werden; Teilen zum Schutz Ihrer Privatsphäre abgebrochen</string>
 </resources>

@@ -573,4 +573,5 @@ Vous ne pourrez plus détecter de nouveaux visages sans le retélécharger. Les 
     <string name="toast_vault_restored">Restauré dans la galerie</string>
     <string name="toast_vault_deleted">Supprimé définitivement</string>
     <string name="toast_select_at_least_two_photos">Sélectionnez au moins 2 photos</string>
+    <string name="toast_share_strip_failed">Impossible de supprimer les métadonnées en toute sécurité ; partage annulé pour protéger votre vie privée</string>
 </resources>

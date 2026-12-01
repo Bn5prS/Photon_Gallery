@@ -17,7 +17,7 @@ fun encodeNavUriList(uris: List<String>): String {
     if (uris.isEmpty()) return ""
     val joined = uris.filter { it.isNotBlank() }.joinToString("|")
     if (joined.isEmpty()) return ""
-    return Base64.getUrlEncoder().encodeToString(joined.toByteArray(Charsets.UTF_8))
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(joined.toByteArray(Charsets.UTF_8))
 }
 
 /**

@@ -573,4 +573,5 @@ Você não poderá detectar novos rostos até baixá-lo novamente. As pessoas e 
     <string name="toast_vault_restored">Restaurado para a galeria</string>
     <string name="toast_vault_deleted">Excluído permanentemente</string>
     <string name="toast_select_at_least_two_photos">Selecione pelo menos 2 fotos</string>
+    <string name="toast_share_strip_failed">Não foi possível remover os metadados com segurança; compartilhamento cancelado para proteger sua privacidade</string>
 </resources>

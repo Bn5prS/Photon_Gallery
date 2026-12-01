@@ -573,4 +573,5 @@ No podrás escanear ni agrupar rostros nuevos hasta que lo descargues de nuevo. 
     <string name="toast_vault_restored">Restaurado a la galería</string>
     <string name="toast_vault_deleted">Eliminado permanentemente</string>
     <string name="toast_select_at_least_two_photos">Selecciona al menos 2 fotos</string>
+    <string name="toast_share_strip_failed">No se pudieron eliminar los metadatos de forma segura; se canceló el envío para proteger tu privacidad</string>
 </resources>

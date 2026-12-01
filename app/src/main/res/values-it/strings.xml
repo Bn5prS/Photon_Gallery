@@ -775,4 +775,5 @@
     <string name="stack_delete_warning_multi_permanent">Include pile di foto (%1$d) per un totale di %2$d foto. Tutte le foto verranno eliminate definitivamente.</string>
     <string name="stack_delete_warning_multi_mixed_trash">Include pile di foto (%1$d) con %2$d foto in totale. Tutte le foto selezionate (%3$d) verranno spostate nel cestino.</string>
     <string name="stack_delete_warning_multi_mixed_permanent">Include pile di foto (%1$d) con %2$d foto in totale. Tutte le foto selezionate (%3$d) verranno eliminate definitivamente.</string>
+    <string name="toast_share_strip_failed">Impossibile rimuovere i metadati in modo sicuro; condivisione annullata per proteggere la tua privacy</string>
 </resources>

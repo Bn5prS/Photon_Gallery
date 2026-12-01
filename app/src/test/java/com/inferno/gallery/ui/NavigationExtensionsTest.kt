@@ -30,6 +30,7 @@ class NavigationExtensionsTest {
         val encoded = encodeNavUriList(uris)
         assertFalse("Encoded route argument must not contain slashes", encoded.contains("/"))
         assertFalse("Encoded route argument must not contain commas", encoded.contains(","))
+        assertFalse("Encoded route argument must not contain padding '='", encoded.contains("="))
         assertEquals(uris, decodeNavUriList(encoded))
     }
 
