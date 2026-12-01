@@ -1,0 +1,47 @@
+name: Update README Badges
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-readme-badges
+  cancel-in-progress: false
+
+jobs:
+  update-badges:
+    name: Refresh Stars, Downloads & Version Badges
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Update badge SVGs and README metadata
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python .github/scripts/update_badge_counts.py
+
+      - name: Commit and push if changed
+        run: |
+          if git diff --quiet -- assets/readme README.md && [ -z "$(git ls-files --others --exclude-standard -- assets/readme)" ]; then
+            echo "Badge counts unchanged; skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/readme README.md
+          git commit -m "update readme"
+          git push
