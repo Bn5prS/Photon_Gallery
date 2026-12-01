@@ -1213,17 +1213,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val matchedByUri = database.mediaDao().getMediaByUrisList(uriStrings)
+            val matchedByUri = database.mediaDao().getMediaByUrisListChunked(uriStrings)
             val matchedIds = matchedByUri.map { it.id }.toMutableSet()
             if (matchedIds.size < uriStrings.size) {
                 val fallbackIds = uriStrings.mapNotNull { uri ->
                     uri.substringAfterLast('/').toLongOrNull()
                 }.filter { it !in matchedIds }
                 if (fallbackIds.isNotEmpty()) {
-                    database.mediaDao().getMediaByIdsList(fallbackIds).forEach { matchedIds.add(it.id) }
+                    database.mediaDao().getMediaByIdsListChunked(fallbackIds).forEach { matchedIds.add(it.id) }
                 }
             }
-            val entities = if (matchedIds.isEmpty()) emptyList() else database.mediaDao().getMediaByIdsList(matchedIds.toList())
+            val entities = if (matchedIds.isEmpty()) emptyList() else database.mediaDao().getMediaByIdsListChunked(matchedIds.toList())
             val eligiblePhotoIds = entities
                 .filter { !it.isVideo && !it.bucketName.equals("Trash", ignoreCase = true) }
                 .map { it.id }
@@ -1256,7 +1256,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun getStackMemberItems(memberIds: List<Long>): List<GalleryItem> = withContext(Dispatchers.IO) {
         if (memberIds.isEmpty()) return@withContext emptyList()
-        val entities = database.mediaDao().getMediaByIdsList(memberIds).associateBy { it.id }
+        val entities = database.mediaDao().getMediaByIdsListChunked(memberIds).associateBy { it.id }
         memberIds.mapNotNull { id ->
             val entity = entities[id] ?: return@mapNotNull null
             val uri = Uri.parse(entity.uriString)
@@ -3565,7 +3565,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                                     val matchMap = matched.associateBy { it.mediaId }
                                     val matchedIds = matched.map { it.mediaId }
                                     withContext(Dispatchers.IO) {
-                                        val entitiesMap = database.mediaDao().getMediaByIdsList(matchedIds).associateBy { it.id }
+                                        val entitiesMap = database.mediaDao().getMediaByIdsListChunked(matchedIds).associateBy { it.id }
                                         val orderedEntities = matchedIds.mapNotNull { entitiesMap[it] }
                                             .filter {
                                                 !currentExcluded.contains(it.bucketName) &&

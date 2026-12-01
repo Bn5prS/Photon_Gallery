@@ -20,6 +20,12 @@ interface VaultDao {
     @Query("SELECT * FROM vault_media WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<Long>): List<VaultMediaEntity>
 
+    @androidx.room.Transaction
+    suspend fun getByIdsChunked(ids: List<Long>): List<VaultMediaEntity> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.distinct().chunked(500).flatMap { getByIds(it) }
+    }
+
     @Query("SELECT * FROM vault_media ORDER BY dateHidden DESC")
     suspend fun getAll(): List<VaultMediaEntity>
 
@@ -37,4 +43,10 @@ interface VaultDao {
 
     @Query("DELETE FROM vault_media WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    @androidx.room.Transaction
+    suspend fun deleteByIdsChunked(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.distinct().chunked(500).forEach { deleteByIds(it) }
+    }
 }

@@ -764,8 +764,13 @@ object DatabaseProvider {
     ) = withContext(Dispatchers.IO) {
         if (mediaIds.isEmpty()) return@withContext
         val rawDb = db.openHelper.writableDatabase
-        val placeholders = mediaIds.joinToString(",") { "?" }
-        rawDb.execSQL("DELETE FROM image_fts WHERE mediaId IN ($placeholders)", mediaIds.map { it.toString() }.toTypedArray())
+        mediaIds.distinct().chunked(500).forEach { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            rawDb.execSQL(
+                "DELETE FROM image_fts WHERE mediaId IN ($placeholders)",
+                chunk.map { it.toString() }.toTypedArray()
+            )
+        }
     }
 
     private val monthMap = mapOf(

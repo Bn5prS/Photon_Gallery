@@ -195,8 +195,25 @@ interface MediaDao {
 
     @androidx.room.Transaction
     suspend fun deleteByIdsChunked(ids: List<Long>) {
-        ids.chunked(500).forEach { chunk ->
+        if (ids.isEmpty()) return
+        ids.distinct().chunked(500).forEach { chunk ->
             deleteByIds(chunk)
+        }
+    }
+
+    @androidx.room.Transaction
+    suspend fun getMediaByIdsListChunked(ids: List<Long>): List<CoreMediaEntity> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.distinct().chunked(500).flatMap { chunk ->
+            getMediaByIdsList(chunk)
+        }
+    }
+
+    @androidx.room.Transaction
+    suspend fun getMediaByUrisListChunked(uris: List<String>): List<CoreMediaEntity> {
+        if (uris.isEmpty()) return emptyList()
+        return uris.distinct().chunked(500).flatMap { chunk ->
+            getMediaByUrisList(chunk)
         }
     }
 
@@ -215,6 +232,14 @@ interface MediaDao {
 
     @Query("UPDATE core_media SET is_indexed_ocr = 1 WHERE id IN (:ids)")
     suspend fun markOcrIndexed(ids: List<Long>)
+
+    @androidx.room.Transaction
+    suspend fun markOcrIndexedChunked(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.distinct().chunked(500).forEach { chunk ->
+            markOcrIndexed(chunk)
+        }
+    }
 
     @Query("UPDATE core_media SET is_indexed_ocr = 0")
     suspend fun resetOcrIndexStatus()

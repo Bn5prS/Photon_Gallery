@@ -135,4 +135,27 @@ class SearchFilterQueryBuilderTest {
         assertTrue(built.sql.contains("mvimg_%"))
         assertEquals(listOf<Any>(1500), built.args)
     }
+
+    @Test
+    fun buildFilteredMediaQuery_staysBelowSqliteBindVariableLimitForHugeIdSets() {
+        val largeFavs = (1L..1200L).toSet()
+        val largeCandidates = (500L..1700L).toList()
+        val largeAlbums = (1..500).map { "Album_$it" }.toSet()
+
+        val built = SearchFilterQueryBuilder.buildFilteredMediaQuery(
+            filters = SearchFilterState(
+                mediaType = SearchMediaTypeFilter.FAVORITES,
+                albumNames = largeAlbums,
+                locationName = "Tokyo"
+            ),
+            excludedBuckets = (1..300).map { "Excluded_$it" }.toSet(),
+            favoriteIds = largeFavs,
+            candidateIds = largeCandidates,
+            limit = 600
+        )
+
+        assertTrue("Bind args (${built.args.size}) must remain below SQLite 999 limit", built.args.size <= 900)
+        assertEquals(built.args.size, built.sql.count { it == '?' })
+        assertTrue("Large album list should chunk OR groups", built.sql.contains(" OR cm.bucketName IN ("))
+    }
 }

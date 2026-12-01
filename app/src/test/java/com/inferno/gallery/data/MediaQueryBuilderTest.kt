@@ -1,5 +1,6 @@
 package com.inferno.gallery.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -112,5 +113,41 @@ class MediaQueryBuilderTest {
             "Expected CASE ordering for smart search relevance",
             orderClause.contains("ORDER BY CASE cm.id WHEN 501 THEN 0 WHEN 502 THEN 1 ELSE 2 END, cm.id DESC")
         )
+    }
+
+    @Test
+    fun testLargeIdListsAreChunkedBelowSqliteLimit() {
+        val largeIds = (1L..1200L).map { it.toString() }
+        val textQuery = MediaQueryBuilder.buildMediaConditions(
+            bucket = BucketNames.SEARCH_TEXT,
+            filterIndex = 0,
+            ftsIds = largeIds
+        )
+        val idCondition = textQuery.conditions.first { it.contains("cm.id IN") }
+        assertTrue("Multiple IN clauses should be OR-joined", idCondition.contains(" OR cm.id IN ("))
+        val inClauseCount = Regex("""cm\.id IN \(""").findAll(idCondition).count()
+        assertEquals("Expected 3 chunks of <=450 items for 1200 IDs", 3, inClauseCount)
+
+        val favQuery = MediaQueryBuilder.buildMediaConditions(
+            bucket = BucketNames.CAMERA,
+            filterIndex = 0,
+            favIds = largeIds.toSet(),
+            albumMediaFilter = AlbumMediaFilter.FAVORITES
+        )
+        val favCondition = favQuery.conditions.first { it.contains("cm.id IN") }
+        assertTrue("Album FAVORITES filter should chunk large ID sets", favCondition.contains(" OR cm.id IN ("))
+    }
+
+    @Test
+    fun testLargeExcludedFoldersListIsChunked() {
+        val excluded = (1..950).map { "Folder_$it" }.toSet()
+        val query = MediaQueryBuilder.buildMediaConditions(
+            bucket = BucketNames.ALL,
+            filterIndex = 0,
+            excluded = excluded
+        )
+        val notInConditions = query.conditions.filter { it.startsWith("cm.bucketName NOT IN (") }
+        assertEquals("Expected 3 chunked NOT IN clauses for 950 excluded folders", 3, notInConditions.size)
+        assertEquals(950, query.args.size)
     }
 }

@@ -11,7 +11,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.inferno.gallery.R
 import com.inferno.gallery.data.MediaUriUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,16 +78,59 @@ object ShareUtils {
         return computeSharedMimeType(uris.map { resolveMimeType(context, it) })
     }
 
+    /**
+     * Runs [stripper] against [tempRawFile] into [cleanFile] and returns [cleanFile] only when
+     * metadata removal succeeded and produced a non-empty output file. Otherwise deletes any
+     * partial [cleanFile] and returns null — never returning [tempRawFile].
+     */
+    internal fun stripTempFileToCleanFile(
+        tempRawFile: File,
+        cleanFile: File,
+        mimeType: String,
+        stripper: (File, File, String) -> Boolean = MetadataStripper::strip
+    ): File? {
+        if (!tempRawFile.exists() || tempRawFile.length() == 0L) {
+            cleanFile.delete()
+            return null
+        }
+        val stripped = try {
+            stripper(tempRawFile, cleanFile, mimeType)
+        } catch (_: Throwable) {
+            false
+        }
+        return if (stripped && cleanFile.exists() && cleanFile.length() > 0L) {
+            cleanFile
+        } else {
+            cleanFile.delete()
+            null
+        }
+    }
+
+    private fun extensionForMimeType(mimeType: String): String = when {
+        mimeType.contains("png", true) -> "png"
+        mimeType.contains("webp", true) -> "webp"
+        mimeType.contains("heic", true) || mimeType.contains("heif", true) -> "heic"
+        mimeType.contains("gif", true) -> "gif"
+        mimeType.startsWith("video/", true) -> when {
+            mimeType.contains("mp4", true) -> "mp4"
+            mimeType.contains("3gp", true) -> "3gp"
+            mimeType.contains("mkv", true) -> "mkv"
+            mimeType.contains("quicktime", true) -> "mov"
+            else -> "mp4"
+        }
+        else -> "jpg"
+    }
+
     suspend fun shareMedia(
         context: Context,
         uris: List<Uri>,
         stripMetadata: Boolean
-    ) {
+    ): Boolean {
         val validUris = uris.filterNotNull()
-        if (validUris.isEmpty()) return
+        if (validUris.isEmpty()) return false
 
         val urisToShare: List<Uri> = if (stripMetadata) {
-            withContext(Dispatchers.IO) {
+            val strippedResult = withContext(Dispatchers.IO) {
                 val shareDir = File(context.cacheDir, "shared_images").also { it.mkdirs() }
                 // Housekeeping: remove old temporary share files older than 24h
                 try {
@@ -95,59 +140,84 @@ object ShareUtils {
                     }
                 } catch (_: Exception) {}
 
-                validUris.mapIndexed { idx, rawUri ->
+                val preparedUris = ArrayList<Uri>(validUris.size)
+                val createdCleanFiles = ArrayList<File>(validUris.size)
+                var stripFailed = false
+
+                for ((idx, rawUri) in validUris.withIndex()) {
                     val uri = MediaUriUtils.normalizeMediaUri(rawUri)
+                    val mimeType = resolveMimeType(context, uri)
+                    val extension = extensionForMimeType(mimeType)
+                    val timeStamp = System.currentTimeMillis()
+                    val tempRawFile = File(shareDir, "raw_${timeStamp}_$idx.$extension")
+                    val cleanFile = File(shareDir, "share_${timeStamp}_$idx.$extension")
+
                     try {
-                        val mimeType = resolveMimeType(context, uri)
-                        val extension = when {
-                            mimeType.contains("png", true) -> "png"
-                            mimeType.contains("webp", true) -> "webp"
-                            mimeType.contains("heic", true) || mimeType.contains("heif", true) -> "heic"
-                            mimeType.contains("gif", true) -> "gif"
-                            mimeType.startsWith("video/", true) -> {
-                                when {
-                                    mimeType.contains("mp4", true) -> "mp4"
-                                    mimeType.contains("3gp", true) -> "3gp"
-                                    mimeType.contains("mkv", true) -> "mkv"
-                                    mimeType.contains("quicktime", true) -> "mov"
-                                    else -> "mp4"
-                                }
-                            }
-                            else -> "jpg"
-                        }
-
-                        val timeStamp = System.currentTimeMillis()
-                        val tempRawFile = File(shareDir, "raw_${timeStamp}_$idx.$extension")
-                        val cleanFile = File(shareDir, "share_${timeStamp}_$idx.$extension")
-
-                        context.contentResolver.openInputStream(uri)?.use { input ->
+                        val copied = context.contentResolver.openInputStream(uri)?.use { input ->
                             tempRawFile.outputStream().use { output -> input.copyTo(output) }
-                        }
+                            true
+                        } ?: false
 
-                        val stripped = MetadataStripper.strip(tempRawFile, cleanFile, mimeType)
-                        val fileToShare = if (stripped && cleanFile.exists() && cleanFile.length() > 0L) {
-                            try { tempRawFile.delete() } catch (_: Exception) {}
-                            cleanFile
+                        val sanitizedFile = if (copied) {
+                            stripTempFileToCleanFile(tempRawFile, cleanFile, mimeType)
                         } else {
-                            tempRawFile
+                            cleanFile.delete()
+                            null
                         }
 
-                        FileProvider.getUriForFile(
-                            context,
-                            "${context.packageName}.fileprovider",
-                            fileToShare
+                        if (sanitizedFile == null) {
+                            stripFailed = true
+                            break
+                        }
+
+                        createdCleanFiles.add(sanitizedFile)
+                        preparedUris.add(
+                            FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                sanitizedFile
+                            )
                         )
                     } catch (e: Exception) {
                         android.util.Log.e("ShareUtils", "Failed to strip metadata for $uri", e)
-                        uri
+                        cleanFile.delete()
+                        stripFailed = true
+                        break
+                    } finally {
+                        try {
+                            tempRawFile.delete()
+                        } catch (_: Exception) {}
                     }
                 }
+
+                if (stripFailed) {
+                    createdCleanFiles.forEach { file ->
+                        try {
+                            file.delete()
+                        } catch (_: Exception) {}
+                    }
+                    null
+                } else {
+                    preparedUris
+                }
             }
+
+            if (strippedResult == null) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.toast_share_strip_failed),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                return false
+            }
+            strippedResult
         } else {
             validUris.map { MediaUriUtils.normalizeMediaUri(it) }
         }
 
-        if (urisToShare.isEmpty()) return
+        if (urisToShare.isEmpty()) return false
 
         val effectiveMimeType = if (urisToShare.size == 1) {
             resolveMimeType(context, urisToShare.first())
@@ -184,7 +254,7 @@ object ShareUtils {
 
         val hostActivity = findActivity(context)
         // Intent.createChooser automatically migrates target ClipData and URI grant flags.
-        val chooser = Intent.createChooser(intent, "Share via").apply {
+        val chooser = Intent.createChooser(intent, context.getString(R.string.action_share)).apply {
             if (hostActivity == null) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -217,10 +287,12 @@ object ShareUtils {
             }
         }
 
-        try {
+        return try {
             (hostActivity ?: context).startActivity(chooser)
+            true
         } catch (e: ActivityNotFoundException) {
             android.util.Log.e("ShareUtils", "No activity found to handle share chooser", e)
+            false
         }
     }
 }

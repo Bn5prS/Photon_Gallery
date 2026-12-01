@@ -169,6 +169,54 @@ object SearchFilterQueryBuilder {
         }
     }
 
+    private const val SQL_IN_CHUNK_SIZE = 400
+    // Keep total '?' host parameters safely below SQLite's SQLITE_MAX_VARIABLE_NUMBER (999).
+    private const val MAX_BIND_PARAMS = 900
+
+    private fun appendChunkedStringInCondition(
+        conditions: MutableList<String>,
+        args: MutableList<Any>,
+        values: Collection<String>,
+        clauseForPlaceholders: (String) -> String
+    ) {
+        val sorted = values.distinct().sorted()
+        if (sorted.isEmpty()) return
+        val chunks = sorted.chunked(SQL_IN_CHUNK_SIZE)
+        val groupSql = chunks.joinToString(" OR ") { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            args.addAll(chunk)
+            clauseForPlaceholders(placeholders)
+        }
+        conditions.add(if (chunks.size == 1) groupSql else "($groupSql)")
+    }
+
+    private fun appendNumericIdInCondition(
+        conditions: MutableList<String>,
+        args: MutableList<Any>,
+        ids: Collection<Long>,
+        reservedTrailingArgs: Int
+    ) {
+        val sortedIds = ids.distinct().sorted()
+        if (sortedIds.isEmpty()) {
+            conditions.add("1 = 0")
+            return
+        }
+        val chunks = sortedIds.chunked(SQL_IN_CHUNK_SIZE)
+        val remainingBindBudget = (MAX_BIND_PARAMS - args.size - reservedTrailingArgs).coerceAtLeast(0)
+        val useBindArgs = sortedIds.size <= remainingBindBudget
+        val groupSql = chunks.joinToString(" OR ") { chunk ->
+            if (useBindArgs) {
+                val placeholders = chunk.joinToString(",") { "?" }
+                args.addAll(chunk)
+                "cm.id IN ($placeholders)"
+            } else {
+                // Safe literal Long list avoids exceeding SQLite's 999 host-parameter limit.
+                "cm.id IN (${chunk.joinToString(",")})"
+            }
+        }
+        conditions.add(if (chunks.size == 1) groupSql else "($groupSql)")
+    }
+
     fun buildFilteredMediaQuery(
         filters: SearchFilterState,
         excludedBuckets: Set<String> = emptySet(),
@@ -184,11 +232,13 @@ object SearchFilterQueryBuilder {
         conditions.add("cm.filePath NOT IN (SELECT originalPath FROM vault_media)")
 
         // Respect excluded folders unless explicitly selected via Album filter
-        val effectiveExcluded = excludedBuckets.filter { it !in filters.albumNames }
+        val effectiveExcluded = excludedBuckets.filter { it !in filters.albumNames }.distinct()
         if (effectiveExcluded.isNotEmpty()) {
-            val placeholders = effectiveExcluded.joinToString(",") { "?" }
-            conditions.add("cm.bucketName NOT IN ($placeholders)")
-            args.addAll(effectiveExcluded)
+            effectiveExcluded.chunked(SQL_IN_CHUNK_SIZE).forEach { chunk ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                conditions.add("cm.bucketName NOT IN ($placeholders)")
+                args.addAll(chunk)
+            }
         }
 
         // 1. Date Range
@@ -211,11 +261,18 @@ object SearchFilterQueryBuilder {
 
         // 3. Document / OCR Classification
         if (filters.documentCategories.isNotEmpty()) {
-            val sortedDocs = filters.documentCategories.sorted()
-            val placeholders = sortedDocs.joinToString(",") { "?" }
-            conditions.add("cm.id IN (SELECT mediaId FROM document_classifications WHERE category IN ($placeholders))")
-            args.addAll(sortedDocs)
+            appendChunkedStringInCondition(
+                conditions = conditions,
+                args = args,
+                values = filters.documentCategories
+            ) { placeholders ->
+                "cm.id IN (SELECT mediaId FROM document_classifications WHERE category IN ($placeholders))"
+            }
         }
+
+        val albumBindCount = filters.albumNames.distinct().size
+        val locationBindCount = if (!filters.locationName.isNullOrBlank()) 1 else 0
+        val limitBindCount = 1
 
         // 4. Media Type
         when (filters.mediaType) {
@@ -241,23 +298,24 @@ object SearchFilterQueryBuilder {
                 )
             }
             SearchMediaTypeFilter.FAVORITES -> {
-                if (favoriteIds.isEmpty()) {
-                    conditions.add("1 = 0")
-                } else {
-                    val sortedFavs = favoriteIds.sorted()
-                    val placeholders = sortedFavs.joinToString(",") { "?" }
-                    conditions.add("cm.id IN ($placeholders)")
-                    args.addAll(sortedFavs)
-                }
+                appendNumericIdInCondition(
+                    conditions = conditions,
+                    args = args,
+                    ids = favoriteIds,
+                    reservedTrailingArgs = albumBindCount + locationBindCount + limitBindCount
+                )
             }
         }
 
         // 5. Album
         if (filters.albumNames.isNotEmpty()) {
-            val sortedAlbums = filters.albumNames.sorted()
-            val placeholders = sortedAlbums.joinToString(",") { "?" }
-            conditions.add("cm.bucketName IN ($placeholders)")
-            args.addAll(sortedAlbums)
+            appendChunkedStringInCondition(
+                conditions = conditions,
+                args = args,
+                values = filters.albumNames
+            ) { placeholders ->
+                "cm.bucketName IN ($placeholders)"
+            }
         }
 
         // 6. Location (geocoded placeName)
@@ -268,14 +326,12 @@ object SearchFilterQueryBuilder {
 
         // Optional intersection with text/semantic search candidate IDs
         if (candidateIds != null) {
-            if (candidateIds.isEmpty()) {
-                conditions.add("1 = 0")
-            } else {
-                val sortedCandidates = candidateIds.distinct().sorted()
-                val placeholders = sortedCandidates.joinToString(",") { "?" }
-                conditions.add("cm.id IN ($placeholders)")
-                args.addAll(sortedCandidates)
-            }
+            appendNumericIdInCondition(
+                conditions = conditions,
+                args = args,
+                ids = candidateIds,
+                reservedTrailingArgs = limitBindCount
+            )
         }
 
         val sql = buildString {

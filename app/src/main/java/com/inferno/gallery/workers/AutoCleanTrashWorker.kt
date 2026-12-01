@@ -79,7 +79,7 @@ class AutoCleanTrashWorker(
             }
 
             if (deletedIds.isNotEmpty()) {
-                database.mediaDao().deleteByIds(deletedIds)
+                database.mediaDao().deleteByIdsChunked(deletedIds)
                 Log.d(TAG, "Successfully cleaned ${deletedIds.size} expired items from trash.")
             }
 

@@ -5,7 +5,33 @@ import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 
+import java.util.Base64
+
 private const val TAG = "NavExtensions"
+
+/**
+ * Encodes a list of media URIs as a URL-safe Base64 string joined by `|` for Compose Navigation
+ * query arguments.
+ */
+fun encodeNavUriList(uris: List<String>): String {
+    if (uris.isEmpty()) return ""
+    val joined = uris.filter { it.isNotBlank() }.joinToString("|")
+    if (joined.isEmpty()) return ""
+    return Base64.getUrlEncoder().encodeToString(joined.toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Decodes a navigation URI list previously encoded with [encodeNavUriList].
+ */
+fun decodeNavUriList(encoded: String?): List<String> {
+    if (encoded.isNullOrBlank()) return emptyList()
+    val decoded = try {
+        String(Base64.getUrlDecoder().decode(encoded), Charsets.UTF_8)
+    } catch (_: IllegalArgumentException) {
+        return emptyList()
+    }
+    return decoded.split("|").filter { it.isNotBlank() }
+}
 
 /**
  * Returns true if an entry in [state] is safe to pop without triggering
