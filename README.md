@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="screenshots/logo.png?v=2" width="96" alt="Photon Gallery Logo" />
+<img src="screenshots/logo.png?v=3" width="96" alt="Photon Gallery Logo" />
 
 # Photon Gallery
 
