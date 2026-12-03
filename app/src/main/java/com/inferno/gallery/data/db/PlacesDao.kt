@@ -4,6 +4,9 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SimpleSQLiteQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 
 @Dao
 interface PlacesDao {
@@ -28,6 +31,41 @@ interface PlacesDao {
     """)
     fun observePlaceClusters(): kotlinx.coroutines.flow.Flow<List<BucketInfo>>
 
+    @RawQuery(observedEntities = [GeocodedLocation::class, CoreMediaEntity::class, VaultMediaEntity::class])
+    fun observePlaceClustersRaw(query: SupportSQLiteQuery): kotlinx.coroutines.flow.Flow<List<BucketInfo>>
+
     @Query("SELECT * FROM geocoded_locations WHERE placeName IS NOT NULL AND placeName != ''")
     fun observeAllGeocodedLocations(): kotlinx.coroutines.flow.Flow<List<GeocodedLocation>>
+}
+
+object PlaceClusterQueryBuilder {
+    private const val SQL_IN_CHUNK_SIZE = 400
+
+    fun buildPlaceClustersQuery(excludedFolders: Set<String>): SimpleSQLiteQuery {
+        val clauses = mutableListOf(
+            "cm2.bucketName != 'Trash'",
+            "cm2.uriString NOT IN (SELECT originalUri FROM vault_media)",
+            "cm2.filePath NOT IN (SELECT originalPath FROM vault_media)",
+            "gl.placeName IS NOT NULL",
+            "gl.placeName != ''"
+        )
+        val args = mutableListOf<Any>()
+        val cleanExcluded = excludedFolders.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+        for (chunk in cleanExcluded.chunked(SQL_IN_CHUNK_SIZE)) {
+            val placeholders = chunk.joinToString(",") { "?" }
+            clauses.add("cm2.bucketName NOT IN ($placeholders)")
+            args.addAll(chunk)
+        }
+        val sql = """
+            SELECT gl.placeName as bucketName,
+                   COUNT(DISTINCT gl.mediaId) as itemCount,
+                   MAX(cm2.uriString) as representativeUri
+            FROM geocoded_locations gl
+            INNER JOIN core_media cm2 ON gl.mediaId = cm2.id
+            WHERE ${clauses.joinToString(" AND ")}
+            GROUP BY gl.placeName
+            ORDER BY itemCount DESC
+        """.trimIndent()
+        return SimpleSQLiteQuery(sql, args.toTypedArray())
+    }
 }
