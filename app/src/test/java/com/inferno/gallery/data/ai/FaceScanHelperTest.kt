@@ -1,9 +1,13 @@
 package com.inferno.gallery.data.ai
 
+import com.google.mlkit.common.MlKitException
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.FileNotFoundException
+import java.io.IOException
 
 class FaceScanHelperTest {
 
@@ -97,5 +101,26 @@ class FaceScanHelperTest {
             }
         }
         assertTrue(FaceScanHelper.isCropLightingUsable(brightRealFace))
+    }
+
+    @Test
+    fun isTransientScanFailure_protectsCancelledAndTransientErrorsFromZeroFaceLockout() {
+        assertTrue(FaceScanHelper.isTransientScanFailure(CancellationException("cancelled")))
+        assertTrue(FaceScanHelper.isTransientScanFailure(SecurityException("permission revoked")))
+        assertTrue(FaceScanHelper.isTransientScanFailure(IOException("transient io")))
+        assertTrue(FaceScanHelper.isTransientScanFailure(OutOfMemoryError("oom")))
+        assertTrue(
+            FaceScanHelper.isTransientScanFailure(
+                MlKitException("model downloading", MlKitException.UNAVAILABLE)
+            )
+        )
+
+        assertFalse(
+            "Missing files must be treated as non-transient so scans do not retry indefinitely",
+            FaceScanHelper.isTransientScanFailure(FileNotFoundException("deleted"))
+        )
+        assertFalse(
+            FaceScanHelper.isTransientScanFailure(IllegalArgumentException("bad image"))
+        )
     }
 }

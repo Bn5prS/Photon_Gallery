@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.inferno.gallery.R
 import com.inferno.gallery.data.db.DatabaseProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -119,7 +120,7 @@ class ModelDownloadWorker(
         }
     }
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         try {
             // Clean up any legacy model directories from previous versions
@@ -202,7 +203,6 @@ class ModelDownloadWorker(
                         outputStream.use { output ->
                             while (input.read(buffer).also { bytesRead = it } != -1) {
                                 if (isStopped) {
-                                    tempFile.delete()
                                     break
                                 }
                                 output.write(buffer, 0, bytesRead)
@@ -237,7 +237,9 @@ class ModelDownloadWorker(
                         }
                     }
 
-                    if (!isStopped && tempFile.exists()) {
+                    if (isStopped) {
+                        tempFile.delete()
+                    } else if (tempFile.exists()) {
                         val downloadedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                         if (target.expectedSha256.isNotBlank() && !downloadedSha256.equals(target.expectedSha256, ignoreCase = true)) {
                             tempFile.delete()
@@ -245,19 +247,22 @@ class ModelDownloadWorker(
                         }
 
                         if (finalFile.exists()) finalFile.delete()
-                        tempFile.renameTo(finalFile)
+                        if (!tempFile.renameTo(finalFile)) {
+                            tempFile.copyTo(finalFile, overwrite = true)
+                            tempFile.delete()
+                        }
                     }
                 }
             }
 
             if (isStopped) {
                 Log.d(TAG, "Download worker stopped before completion.")
-                return Result.failure()
+                return@withContext Result.retry()
             }
 
             // Clear all old embeddings so they get re-calculated with the new model
             val db = DatabaseProvider.getDatabase(applicationContext)
-            val shouldAutoIndex = withContext(Dispatchers.IO) {
+            val shouldAutoIndex = run {
                 db.embeddingDao().clearAllEmbeddings()
                 db.embeddingStatusDao().clearAllStatuses()
                 val settingsRepo = com.inferno.gallery.data.SettingsRepository.getInstance(applicationContext)
@@ -281,11 +286,13 @@ class ModelDownloadWorker(
             }
 
             Log.d(TAG, "High-speed model download completed successfully. Cleared old database embeddings for re-indexing.")
-            return Result.success()
+            return@withContext Result.success()
 
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.e(TAG, "ModelDownloadWorker failed fatally: ${e.message}", e)
-            return Result.retry()
+            return@withContext Result.retry()
         }
     }
 }
