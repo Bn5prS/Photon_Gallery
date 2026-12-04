@@ -113,4 +113,42 @@ class MediaQueryBuilderTest {
             orderClause.contains("ORDER BY CASE cm.id WHEN 501 THEN 0 WHEN 502 THEN 1 ELSE 2 END, cm.id DESC")
         )
     }
+
+    @Test
+    fun testDocBucketExcludesExcludedFolders() {
+        val result = MediaQueryBuilder.buildMediaConditions(
+            bucket = BucketNames.DOC_RECEIPTS,
+            filterIndex = 0,
+            excluded = setOf("PrivateDocs", "WorkHidden")
+        )
+        assertTrue(
+            "Excluded folders must still apply inside doc:* buckets",
+            result.conditions.any { it == "cm.bucketName NOT IN (?,?)" }
+        )
+        assertTrue(result.args.contains("PrivateDocs"))
+        assertTrue(result.args.contains("WorkHidden"))
+    }
+
+    @Test
+    fun testPlaceBucketExcludesTrashAndExcludedFolders() {
+        val result = MediaQueryBuilder.buildMediaConditions(
+            bucket = "place:Tokyo",
+            filterIndex = 0,
+            excluded = setOf("HiddenTrip")
+        )
+        assertTrue(
+            "place:* query must exclude Trash items",
+            result.conditions.any { it.contains("cm.bucketName != 'Trash'") }
+        )
+        assertTrue(
+            "place:* query must exclude user-excluded folders",
+            result.conditions.any { it == "cm.bucketName NOT IN (?)" }
+        )
+        assertTrue(result.args.contains("HiddenTrip"))
+        assertTrue(
+            "place:* query must exclude vault items by URI and path",
+            result.conditions.any { it.contains("originalUri") } &&
+                result.conditions.any { it.contains("originalPath") }
+        )
+    }
 }

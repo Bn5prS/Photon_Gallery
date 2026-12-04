@@ -69,6 +69,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.inferno.gallery.R
 import com.inferno.gallery.data.LocalMediaRepository
+import com.inferno.gallery.data.MediaUriUtils
+import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.ui.theme.MotionTokens
@@ -86,8 +88,36 @@ data class PickerMediaItem(
     val name: String,
     val bucketName: String,
     val isVideo: Boolean,
-    val durationMs: Long?
+    val durationMs: Long?,
+    val path: String = ""
 )
+
+internal fun filterPickerMediaItems(
+    items: List<PickerMediaItem>,
+    mimeType: String,
+    filterIndex: Int,
+    excludedFolders: Set<String>,
+    vaultOriginalUris: Set<String>,
+    vaultOriginalPaths: Set<String>
+): List<PickerMediaItem> {
+    val isVideoOnly = mimeType.startsWith("video/", ignoreCase = true)
+    val isImageOnly = mimeType.startsWith("image/", ignoreCase = true)
+    return items.filter { item ->
+        if (item.bucketName == "Trash") return@filter false
+        if (item.bucketName in excludedFolders) return@filter false
+        val uriStr = item.uri.toString()
+        val normUri = MediaUriUtils.normalizeUriString(uriStr)
+        if (uriStr in vaultOriginalUris || normUri in vaultOriginalUris) return@filter false
+        if (item.path.isNotBlank() && item.path in vaultOriginalPaths) return@filter false
+        when {
+            isVideoOnly -> item.isVideo
+            isImageOnly -> !item.isVideo
+            filterIndex == 1 -> !item.isVideo
+            filterIndex == 2 -> item.isVideo
+            else -> true
+        }
+    }
+}
 
 @Composable
 fun PickerScreen(
@@ -101,8 +131,11 @@ fun PickerScreen(
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
     val database = remember { DatabaseProvider.getDatabase(context) }
+    val settingsRepository = remember { SettingsRepository.getInstance(context) }
 
-    val allMedia by database.mediaDao().observeAllMedia().collectAsState(initial = emptyList())
+    val allMedia by remember { database.mediaDao().observeAllMedia() }.collectAsState(initial = emptyList())
+    val vaultItems by remember { database.vaultDao().observeAll() }.collectAsState(initial = emptyList())
+    val excludedFolders by remember { settingsRepository.excludedFoldersFlow }.collectAsState(initial = emptySet())
     val selectedUris = remember { mutableStateListOf<Uri>() }
 
     var directMediaStoreItems by remember { mutableStateOf<List<PickerMediaItem>>(emptyList()) }
@@ -119,7 +152,8 @@ fun PickerScreen(
                     name = it.name,
                     bucketName = it.bucketName,
                     isVideo = it.isVideo,
-                    durationMs = it.durationMs
+                    durationMs = it.durationMs,
+                    path = it.path
                 )
             }
         }
@@ -127,9 +161,22 @@ fun PickerScreen(
 
     // Filter index: 0 = All, 1 = Photos, 2 = Videos
     var filterIndex by remember { mutableIntStateOf(0) }
-
     val isVideoOnly = mimeType.startsWith("video/", ignoreCase = true)
     val isImageOnly = mimeType.startsWith("image/", ignoreCase = true)
+
+    val vaultOriginalUris = remember(vaultItems) {
+        buildSet(vaultItems.size * 2) {
+            for (v in vaultItems) {
+                if (v.originalUri.isNotBlank()) {
+                    add(v.originalUri)
+                    add(MediaUriUtils.normalizeUriString(v.originalUri))
+                }
+            }
+        }
+    }
+    val vaultOriginalPaths = remember(vaultItems) {
+        vaultItems.mapNotNull { it.originalPath.takeIf { p -> p.isNotBlank() } }.toSet()
+    }
 
     val sourceItems = remember(allMedia, directMediaStoreItems) {
         if (allMedia.isNotEmpty()) {
@@ -140,7 +187,8 @@ fun PickerScreen(
                     name = it.name,
                     bucketName = it.bucketName,
                     isVideo = it.isVideo,
-                    durationMs = it.durationMs
+                    durationMs = it.durationMs,
+                    path = it.filePath
                 )
             }
         } else {
@@ -148,17 +196,15 @@ fun PickerScreen(
         }
     }
 
-    val filteredMedia = remember(sourceItems, mimeType, filterIndex) {
-        sourceItems.filter { item ->
-            if (item.bucketName == "Trash") return@filter false
-            when {
-                isVideoOnly -> item.isVideo
-                isImageOnly -> !item.isVideo
-                filterIndex == 1 -> !item.isVideo
-                filterIndex == 2 -> item.isVideo
-                else -> true
-            }
-        }
+    val filteredMedia = remember(sourceItems, mimeType, filterIndex, excludedFolders, vaultOriginalUris, vaultOriginalPaths) {
+        filterPickerMediaItems(
+            items = sourceItems,
+            mimeType = mimeType,
+            filterIndex = filterIndex,
+            excludedFolders = excludedFolders,
+            vaultOriginalUris = vaultOriginalUris,
+            vaultOriginalPaths = vaultOriginalPaths
+        )
     }
 
     Box(

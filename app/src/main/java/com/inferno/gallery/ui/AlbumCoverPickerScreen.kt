@@ -55,13 +55,66 @@ import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.utils.tick
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import com.inferno.gallery.R
 import androidx.compose.ui.graphics.vector.ImageVector
 
+internal fun buildAlbumCoverPickerQuery(
+    bucketName: String,
+    excludedFolders: Set<String>
+): SimpleSQLiteQuery {
+    val conditions = mutableListOf(
+        "bucketName != 'Trash'",
+        "uriString NOT IN (SELECT originalUri FROM vault_media)",
+        "filePath NOT IN (SELECT originalPath FROM vault_media)"
+    )
+    val args = mutableListOf<Any>()
+
+    val isSpecificBucket = when {
+        bucketName == "All" -> {
+            conditions.add("isVideo = 0")
+            false
+        }
+        bucketName == "Videos" -> {
+            conditions.add("isVideo = 1")
+            false
+        }
+        bucketName.equals("Camera", ignoreCase = true) -> {
+            conditions.add("bucketName LIKE '%Camera%'")
+            conditions.add("isVideo = 0")
+            false
+        }
+        bucketName.contains("Screenshot", ignoreCase = true) -> {
+            conditions.add("bucketName LIKE '%Screenshot%'")
+            conditions.add("isVideo = 0")
+            false
+        }
+        bucketName.contains("Screenrecord", ignoreCase = true) || bucketName.contains("Screen record", ignoreCase = true) -> {
+            conditions.add("(bucketName LIKE '%Screenrecord%' OR bucketName LIKE '%Screen record%')")
+            conditions.add("isVideo = 0")
+            false
+        }
+        else -> {
+            conditions.add("bucketName = ?")
+            args.add(bucketName)
+            conditions.add("isVideo = 0")
+            true
+        }
+    }
+
+    if (!isSpecificBucket && excludedFolders.isNotEmpty()) {
+        excludedFolders.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().chunked(400).forEach { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            conditions.add("bucketName NOT IN ($placeholders)")
+            args.addAll(chunk)
+        }
+    }
+
+    val sql = "SELECT uriString FROM core_media WHERE ${conditions.joinToString(" AND ")} ORDER BY dateAdded DESC LIMIT 300"
+    return SimpleSQLiteQuery(sql, args.toTypedArray())
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -80,40 +133,16 @@ fun AlbumCoverPickerScreen(
 
     // For Favorites we observe the live ViewModel state
     val favoriteItems by viewModel.favoriteMedia.collectAsState()
+    val excludedFolders by viewModel.excludedFolders.collectAsState()
 
-    LaunchedEffect(bucketName, favoriteItems) {
+    LaunchedEffect(bucketName, favoriteItems, excludedFolders) {
         withContext(Dispatchers.IO) {
             val db = DatabaseProvider.getDatabase(context)
 
-            val uriStrings: List<String> = when {
-                bucketName == "Favorites" -> {
-                    favoriteItems.filter { !it.isVideo }.map { it.uri.toString() }
-                }
-                bucketName == "All" -> {
-                    val sql = "SELECT uriString FROM core_media WHERE bucketName != 'Trash' AND isVideo = 0 ORDER BY dateAdded DESC LIMIT 300"
-                    db.mediaDao().getUrisRaw(SimpleSQLiteQuery(sql))
-                }
-                bucketName == "Videos" -> {
-                    val sql = "SELECT uriString FROM core_media WHERE isVideo = 1 AND bucketName != 'Trash' ORDER BY dateAdded DESC LIMIT 300"
-                    db.mediaDao().getUrisRaw(SimpleSQLiteQuery(sql))
-                }
-                bucketName.equals("Camera", ignoreCase = true) -> {
-                    val sql = "SELECT uriString FROM core_media WHERE bucketName LIKE '%Camera%' AND bucketName != 'Trash' AND isVideo = 0 ORDER BY dateAdded DESC LIMIT 300"
-                    db.mediaDao().getUrisRaw(SimpleSQLiteQuery(sql))
-                }
-                bucketName.contains("Screenshot", ignoreCase = true) -> {
-                    val sql = "SELECT uriString FROM core_media WHERE bucketName LIKE '%Screenshot%' AND bucketName != 'Trash' AND isVideo = 0 ORDER BY dateAdded DESC LIMIT 300"
-                    db.mediaDao().getUrisRaw(SimpleSQLiteQuery(sql))
-                }
-                bucketName.contains("Screenrecord", ignoreCase = true) || bucketName.contains("Screen record", ignoreCase = true) -> {
-                    val sql = "SELECT uriString FROM core_media WHERE (bucketName LIKE '%Screenrecord%' OR bucketName LIKE '%Screen record%') AND bucketName != 'Trash' AND isVideo = 0 ORDER BY dateAdded DESC LIMIT 300"
-                    db.mediaDao().getUrisRaw(SimpleSQLiteQuery(sql))
-                }
-                else -> {
-                    val safeName = bucketName.replace("'", "''")
-                    val sql = "SELECT uriString FROM core_media WHERE bucketName = '$safeName' AND bucketName != 'Trash' AND isVideo = 0 ORDER BY dateAdded DESC LIMIT 300"
-                    db.mediaDao().getUrisRaw(SimpleSQLiteQuery(sql))
-                }
+            val uriStrings: List<String> = if (bucketName == "Favorites") {
+                favoriteItems.filter { !it.isVideo }.map { it.uri.toString() }
+            } else {
+                db.mediaDao().getUrisRaw(buildAlbumCoverPickerQuery(bucketName, excludedFolders))
             }
 
             withContext(Dispatchers.Main) {

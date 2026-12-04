@@ -87,6 +87,7 @@ object MediaQueryBuilder {
                 val placeName = bucket.removePrefix("place:")
                 conditions.add("cm.id IN (SELECT mediaId FROM geocoded_locations WHERE placeName = ?)")
                 args.add(placeName)
+                conditions.add(NOT_HIDDEN)
             }
             bucket?.startsWith("doc:") == true -> {
                 conditions.add("cm.id IN (SELECT mediaId FROM document_classifications WHERE category = ?)")
@@ -173,7 +174,8 @@ object MediaQueryBuilder {
             bucket != BucketNames.MEDIA_TYPE_PORTRAIT &&
             bucket != BucketNames.MEDIA_TYPE_MACRO &&
             bucket != BucketNames.MEDIA_TYPE_TIMELAPSE &&
-            !bucket.startsWith("place:")
+            !bucket.startsWith("place:") &&
+            !bucket.startsWith("doc:")
 
         if (!isSpecificAlbum && excluded.isNotEmpty()) {
             val placeholders = excluded.joinToString(",") { "?" }

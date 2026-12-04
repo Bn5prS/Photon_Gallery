@@ -492,11 +492,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             settingsRepository.updateSelectedFilterIndex(0)
         }
 
-        // Collect place clusters
+        // Collect place clusters (excluding vault media and user-excluded folders)
         viewModelScope.launch(Dispatchers.IO) {
-            database.placesDao().observePlaceClusters().collect { clusters ->
-                _placesClusters.value = clusters
-            }
+            settingsRepository.excludedFoldersFlow
+                .flatMapLatest { excluded ->
+                    database.placesDao().observePlaceClustersRaw(
+                        com.inferno.gallery.data.db.PlaceClusterQueryBuilder.buildPlaceClustersQuery(excluded)
+                    )
+                }
+                .collect { clusters ->
+                    _placesClusters.value = clusters
+                }
         }
 
         // Fast initial sync: if Room is empty, bulk-insert MediaStore metadata
@@ -1793,13 +1799,16 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             if (bucketName == "geotagged") {
-                val excluded = excludedFolders.value
-                val excludedClause = if (excluded.isNotEmpty()) {
-                    val placeholders = excluded.joinToString(",") { "?" }
-                    " AND cm.bucketName NOT IN ($placeholders)"
-                } else ""
-                val queryString = "SELECT cm.* FROM core_media cm WHERE cm.latitude IS NOT NULL AND cm.longitude IS NOT NULL AND cm.bucketName != 'Trash' AND cm.uriString NOT IN (SELECT originalUri FROM vault_media)$excludedClause ORDER BY cm.dateAdded DESC"
-                val query = androidx.sqlite.db.SimpleSQLiteQuery(queryString, excluded.toTypedArray())
+                val excluded = excludedFolders.value.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                val excludedClauses = StringBuilder()
+                val queryArgs = mutableListOf<Any>()
+                for (chunk in excluded.chunked(400)) {
+                    val placeholders = chunk.joinToString(",") { "?" }
+                    excludedClauses.append(" AND cm.bucketName NOT IN ($placeholders)")
+                    queryArgs.addAll(chunk)
+                }
+                val queryString = "SELECT cm.* FROM core_media cm WHERE cm.latitude IS NOT NULL AND cm.longitude IS NOT NULL AND cm.bucketName != 'Trash' AND cm.uriString NOT IN (SELECT originalUri FROM vault_media) AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)$excludedClauses ORDER BY cm.dateAdded DESC"
+                val query = androidx.sqlite.db.SimpleSQLiteQuery(queryString, queryArgs.toTypedArray())
                 val entities = try {
                     database.mediaDao().getMediaRaw(query)
                 } catch (e: Exception) {
@@ -1825,8 +1834,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         longitude = entity.longitude
                     )
                 }
-                
+
                 _detailMedia.value = items
+                currentDetailQueryKey = queryKey
                 return@launch
             }
 
@@ -3807,13 +3817,26 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val _uiEvents = kotlinx.coroutines.channels.Channel<UiEvent>()
     val uiEvents = _uiEvents.receiveAsFlow()
 
+    private fun uriVariants(uriString: String): List<String> = listOf(
+        uriString,
+        com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
+        if (uriString.startsWith("content://media/external/")) {
+            uriString.replaceFirst("content://media/external/", "content://media/external_primary/")
+        } else {
+            uriString
+        }
+    ).distinct()
+
     fun removeMediaOptimistically(uriString: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = listOf(
-                uriString,
-                com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
-                if (uriString.startsWith("content://media/external/")) uriString.replaceFirst("content://media/external/", "content://media/external_primary/") else uriString
-            ).distinct()
+            val allPossibleUris = uriVariants(uriString)
+            val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
+            if (entities.isNotEmpty()) {
+                com.inferno.gallery.data.TrashRetentionTracker.recordTrashedIfAbsent(
+                    getApplication(),
+                    entities.map { it.id }
+                )
+            }
             database.mediaDao().updateBucketByUrisChunked(allPossibleUris, "Trash")
             // Also remove from the detail pager list immediately
             withContext(Dispatchers.Main) {
@@ -3828,11 +3851,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteMediaPermanentlyOptimistically(uriString: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = listOf(
-                uriString,
-                com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
-                if (uriString.startsWith("content://media/external/")) uriString.replaceFirst("content://media/external/", "content://media/external_primary/") else uriString
-            ).distinct()
+            val allPossibleUris = uriVariants(uriString)
+            val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
+            if (entities.isNotEmpty()) {
+                com.inferno.gallery.data.TrashRetentionTracker.removeTrashed(
+                    getApplication(),
+                    entities.map { it.id }
+                )
+            }
             database.mediaDao().deleteByUrisChunked(allPossibleUris)
             withContext(Dispatchers.Main) {
                 _detailMedia.value = _detailMedia.value.filter { it.uri.toString() !in allPossibleUris }
@@ -3901,12 +3927,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun restoreMediaOptimistically(uriString: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = listOf(
-                uriString,
-                com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
-                if (uriString.startsWith("content://media/external/")) uriString.replaceFirst("content://media/external/", "content://media/external_primary/") else uriString
-            ).distinct()
+            val allPossibleUris = uriVariants(uriString)
             val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
+            if (entities.isNotEmpty()) {
+                com.inferno.gallery.data.TrashRetentionTracker.removeTrashed(
+                    getApplication(),
+                    entities.map { it.id }
+                )
+            }
             val entity = entities.firstOrNull()
             val parentName = if (entity != null && entity.filePath.isNotBlank()) {
                 java.io.File(entity.filePath).parentFile?.name

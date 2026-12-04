@@ -119,6 +119,15 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
             override suspend fun vaultUris(): Set<String> = database.vaultDao().getAllOriginalUris().toHashSet()
             override suspend fun vaultPaths(): Set<String> = database.vaultDao().getAllOriginalPaths().toHashSet()
             override suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>) {
+                val trashedUpsertIds = upserts.filter { it.bucketName == "Trash" }.map { it.id }
+                val activeUpsertIds = upserts.filter { it.bucketName != "Trash" }.map { it.id }
+                if (trashedUpsertIds.isNotEmpty()) {
+                    TrashRetentionTracker.recordTrashedIfAbsent(appContext, trashedUpsertIds)
+                }
+                val clearedIds = activeUpsertIds + deletes
+                if (clearedIds.isNotEmpty()) {
+                    TrashRetentionTracker.removeTrashed(appContext, clearedIds)
+                }
                 if (deletes.isNotEmpty()) database.mediaDao().deleteByIdsChunked(deletes)
                 if (upserts.isNotEmpty()) database.mediaDao().insertAllChunked(upserts)
             }
@@ -352,8 +361,10 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val newlyTrashedIds = trashedMediaIds.filter { dbMap.containsKey(it) && !dbTrashIds.contains(it) }
                 if (newlyTrashedIds.isNotEmpty()) {
                     database.mediaDao().updateBucketByIdsChunked(newlyTrashedIds, "Trash")
+                    TrashRetentionTracker.recordTrashedIfAbsent(appContext, newlyTrashedIds)
                 }
                 val missingTrashIds = trashedMediaIds.filter { !dbMap.containsKey(it) && !deltaIds.contains(it) }
+                val newlyInsertedTrashIds = mutableListOf<Long>()
                 if (missingTrashIds.isNotEmpty()) {
                     val trashedItems = mediaRepository.getImagesListForSync("Trash", null)
                     for (media in trashedItems) {
@@ -364,6 +375,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                             continue
                         }
                         if (!dbMap.containsKey(media.id)) {
+                            newlyInsertedTrashIds.add(media.id)
                             toInsert.add(
                                 CoreMediaEntity(
                                     id = media.id,
@@ -385,6 +397,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                                 )
                             )
                         }
+                    }
+                    if (newlyInsertedTrashIds.isNotEmpty()) {
+                        TrashRetentionTracker.recordTrashedIfAbsent(appContext, newlyInsertedTrashIds)
                     }
                 }
 
@@ -435,12 +450,14 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
 
                 if (restoredByBucket.isNotEmpty()) {
                     database.mediaDao().updateBucketByIdsMap(restoredByBucket)
+                    TrashRetentionTracker.removeTrashed(appContext, restoredByBucket.values.flatten())
                 }
 
                 val uniqueToDelete = toDelete.distinct()
                 if (uniqueToDelete.isNotEmpty()) {
                     Log.d(TAG, "Deleting ${uniqueToDelete.size} items from Room SSOT.")
                     database.mediaDao().deleteByIdsChunked(uniqueToDelete)
+                    TrashRetentionTracker.removeTrashed(appContext, uniqueToDelete)
                 }
 
                 if (toInsert.isNotEmpty()) {
