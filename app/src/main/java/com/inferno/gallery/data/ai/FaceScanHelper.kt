@@ -8,7 +8,8 @@ import android.graphics.Rect
 import android.net.Uri
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
-import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
@@ -18,12 +19,18 @@ import com.google.mlkit.vision.face.FaceLandmark
 import com.inferno.gallery.data.db.FaceEntity
 import com.inferno.gallery.data.db.GalleryDatabase
 import com.inferno.gallery.data.db.MediaFaceStatusEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -312,6 +319,32 @@ object FaceScanHelper {
         )
     }
 
+    private sealed interface SampledDecodeOutcome {
+        data class Success(val bitmap: Bitmap) : SampledDecodeOutcome
+        data object PermanentFailure : SampledDecodeOutcome
+        data object TransientFailure : SampledDecodeOutcome
+    }
+
+    internal fun isTransientScanFailure(error: Throwable): Boolean {
+        if (error is CancellationException) return true
+        if (error is MlKitException && error.errorCode == MlKitException.UNAVAILABLE) return true
+        if (error is SecurityException) return true
+        if (error is OutOfMemoryError) return true
+        if (error is IOException && error !is FileNotFoundException) return true
+        return false
+    }
+
+    private suspend fun <T> awaitTaskCancellable(task: Task<T>): T =
+        suspendCancellableCoroutine { cont ->
+            task.addOnSuccessListener { result ->
+                if (cont.isActive) cont.resume(result)
+            }.addOnFailureListener { e ->
+                if (cont.isActive) cont.resumeWithException(e)
+            }.addOnCanceledListener {
+                if (cont.isActive) cont.cancel()
+            }
+        }
+
     suspend fun scanSingleMedia(
         context: Context,
         mediaId: Long,
@@ -332,22 +365,39 @@ object FaceScanHelper {
         val activeDetector = detector ?: FaceDetection.getClient(createDetectorOptions())
 
         val faceCropDir = getFaceCropDir(context)
-        val sampledBitmap = decodeSampledBitmap(context, filePath, uri, MAX_THUMBNAIL_DIM)
-        if (sampledBitmap == null || sampledBitmap.isRecycled || sampledBitmap.width < 24 || sampledBitmap.height < 24) {
-            faceDao.insertFaceStatus(
-                MediaFaceStatusEntity(
-                    mediaId = mediaId,
-                    faceCount = 0,
-                    scannedAt = System.currentTimeMillis()
+        val sampledBitmap = when (val decodeOutcome = decodeSampledBitmapOutcome(context, filePath, uri, MAX_THUMBNAIL_DIM)) {
+            is SampledDecodeOutcome.Success -> {
+                val bmp = decodeOutcome.bitmap
+                if (bmp.isRecycled || bmp.width < 24 || bmp.height < 24) {
+                    if (!bmp.isRecycled) bmp.recycle()
+                    faceDao.insertFaceStatus(
+                        MediaFaceStatusEntity(
+                            mediaId = mediaId,
+                            faceCount = 0,
+                            scannedAt = System.currentTimeMillis()
+                        )
+                    )
+                    if (ownDetector) runCatching { activeDetector.close() }
+                    return@withContext 0
+                }
+                bmp
+            }
+            SampledDecodeOutcome.PermanentFailure -> {
+                faceDao.insertFaceStatus(
+                    MediaFaceStatusEntity(
+                        mediaId = mediaId,
+                        faceCount = 0,
+                        scannedAt = System.currentTimeMillis()
+                    )
                 )
-            )
-            if (sampledBitmap != null && !sampledBitmap.isRecycled) {
-                sampledBitmap.recycle()
+                if (ownDetector) runCatching { activeDetector.close() }
+                return@withContext 0
             }
-            if (ownDetector) {
-                runCatching { activeDetector.close() }
+            SampledDecodeOutcome.TransientFailure -> {
+                Log.w(TAG, "Transient decode failure for mediaId $mediaId. Leaving unindexed for retry.")
+                if (ownDetector) runCatching { activeDetector.close() }
+                return@withContext 0
             }
-            return@withContext 0
         }
 
         try {
@@ -357,7 +407,7 @@ object FaceScanHelper {
 
             // 1. Full-frame pass
             val fullInput = InputImage.fromBitmap(sampledBitmap, 0)
-            val fullDetected = Tasks.await(activeDetector.process(fullInput))
+            val fullDetected = awaitTaskCancellable(activeDetector.process(fullInput))
             val fullBoxes = ArrayList<FaceBox2D>(fullDetected.size)
             for (face in fullDetected) {
                 val b = face.boundingBox
@@ -378,12 +428,14 @@ object FaceScanHelper {
 
                     val tileBitmap = try {
                         Bitmap.createBitmap(sampledBitmap, tx, ty, tw, th)
+                    } catch (e: OutOfMemoryError) {
+                        throw e
                     } catch (_: Throwable) {
                         null
                     } ?: continue
 
                     try {
-                        val tileFaces = Tasks.await(activeDetector.process(InputImage.fromBitmap(tileBitmap, 0)))
+                        val tileFaces = awaitTaskCancellable(activeDetector.process(InputImage.fromBitmap(tileBitmap, 0)))
                         for (face in tileFaces) {
                             extractCandidate(face, tx, ty, imgW, imgH, fromTile = true)?.let {
                                 rawCandidates += it
@@ -553,11 +605,11 @@ object FaceScanHelper {
                 )
             )
             totalFacesForMedia
-        } catch (e: Exception) {
-            val isMlKitUnavailable = e is com.google.mlkit.common.MlKitException &&
-                e.errorCode == com.google.mlkit.common.MlKitException.UNAVAILABLE
-            if (isMlKitUnavailable) {
-                Log.w(TAG, "ML Kit Face module is still downloading or unavailable. Skipping mediaId $mediaId without marking as scanned.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (isTransientScanFailure(e)) {
+                Log.w(TAG, "Transient failure scanning faces for mediaId $mediaId (${e.javaClass.simpleName}: ${e.message}). Leaving unindexed for retry.")
                 return@withContext 0
             }
             Log.w(TAG, "Error scanning faces for media $mediaId: ${e.message}")
@@ -710,16 +762,25 @@ object FaceScanHelper {
     }
 
     fun decodeSampledBitmap(context: Context, filePath: String, uri: Uri, maxDimension: Int): Bitmap? {
+        return (decodeSampledBitmapOutcome(context, filePath, uri, maxDimension) as? SampledDecodeOutcome.Success)?.bitmap
+    }
+
+    private fun decodeSampledBitmapOutcome(
+        context: Context,
+        filePath: String,
+        uri: Uri,
+        maxDimension: Int
+    ): SampledDecodeOutcome {
         return try {
             val orientation = readExifOrientation(context, filePath, uri)
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             openInputStream(context, filePath, uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, options)
-            }
+            } ?: return SampledDecodeOutcome.PermanentFailure
 
             val origWidth = options.outWidth
             val origHeight = options.outHeight
-            if (origWidth <= 0 || origHeight <= 0) return null
+            if (origWidth <= 0 || origHeight <= 0) return SampledDecodeOutcome.PermanentFailure
 
             var inSampleSize = 1
             val maxOriginal = max(origWidth, origHeight)
@@ -734,11 +795,17 @@ object FaceScanHelper {
 
             val decoded = openInputStream(context, filePath, uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
-            } ?: return null
+            } ?: return SampledDecodeOutcome.PermanentFailure
 
-            applyExifOrientation(decoded, orientation)
-        } catch (_: Exception) {
-            null
+            SampledDecodeOutcome.Success(applyExifOrientation(decoded, orientation))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (isTransientScanFailure(t)) {
+                SampledDecodeOutcome.TransientFailure
+            } else {
+                SampledDecodeOutcome.PermanentFailure
+            }
         }
     }
 }

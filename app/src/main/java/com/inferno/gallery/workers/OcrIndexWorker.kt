@@ -40,6 +40,15 @@ class OcrIndexWorker(
         private const val WRITE_BATCH_SIZE = 25
         private const val LOAD_CHANNEL_CAPACITY = 2
         private const val EMBED_CHANNEL_CAPACITY = 2
+        private const val WORKER_META_PREFS = "photon_worker_meta"
+        private const val KEY_OCR_FTS_RECOVERY_V1_DONE = "ocr_fts_recovery_v1_done"
+
+        internal fun shouldRunOneTimeEmptyFtsRecovery(
+            alreadyRan: Boolean,
+            ftsCount: Int,
+            totalIndexed: Int,
+            eligibleTotal: Int
+        ): Boolean = !alreadyRan && ftsCount == 0 && totalIndexed > 0 && eligibleTotal > 0
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
@@ -187,23 +196,30 @@ class OcrIndexWorker(
                     aiConfig,
                     galleryExcluded
                 )
-                // Self-healing check: If eligible photos are marked indexed for OCR, but image_fts is completely empty,
-                // reset is_indexed_ocr so they can actually be processed.
-                val ftsCount = try {
-                    val cursor = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM image_fts")
-                    cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
-                } catch (_: Exception) { 0 }
+                // One-time self-healing check: only reset if an older build marked photos indexed without FTS.
+                // Mark completion permanently so galleries with zero recognizable text do not loop infinitely.
+                val workerPrefs = applicationContext.getSharedPreferences(WORKER_META_PREFS, Context.MODE_PRIVATE)
+                val recoveryDone = workerPrefs.getBoolean(KEY_OCR_FTS_RECOVERY_V1_DONE, false)
+                if (!recoveryDone) {
+                    val ftsCount = try {
+                        val cursor = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM image_fts")
+                        cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
+                    } catch (_: Exception) { 0 }
 
-                val unindexedBefore = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(
-                    db,
-                    aiConfig,
-                    galleryExcluded
-                )
-                val totalIndexed = (eligibleTotal - unindexedBefore).coerceAtLeast(0)
+                    val unindexedBefore = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(
+                        db,
+                        aiConfig,
+                        galleryExcluded
+                    )
+                    val totalIndexed = (eligibleTotal - unindexedBefore).coerceAtLeast(0)
 
-                if (ftsCount == 0 && totalIndexed > 0 && eligibleTotal > 0) {
-                    Log.w(TAG, "Self-healing: Found $totalIndexed eligible photos marked as indexed, but image_fts has 0 rows. Resetting OCR index status.")
-                    db.mediaDao().resetOcrIndexStatus()
+                    if (shouldRunOneTimeEmptyFtsRecovery(recoveryDone, ftsCount, totalIndexed, eligibleTotal)) {
+                        Log.w(TAG, "One-time self-healing: Found $totalIndexed eligible photos marked as indexed, but image_fts has 0 rows. Resetting OCR index status once.")
+                        db.mediaDao().resetOcrIndexStatus()
+                        workerPrefs.edit().putBoolean(KEY_OCR_FTS_RECOVERY_V1_DONE, true).apply()
+                    } else if (ftsCount > 0 || totalIndexed > 0) {
+                        workerPrefs.edit().putBoolean(KEY_OCR_FTS_RECOVERY_V1_DONE, true).apply()
+                    }
                 }
 
                 val list = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrMedia(
@@ -284,39 +300,58 @@ class OcrIndexWorker(
                         com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
                     )
 
-                    for (loaded in loadChannel) {
-                        if (isStopped) {
-                            loaded.bitmap.recycle()
-                            break
-                        }
-                        try {
-                            val inputImage = com.google.mlkit.vision.common.InputImage.fromBitmap(
-                                loaded.bitmap,
-                                loaded.rotationDegrees
-                            )
-                            val extractedText = suspendCancellableCoroutine { cont ->
-                                textRecognizer.process(inputImage)
-                                    .addOnSuccessListener { visionText ->
-                                        cont.resumeWith(kotlin.Result.success(visionText.text))
-                                    }
-                                    .addOnFailureListener { e ->
-                                        Log.w(TAG, "ML Kit OCR failed for ${loaded.entity.name}: ${e.message}")
-                                        cont.resumeWith(kotlin.Result.success(null))
-                                    }
+                    try {
+                        for (loaded in loadChannel) {
+                            if (isStopped) {
+                                loaded.bitmap.recycle()
+                                break
                             }
+                            try {
+                                val inputImage = com.google.mlkit.vision.common.InputImage.fromBitmap(
+                                    loaded.bitmap,
+                                    loaded.rotationDegrees
+                                )
+                                val extractedText = suspendCancellableCoroutine { cont ->
+                                    textRecognizer.process(inputImage)
+                                        .addOnSuccessListener { visionText ->
+                                            if (cont.isActive) {
+                                                cont.resumeWith(kotlin.Result.success(visionText.text))
+                                            }
+                                        }
+                                        .addOnFailureListener { e ->
+                                            Log.w(TAG, "ML Kit OCR failed for ${loaded.entity.name}: ${e.message}")
+                                            if (cont.isActive) {
+                                                cont.resumeWith(kotlin.Result.success(null))
+                                            }
+                                        }
+                                        .addOnCanceledListener {
+                                            if (cont.isActive) {
+                                                cont.cancel()
+                                            }
+                                        }
+                                }
 
-                            embedChannel.send(EmbeddedImage(loaded.entity, extractedText))
+                                embedChannel.send(EmbeddedImage(loaded.entity, extractedText))
 
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "Stage2 inference failed for ${loaded.entity.name}: ${e.message}")
-                        } finally {
-                            loaded.bitmap.recycle()
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                Log.e(TAG, "Stage2 inference failed for ${loaded.entity.name}: ${e.message}")
+                            } finally {
+                                if (!loaded.bitmap.isRecycled) {
+                                    loaded.bitmap.recycle()
+                                }
+                            }
+                            pacer.recordItemAndThrottle { isStopped }
                         }
-                        pacer.recordItemAndThrottle { isStopped }
+                    } finally {
+                        while (true) {
+                            val remaining = loadChannel.tryReceive().getOrNull() ?: break
+                            if (!remaining.bitmap.isRecycled) remaining.bitmap.recycle()
+                        }
+                        runCatching { textRecognizer.close() }
+                        embedChannel.close()
                     }
-                    embedChannel.close()
                 }
 
                 launch(Dispatchers.IO) {
@@ -327,7 +362,9 @@ class OcrIndexWorker(
 
                     suspend fun flush() {
                         if (ocrIndexedBatch.isNotEmpty()) {
-                            db.mediaDao().markOcrIndexed(ocrIndexedBatch.toList())
+                            ocrIndexedBatch.chunked(500).forEach { chunk ->
+                                db.mediaDao().markOcrIndexed(chunk)
+                            }
                         }
                         ocrIndexedBatch.clear()
                     }
@@ -406,35 +443,37 @@ class OcrIndexWorker(
             e.printStackTrace()
             return Result.retry()
         } finally {
-            val db = DatabaseProvider.getDatabase(applicationContext)
-            val scope = runCatching {
-                com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
-            }.getOrNull()
-            val total = if (scope != null) {
-                runCatching {
-                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
-                        db,
-                        com.inferno.gallery.data.ai.AiIndexingFeature.OCR_TEXT,
-                        scope.first,
-                        scope.second
-                    )
-                }.getOrDefault(0)
-            } else 0
-            val unindexed = if (scope != null) {
-                runCatching {
-                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(
-                        db,
-                        scope.first,
-                        scope.second
-                    )
-                }.getOrDefault(0)
-            } else 0
-            com.inferno.gallery.data.IndexingProgressManager.updateOcrProgress(
-                isIndexing = false,
-                progress = (total - unindexed).coerceAtLeast(0),
-                total = total,
-                currentImageName = null
-            )
+            withContext(kotlinx.coroutines.NonCancellable) {
+                val db = DatabaseProvider.getDatabase(applicationContext)
+                val scope = runCatching {
+                    com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+                }.getOrNull()
+                val total = if (scope != null) {
+                    runCatching {
+                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
+                            db,
+                            com.inferno.gallery.data.ai.AiIndexingFeature.OCR_TEXT,
+                            scope.first,
+                            scope.second
+                        )
+                    }.getOrDefault(0)
+                } else 0
+                val unindexed = if (scope != null) {
+                    runCatching {
+                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(
+                            db,
+                            scope.first,
+                            scope.second
+                        )
+                    }.getOrDefault(0)
+                } else 0
+                com.inferno.gallery.data.IndexingProgressManager.updateOcrProgress(
+                    isIndexing = false,
+                    progress = (total - unindexed).coerceAtLeast(0),
+                    total = total,
+                    currentImageName = null
+                )
+            }
         }
     }
 }
