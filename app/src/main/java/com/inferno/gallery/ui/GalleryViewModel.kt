@@ -205,7 +205,7 @@ sealed class DuplicateScanState {
 
 class GalleryViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = LocalMediaRepository(application.contentResolver)
+    private val repository = LocalMediaRepository(application.contentResolver, application.packageName)
     val settingsRepository = SettingsRepository.getInstance(application)
     private val favoritesManager = FavoritesManager(application)
     val favoriteIds: StateFlow<Set<String>> = favoritesManager.favoritesFlow.stateIn(
@@ -486,11 +486,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             settingsRepository.updateSelectedFilterIndex(0)
         }
 
-        // Collect place clusters
+        // Collect place clusters (excluding vault media and user-excluded folders)
         viewModelScope.launch(Dispatchers.IO) {
-            database.placesDao().observePlaceClusters().collect { clusters ->
-                _placesClusters.value = clusters
-            }
+            settingsRepository.excludedFoldersFlow
+                .flatMapLatest { excluded ->
+                    database.placesDao().observePlaceClustersRaw(
+                        com.inferno.gallery.data.db.PlaceClusterQueryBuilder.buildPlaceClustersQuery(excluded)
+                    )
+                }
+                .collect { clusters ->
+                    _placesClusters.value = clusters
+                }
         }
 
         // Fast initial sync: if Room is empty, bulk-insert MediaStore metadata
@@ -638,8 +644,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
      * Resolves localExists and resolvedUri for a GalleryItem.
      */
     private fun resolveFileUri(uri: Uri, path: String, bucketName: String? = null): Uri {
-        if (bucketName == "Trash") return uri
         val file = if (path.isNotEmpty()) java.io.File(path) else null
+        if (bucketName == "Trash") {
+            return if (file != null && file.exists() && file.canRead() && file.length() > 0L) {
+                Uri.fromFile(file)
+            } else {
+                uri
+            }
+        }
         return if (file != null && file.exists()) {
             Uri.fromFile(file)
         } else {
@@ -652,10 +664,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         path: String,
         bucketName: String? = null
     ): Pair<Boolean, Uri> {
-        if (bucketName == "Trash") {
-            return true to uri
-        }
         val file = if (path.isNotEmpty()) java.io.File(path) else null
+        if (bucketName == "Trash") {
+            val resolved = if (file != null && file.exists() && file.canRead() && file.length() > 0L) {
+                Uri.fromFile(file)
+            } else {
+                uri
+            }
+            return true to resolved
+        }
         val exists = file != null && file.exists()
         val resolved = if (exists) Uri.fromFile(file) else uri
         return exists to resolved
@@ -1510,6 +1527,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun completeOnboarding() {
         viewModelScope.launch {
             settingsRepository.updateOnboardingV210Completed(true)
+            settingsRepository.markOcrMigrationPromptShown()
         }
     }
 
@@ -1767,13 +1785,16 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             if (bucketName == "geotagged") {
-                val excluded = excludedFolders.value
-                val excludedClause = if (excluded.isNotEmpty()) {
-                    val placeholders = excluded.joinToString(",") { "?" }
-                    " AND cm.bucketName NOT IN ($placeholders)"
-                } else ""
-                val queryString = "SELECT cm.* FROM core_media cm WHERE cm.latitude IS NOT NULL AND cm.longitude IS NOT NULL AND cm.bucketName != 'Trash' AND cm.uriString NOT IN (SELECT originalUri FROM vault_media)$excludedClause ORDER BY cm.dateAdded DESC"
-                val query = androidx.sqlite.db.SimpleSQLiteQuery(queryString, excluded.toTypedArray())
+                val excluded = excludedFolders.value.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                val excludedClauses = StringBuilder()
+                val queryArgs = mutableListOf<Any>()
+                for (chunk in excluded.chunked(400)) {
+                    val placeholders = chunk.joinToString(",") { "?" }
+                    excludedClauses.append(" AND cm.bucketName NOT IN ($placeholders)")
+                    queryArgs.addAll(chunk)
+                }
+                val queryString = "SELECT cm.* FROM core_media cm WHERE cm.latitude IS NOT NULL AND cm.longitude IS NOT NULL AND cm.bucketName != 'Trash' AND cm.uriString NOT IN (SELECT originalUri FROM vault_media) AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)$excludedClauses ORDER BY cm.dateAdded DESC"
+                val query = androidx.sqlite.db.SimpleSQLiteQuery(queryString, queryArgs.toTypedArray())
                 val entities = try {
                     database.mediaDao().getMediaRaw(query)
                 } catch (e: Exception) {
@@ -1801,6 +1822,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
                 
                 _detailMedia.value = items
+                currentDetailQueryKey = queryKey
                 return@launch
             }
 
@@ -3202,39 +3224,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**
-     * People whose name matches the current search query, or top visible people when query is
-     * empty. Ordered by recent search activity — people you searched for most recently come
-     * first; everyone else keeps the default order (unlike the Albums people carousel).
+     * People whose name matches the current search query, or only recently searched people
+     * when the query is empty (never unsearched/random faces). Ordered by recency.
      */
     val matchingPeople: StateFlow<List<PersonEntity>> = combine(
         searchQuery,
         database.faceDao().observeAllVisiblePersons(),
         settingsRepository.recentSearchesFlow
     ) { query, allPersons, recentSearches ->
-        // recentSearches is newest-first, capped at 5
-        val recencyRank: (PersonEntity) -> Int = { person ->
-            val name = person.name
-            if (name.isNullOrBlank()) {
-                Int.MAX_VALUE
-            } else {
-                val index = recentSearches.indexOfFirst { recent ->
-                    recent.equals(name, ignoreCase = true) ||
-                            recent.contains(name, ignoreCase = true) ||
-                            (recent.length >= 3 && name.contains(recent, ignoreCase = true))
-                }
-                if (index < 0) Int.MAX_VALUE else index
-            }
-        }
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            allPersons.filter { it.isPromoted && !it.isHidden }
-                .sortedBy(recencyRank)
-                .take(10)
-        } else {
-            allPersons.filter { person ->
-                !person.isHidden && person.name?.contains(trimmed, ignoreCase = true) == true
-            }.sortedBy(recencyRank)
-        }
+        filterMatchingSearchPeople(
+            query = query,
+            allPersons = allPersons,
+            recentSearches = recentSearches
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentSearches: StateFlow<List<String>> = settingsRepository.recentSearchesFlow.stateIn(
@@ -3246,6 +3248,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun addRecentSearch(query: String) {
         viewModelScope.launch(Dispatchers.IO) {
             settingsRepository.addRecentSearch(query)
+        }
+    }
+
+    fun removeRecentSearch(query: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsRepository.removeRecentSearch(query)
         }
     }
 
@@ -3763,13 +3771,26 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun uriVariants(uriString: String): List<String> = listOf(
+        uriString,
+        com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
+        if (uriString.startsWith("content://media/external/")) {
+            uriString.replaceFirst("content://media/external/", "content://media/external_primary/")
+        } else {
+            uriString
+        }
+    ).distinct()
+
     fun removeMediaOptimistically(uriString: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = listOf(
-                uriString,
-                com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
-                if (uriString.startsWith("content://media/external/")) uriString.replaceFirst("content://media/external/", "content://media/external_primary/") else uriString
-            ).distinct()
+            val allPossibleUris = uriVariants(uriString)
+            val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
+            if (entities.isNotEmpty()) {
+                com.inferno.gallery.data.TrashRetentionTracker.recordTrashedIfAbsent(
+                    getApplication(),
+                    entities.map { it.id }
+                )
+            }
             database.mediaDao().updateBucketByUrisChunked(allPossibleUris, "Trash")
             // Also remove from the detail pager list immediately
             withContext(Dispatchers.Main) {
@@ -3783,11 +3804,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteMediaPermanentlyOptimistically(uriString: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = listOf(
-                uriString,
-                com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
-                if (uriString.startsWith("content://media/external/")) uriString.replaceFirst("content://media/external/", "content://media/external_primary/") else uriString
-            ).distinct()
+            val allPossibleUris = uriVariants(uriString)
+            val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
+            if (entities.isNotEmpty()) {
+                com.inferno.gallery.data.TrashRetentionTracker.removeTrashed(
+                    getApplication(),
+                    entities.map { it.id }
+                )
+            }
             database.mediaDao().deleteByUrisChunked(allPossibleUris)
             withContext(Dispatchers.Main) {
                 _detailMedia.value = _detailMedia.value.filter { it.uri.toString() !in allPossibleUris }
@@ -3855,12 +3879,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun restoreMediaOptimistically(uriString: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = listOf(
-                uriString,
-                com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
-                if (uriString.startsWith("content://media/external/")) uriString.replaceFirst("content://media/external/", "content://media/external_primary/") else uriString
-            ).distinct()
+            val allPossibleUris = uriVariants(uriString)
             val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
+            if (entities.isNotEmpty()) {
+                com.inferno.gallery.data.TrashRetentionTracker.removeTrashed(
+                    getApplication(),
+                    entities.map { it.id }
+                )
+            }
             val entity = entities.firstOrNull()
             val parentName = if (entity != null && entity.filePath.isNotBlank()) {
                 java.io.File(entity.filePath).parentFile?.name
@@ -4906,6 +4932,64 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun triggerVideosScrollToTop() {
         _videosScrollToTopTrigger.tryEmit(Unit)
+    }
+}
+
+/**
+ * Resolves people shown in Search:
+ * - When [query] is blank: returns ONLY visible named people matching [recentSearches]
+ *   (newest-searched first), never unsearched/random faces.
+ * - When [query] is non-blank: returns visible people whose name contains [query],
+ *   with recently searched people ranked first.
+ */
+internal fun filterMatchingSearchPeople(
+    query: String,
+    allPersons: List<com.inferno.gallery.data.db.PersonEntity>,
+    recentSearches: List<String>
+): List<com.inferno.gallery.data.db.PersonEntity> {
+    // Pair of (recentSearchIndex, matchTier) where tier 0 = exact name match, 1 = partial/word match
+    val recencyKey: (com.inferno.gallery.data.db.PersonEntity) -> Pair<Int, Int> = { person ->
+        val name = person.name?.trim()
+        if (name.isNullOrEmpty()) {
+            Int.MAX_VALUE to Int.MAX_VALUE
+        } else {
+            val nameBoundaryRegex = Regex("\\b${Regex.escape(name)}\\b", RegexOption.IGNORE_CASE)
+            var bestIndex = Int.MAX_VALUE
+            var bestTier = Int.MAX_VALUE
+            for ((index, recent) in recentSearches.withIndex()) {
+                val trimmedRecent = recent.trim()
+                if (trimmedRecent.isEmpty()) continue
+                val tier = when {
+                    trimmedRecent.equals(name, ignoreCase = true) -> 0
+                    (trimmedRecent.length >= 2 && name.contains(trimmedRecent, ignoreCase = true)) ||
+                        nameBoundaryRegex.containsMatchIn(trimmedRecent) -> 1
+                    else -> Int.MAX_VALUE
+                }
+                if (tier < Int.MAX_VALUE) {
+                    bestIndex = index
+                    bestTier = tier
+                    break
+                }
+            }
+            bestIndex to bestTier
+        }
+    }
+    val recencyComparator = compareBy<com.inferno.gallery.data.db.PersonEntity>(
+        { recencyKey(it).first },
+        { recencyKey(it).second }
+    )
+    val trimmed = query.trim()
+    return if (trimmed.isEmpty()) {
+        allPersons
+            .filter { !it.isHidden && recencyKey(it).first != Int.MAX_VALUE }
+            .sortedWith(recencyComparator)
+            .take(10)
+    } else {
+        allPersons
+            .filter { person ->
+                !person.isHidden && person.name?.contains(trimmed, ignoreCase = true) == true
+            }
+            .sortedWith(recencyComparator)
     }
 }
 

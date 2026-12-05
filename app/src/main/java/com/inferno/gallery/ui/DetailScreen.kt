@@ -18,8 +18,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
@@ -366,6 +368,8 @@ fun DetailScreen(
     val maxBrightnessEnabled by settingsRepo.maxBrightnessEnabledFlow.collectAsState(initial = false)
     val viewerBlurEffect by settingsRepo.viewerBlurEffectFlow.collectAsState(initial = false)
     val viewerZoomMinimapEnabled by settingsRepo.viewerZoomMinimapEnabledFlow.collectAsState(initial = true)
+    val viewerTextSelectionEnabled by settingsRepo.viewerTextSelectionEnabledFlow.collectAsState(initial = true)
+    val isOcrSupported = remember { com.inferno.gallery.data.ai.OcrEngine.isSupported() }
     val viewerFilmstripEnabled = false // Feature backed up: re-bind to settingsRepo.viewerFilmstripEnabledFlow when requested
 
     // Overrides screen brightness to maximum in fullscreen and restores it when leaving
@@ -685,10 +689,212 @@ fun DetailScreen(
 
 
 
-    var activeHighlight by remember { mutableStateOf(highlightText) }
-    var highlightRects by remember { mutableStateOf<List<android.graphics.Rect>>(emptyList()) }
-    var highlightImageSize by remember { mutableStateOf<androidx.compose.ui.geometry.Size?>(null) }
-    var highlightOverlayVisible by remember { mutableStateOf(false) }
+    var activeHighlight by remember(highlightText, mediaId) { mutableStateOf(highlightText) }
+    var highlightOwnerMediaId by remember(highlightText, mediaId) { mutableStateOf<String?>(null) }
+    var highlightRects by remember(highlightText, mediaId) { mutableStateOf<List<android.graphics.Rect>>(emptyList()) }
+    var highlightImageSize by remember(highlightText, mediaId) { mutableStateOf<androidx.compose.ui.geometry.Size?>(null) }
+    var highlightOverlayVisible by remember(highlightText, mediaId) { mutableStateOf(false) }
+    var highlightSpotlightVisible by remember(highlightText, mediaId) { mutableStateOf(false) }
+
+    var textSelectionModeActive by remember { mutableStateOf(false) }
+    var isOcrRecognizing by remember { mutableStateOf(false) }
+    var textSelectionOwnerMediaId by remember { mutableStateOf<String?>(null) }
+    var selectableOcrWords by remember { mutableStateOf<List<com.inferno.gallery.ui.components.SelectableOcrWord>>(emptyList()) }
+    var selectableOcrImageSize by remember { mutableStateOf<androidx.compose.ui.geometry.Size?>(null) }
+    var textSelectionRange by remember { mutableStateOf<IntRange?>(null) }
+    var isDraggingTextSelection by remember { mutableStateOf(false) }
+    var showOcrModelDownloadSheet by remember { mutableStateOf(false) }
+    var autoRunOcrAfterDownload by remember { mutableStateOf(false) }
+    var ocrRecognitionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    val ocrWorkInfos by remember(context) {
+        androidx.work.WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME)
+    }.collectAsState(initial = emptyList())
+    val activeOcrWork = ocrWorkInfos.firstOrNull()
+    val isOcrDownloading = activeOcrWork?.state == androidx.work.WorkInfo.State.RUNNING ||
+        activeOcrWork?.state == androidx.work.WorkInfo.State.ENQUEUED
+    val ocrDownloadProgress = (activeOcrWork?.progress?.getInt("progress", 0) ?: 0) / 100f
+
+    val runViewerTextRecognition: () -> Unit = {
+        val targetItem = currentItem
+        val targetUri = resolvedCurrentUri ?: targetItem?.uri
+        if (targetItem != null && !targetItem.isVideo && targetItem.localExists && targetUri != null) {
+            if (textSelectionModeActive && textSelectionOwnerMediaId == targetItem.id) {
+                textSelectionModeActive = false
+                textSelectionRange = null
+                isDraggingTextSelection = false
+            } else if (isOcrRecognizing) {
+                ocrRecognitionJob?.cancel()
+                ocrRecognitionJob = null
+                isOcrRecognizing = false
+            } else {
+                val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(context)
+                val targetId = targetItem.id
+                val numericId = targetId.toLongOrNull()
+                val targetDateModified = targetItem.dateModified
+                val targetPath = targetItem.path
+                ocrRecognitionJob?.cancel()
+                ocrRecognitionJob = coroutineScope.launch {
+                    val db = com.inferno.gallery.data.db.DatabaseProvider.getDatabase(context)
+                    val cachedResult = if (numericId != null) {
+                        withContext(Dispatchers.IO) {
+                            com.inferno.gallery.data.db.DatabaseProvider.getCachedOcrResult(
+                                db = db,
+                                mediaId = numericId,
+                                expectedDateModified = targetDateModified
+                            )
+                        }
+                    } else {
+                        null
+                    }
+
+                    val result = if (cachedResult != null) {
+                        cachedResult
+                    } else if (!ocrEngine.isModelDownloaded()) {
+                        autoRunOcrAfterDownload = true
+                        showOcrModelDownloadSheet = true
+                        return@launch
+                    } else {
+                        isOcrRecognizing = true
+                        withContext(Dispatchers.IO) {
+                            val fresh = runCatching {
+                                ocrEngine.recognizeUriForViewer(context, targetUri, targetPath)
+                            }.getOrNull()
+                            if (fresh != null && numericId != null) {
+                                withContext(kotlinx.coroutines.NonCancellable) {
+                                    com.inferno.gallery.data.db.DatabaseProvider.saveCachedOcrResult(
+                                        db = db,
+                                        mediaId = numericId,
+                                        dateModified = targetDateModified,
+                                        result = fresh
+                                    )
+                                }
+                            }
+                            fresh
+                        }
+                    }
+
+                    if (currentItem?.id != targetId) {
+                        isOcrRecognizing = false
+                        return@launch
+                    }
+                    val words = result?.let { com.inferno.gallery.ui.components.flattenSelectableOcrWords(it) }
+                        ?: emptyList()
+                    isOcrRecognizing = false
+                    if (words.isEmpty() || result == null) {
+                        Toast.makeText(
+                            context,
+                            resources.getString(R.string.viewer_ocr_no_text),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        activeHighlight = null
+                        highlightOverlayVisible = false
+                        highlightSpotlightVisible = false
+                        textSelectionOwnerMediaId = targetId
+                        selectableOcrWords = words
+                        selectableOcrImageSize = androidx.compose.ui.geometry.Size(
+                            result.imageWidth.toFloat(),
+                            result.imageHeight.toFloat()
+                        )
+                        textSelectionRange = null
+                        isDraggingTextSelection = false
+                        textSelectionModeActive = true
+                    }
+                }
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isOcrSupported, viewerTextSelectionEnabled) {
+        if (isOcrSupported && viewerTextSelectionEnabled) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    com.inferno.gallery.data.ai.OcrEngine.getInstance(context).warmUpIfDownloaded()
+                }
+            }
+        }
+    }
+
+    // Quietly populate ocr_layouts after settling on a photo so tapping Select Text is instant even
+    // for photos indexed before persisted OCR boxes existed or newly captured unindexed photos.
+    androidx.compose.runtime.LaunchedEffect(
+        currentItem?.id,
+        resolvedCurrentUri,
+        viewerTextSelectionEnabled,
+        isOcrSupported,
+        activeHighlight
+    ) {
+        if (activeHighlight != null) return@LaunchedEffect
+        val targetItem = currentItem ?: return@LaunchedEffect
+        val targetUri = resolvedCurrentUri ?: targetItem.uri
+        if (!isOcrSupported || !viewerTextSelectionEnabled) return@LaunchedEffect
+        if (targetItem.isVideo || !targetItem.localExists) return@LaunchedEffect
+        val numericId = targetItem.id.toLongOrNull() ?: return@LaunchedEffect
+
+        kotlinx.coroutines.delay(120L)
+
+        withContext(Dispatchers.IO) {
+            val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(context)
+            if (!ocrEngine.isModelDownloaded()) return@withContext
+            val db = com.inferno.gallery.data.db.DatabaseProvider.getDatabase(context)
+            val cacheState = com.inferno.gallery.data.db.DatabaseProvider.lookupOcrCacheState(
+                db = db,
+                mediaId = numericId,
+                expectedDateModified = targetItem.dateModified
+            )
+            if (cacheState.cachedResult != null) return@withContext
+            // Skip normal camera roll photos that background indexing already confirmed have zero text
+            if (cacheState.isOcrIndexed && !cacheState.hasSearchableText) return@withContext
+
+            val fresh = runCatching {
+                ocrEngine.recognizeUriForViewer(context, targetUri, targetItem.path)
+            }.getOrNull()
+            if (fresh != null) {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    com.inferno.gallery.data.db.DatabaseProvider.saveCachedOcrResult(
+                        db = db,
+                        mediaId = numericId,
+                        dateModified = targetItem.dateModified,
+                        result = fresh
+                    )
+                }
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(activeOcrWork?.state, autoRunOcrAfterDownload) {
+        if (autoRunOcrAfterDownload && activeOcrWork?.state == androidx.work.WorkInfo.State.SUCCEEDED) {
+            autoRunOcrAfterDownload = false
+            showOcrModelDownloadSheet = false
+            if (com.inferno.gallery.data.ai.OcrEngine.getInstance(context).isModelDownloaded()) {
+                runViewerTextRecognition()
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage, activeHighlight, galleryItems) {
+        val visibleId = galleryItems.getOrNull(pagerState.currentPage)?.id
+        if (activeHighlight == null || (highlightOwnerMediaId != null && highlightOwnerMediaId != visibleId)) {
+            highlightOverlayVisible = false
+            highlightSpotlightVisible = false
+            highlightRects = emptyList()
+            highlightImageSize = null
+            highlightOwnerMediaId = null
+        }
+        if (textSelectionOwnerMediaId != null && textSelectionOwnerMediaId != visibleId) {
+            ocrRecognitionJob?.cancel()
+            ocrRecognitionJob = null
+            isOcrRecognizing = false
+            textSelectionModeActive = false
+            textSelectionOwnerMediaId = null
+            selectableOcrWords = emptyList()
+            selectableOcrImageSize = null
+            textSelectionRange = null
+            isDraggingTextSelection = false
+        }
+    }
 
 
     var hasInitialScrolled by remember(mediaId) { mutableStateOf(false) }
@@ -705,6 +911,147 @@ fun DetailScreen(
                     }
                     hasInitialScrolled = true
                 }
+            }
+        }
+    }
+
+    // Hoisted search-result highlight runner: checks persisted ocr_layouts first (<10ms), then
+    // fast viewer OCR (saving into ocr_layouts so Select Text is also hot), and only falls back to
+    // the higher-resolution highlight profile if the fast pass misses the query text.
+    androidx.compose.runtime.LaunchedEffect(
+        activeHighlight,
+        currentItem?.id,
+        resolvedCurrentUri,
+        hasInitialScrolled
+    ) {
+        val currentQuery = activeHighlight ?: return@LaunchedEffect
+        val targetItem = currentItem ?: return@LaunchedEffect
+        val targetUri = resolvedCurrentUri ?: targetItem.uri
+        if (targetItem.isVideo || !targetItem.localExists) return@LaunchedEffect
+        if (!hasInitialScrolled &&
+            targetItem.id != mediaId &&
+            targetItem.uri.toString() != mediaId &&
+            targetItem.path != mediaId
+        ) {
+            return@LaunchedEffect
+        }
+
+        fun android.graphics.Rect.toOcrRect() =
+            com.inferno.gallery.data.ai.OcrRect(left, top, right, bottom)
+
+        fun matchBoxes(result: com.inferno.gallery.data.ai.OcrResult): List<android.graphics.Rect> {
+            val matched = com.inferno.gallery.data.ai.OcrPostProcessor.findMatchingHighlightBoxes(
+                lines = result.lines.map { line ->
+                    Triple(
+                        line.text,
+                        line.boundingBox.toOcrRect(),
+                        line.words.map { w -> w.text to w.boundingBox.toOcrRect() }
+                    )
+                },
+                query = currentQuery
+            )
+            return matched.map { r -> android.graphics.Rect(r.left, r.top, r.right, r.bottom) }
+        }
+
+        var foundRects = emptyList<android.graphics.Rect>()
+        var imgSize: androidx.compose.ui.geometry.Size? = null
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            try {
+                val db = com.inferno.gallery.data.db.DatabaseProvider.getDatabase(context)
+                val numericId = targetItem.id.toLongOrNull()
+                val cachedOcr = if (numericId != null) {
+                    com.inferno.gallery.data.db.DatabaseProvider.getCachedOcrResult(
+                        db = db,
+                        mediaId = numericId,
+                        expectedDateModified = targetItem.dateModified
+                    )
+                } else {
+                    null
+                }
+                val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(context)
+                var bestResult = cachedOcr
+                if (bestResult != null) {
+                    foundRects = matchBoxes(bestResult)
+                    imgSize = androidx.compose.ui.geometry.Size(
+                        bestResult.imageWidth.toFloat(),
+                        bestResult.imageHeight.toFloat()
+                    )
+                } else if (ocrEngine.isModelDownloaded()) {
+                    val fastResult = ocrEngine.recognizeUriForViewer(context, targetUri, targetItem.path)
+                    if (fastResult != null) {
+                        bestResult = fastResult
+                        if (numericId != null) {
+                            withContext(kotlinx.coroutines.NonCancellable) {
+                                com.inferno.gallery.data.db.DatabaseProvider.saveCachedOcrResult(
+                                    db = db,
+                                    mediaId = numericId,
+                                    dateModified = targetItem.dateModified,
+                                    result = fastResult
+                                )
+                            }
+                        }
+                        foundRects = matchBoxes(fastResult)
+                        imgSize = androidx.compose.ui.geometry.Size(
+                            fastResult.imageWidth.toFloat(),
+                            fastResult.imageHeight.toFloat()
+                        )
+                    }
+                }
+
+                // Fallback high-resolution pass only when query wasn't found in cached/fast layout
+                if (foundRects.isEmpty() && ocrEngine.isModelDownloaded()) {
+                    val hiResResult = ocrEngine.recognizeUri(
+                        context = context,
+                        uri = targetUri,
+                        filePath = targetItem.path,
+                        maxDim = 2048
+                    )
+                    if (hiResResult != null) {
+                        val hiResMatches = matchBoxes(hiResResult)
+                        if (hiResMatches.isNotEmpty() || hiResResult.lines.size > (bestResult?.lines?.size ?: 0)) {
+                            if (numericId != null) {
+                                withContext(kotlinx.coroutines.NonCancellable) {
+                                    com.inferno.gallery.data.db.DatabaseProvider.saveCachedOcrResult(
+                                        db = db,
+                                        mediaId = numericId,
+                                        dateModified = targetItem.dateModified,
+                                        result = hiResResult
+                                    )
+                                }
+                            }
+                            if (hiResMatches.isNotEmpty()) {
+                                foundRects = hiResMatches
+                                imgSize = androidx.compose.ui.geometry.Size(
+                                    hiResResult.imageWidth.toFloat(),
+                                    hiResResult.imageHeight.toFloat()
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("DetailScreen", "OCR highlight failed", e)
+            }
+        }
+
+        if (currentItem?.id == targetItem.id) {
+            highlightOwnerMediaId = targetItem.id
+            highlightRects = foundRects
+            highlightImageSize = imgSize
+            if (foundRects.isNotEmpty()) {
+                highlightOverlayVisible = true
+                highlightSpotlightVisible = true
+                kotlinx.coroutines.delay(1600L)
+                if (highlightOwnerMediaId == targetItem.id) {
+                    highlightSpotlightVisible = false
+                }
+                kotlinx.coroutines.delay(4400L)
+                if (highlightOwnerMediaId == targetItem.id) {
+                    highlightOverlayVisible = false
+                }
+            } else {
+                highlightOverlayVisible = false
+                highlightSpotlightVisible = false
             }
         }
     }
@@ -745,6 +1092,9 @@ fun DetailScreen(
                               isVideoScrubbing ||
                               isFilmstripScrolling ||
                               isStackMenuOpen ||
+                              textSelectionModeActive ||
+                              isOcrRecognizing ||
+                              showOcrModelDownloadSheet ||
                               pendingKeepBestConfirm != null
 
     val hdrDisplayEnabled by settingsRepo.hdrDisplayEnabledFlow.collectAsState(initial = true)
@@ -1166,7 +1516,7 @@ fun DetailScreen(
     // Vertical drag offset (px). When the user drags the image downward at
     // 1× zoom, this translates the pager and fades the black scrim.
     val dismissOffsetY = remember { Animatable(0f) }
-    val dismissProgress = (kotlin.math.abs(dismissOffsetY.value) / 600f).coerceIn(0f, 1f)
+    val dismissProgress = (dismissOffsetY.value.coerceAtLeast(0f) / 600f).coerceIn(0f, 1f)
     var isPredictiveBacking by remember { mutableStateOf(false) }
     var predictiveProgress by remember { mutableFloatStateOf(0f) }
     var predictiveOffsetX by remember { mutableFloatStateOf(0f) }
@@ -1212,7 +1562,17 @@ fun DetailScreen(
     val edgeNudgePx = with(density) { 40.dp.toPx() }
     val verticalNudgePx = with(density) { 18.dp.toPx() }
 
-    PredictiveBackHandler(enabled = !isFilmstripOverview && !hasNavigatedBack) { progressFlow ->
+    BackHandler(enabled = textSelectionModeActive && !isFilmstripOverview && !hasNavigatedBack) {
+        if (textSelectionRange != null) {
+            textSelectionRange = null
+            isDraggingTextSelection = false
+        } else {
+            textSelectionModeActive = false
+            isDraggingTextSelection = false
+        }
+    }
+
+    PredictiveBackHandler(enabled = !isFilmstripOverview && !hasNavigatedBack && !textSelectionModeActive) { progressFlow ->
         isPredictiveBacking = true
         predictiveProgress = 0f
         if (launchBounds != null) {
@@ -1415,15 +1775,17 @@ fun DetailScreen(
         Box(modifier = Modifier.fillMaxSize().then(containerClipModifier)) {
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = (currentScale <= 1.05f && kotlin.math.abs(dismissOffsetY.value) < 4f) || isFilmstripOverview,
+            userScrollEnabled = ((currentScale <= 1.05f && kotlin.math.abs(dismissOffsetY.value) < 4f) || isFilmstripOverview) && !isDraggingTextSelection,
             modifier = Modifier
                 .fillMaxSize()
                 .then(pagerTransformModifier)
-                .pointerInput(currentScale) {
-                    // Swipe-to-dismiss: only when not zoomed in.
-                    if (currentScale > 1.05f) return@pointerInput
+                .pointerInput(currentScale, textSelectionModeActive, isDraggingTextSelection) {
+                    // Swipe down to dismiss, swipe up to inspect EXIF details (when not zoomed).
+                    if (currentScale > 1.05f || textSelectionModeActive || isDraggingTextSelection) return@pointerInput
                     val dismissThreshold = 200f
                     val velocityThreshold = 800f
+                    val infoSwipeThreshold = 85f
+                    val infoVelocityThreshold = 650f
                     val velocityTracker = VelocityTracker()
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
@@ -1433,11 +1795,16 @@ fun DetailScreen(
                             val velocity = velocityTracker.calculateVelocity().y
                             coroutineScope.launch {
                                 val current = dismissOffsetY.value
-                                if (kotlin.math.abs(current) > dismissThreshold ||
-                                    kotlin.math.abs(velocity) > velocityThreshold
-                                ) {
-                                    // Commit dismiss — trigger existing back transition
+                                if (current > dismissThreshold || velocity > velocityThreshold) {
+                                    // Swipe down → commit dismiss transition
                                     safeOnBack()
+                                } else if (current < -infoSwipeThreshold || velocity < -infoVelocityThreshold) {
+                                    // Swipe up → snap image back and open EXIF details sheet
+                                    showInfoCard = true
+                                    dismissOffsetY.animateTo(
+                                        0f,
+                                        animationSpec = MotionTokens.snappySpring()
+                                    )
                                 } else {
                                     // Snap back with spring
                                     dismissOffsetY.animateTo(
@@ -1458,7 +1825,13 @@ fun DetailScreen(
                     ) { change, dragAmount ->
                         velocityTracker.addPointerInputChange(change)
                         coroutineScope.launch {
-                            dismissOffsetY.snapTo(dismissOffsetY.value + dragAmount)
+                            val next = dismissOffsetY.value + dragAmount
+                            val clamped = if (next < 0f) {
+                                (dismissOffsetY.value + dragAmount * 0.42f).coerceAtLeast(-160f)
+                            } else {
+                                next
+                            }
+                            dismissOffsetY.snapTo(clamped)
                         }
                     }
                 },
@@ -1602,59 +1975,13 @@ fun DetailScreen(
                         }
                     }
                 } else {
-                    androidx.compose.runtime.LaunchedEffect(activeHighlight, page, pagerState.currentPage, resolvedUri) {
-                        if (page == pagerState.currentPage && activeHighlight != null) {
-                            var foundRects = emptyList<android.graphics.Rect>()
-                            var imgSize: androidx.compose.ui.geometry.Size? = null
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                try {
-                                    val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
-                                    val inputImage = com.google.mlkit.vision.common.InputImage.fromFilePath(context, resolvedUri)
-                                    val visionText: com.google.mlkit.vision.text.Text? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-                                        recognizer.process(inputImage)
-                                            .addOnSuccessListener { cont.resumeWith(kotlin.Result.success(it)) }
-                                            .addOnFailureListener { cont.resumeWith(kotlin.Result.success(null)) }
-                                    }
-                                    if (visionText != null) {
-                                        val rects = mutableListOf<android.graphics.Rect>()
-                                        val cleanHighlight = activeHighlight!!.trim()
-                                        val queryTokens = cleanHighlight.split(Regex("\\s+")).filter { it.isNotBlank() }
-                                        for (block in visionText.textBlocks) {
-                                            for (line in block.lines) {
-                                                if (cleanHighlight.contains(" ") && line.text.contains(cleanHighlight, ignoreCase = true)) {
-                                                    line.boundingBox?.let { rects.add(it) }
-                                                } else {
-                                                    for (element in line.elements) {
-                                                        if (queryTokens.any { token -> element.text.contains(token, ignoreCase = true) }) {
-                                                            element.boundingBox?.let { rects.add(it) }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        foundRects = rects
-                                        imgSize = androidx.compose.ui.geometry.Size(inputImage.width.toFloat(), inputImage.height.toFloat())
-                                    }
-                                } catch (e: Exception) {
-                                    android.util.Log.e("DetailScreen", "OCR highlight failed", e)
-                                }
-                            }
-                            highlightRects = foundRects
-                            highlightImageSize = imgSize
-                            if (foundRects.isNotEmpty()) {
-                                highlightOverlayVisible = true
-                                kotlinx.coroutines.delay(4000)
-                                highlightOverlayVisible = false
-                            } else {
-                                highlightOverlayVisible = false
-                            }
-                        } else {
-                            highlightRects = emptyList()
-                            highlightImageSize = null
-                            highlightOverlayVisible = false
-                        }
-                    }
-
+                    val textOverlayHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    val latestTextSelectionActive by androidx.compose.runtime.rememberUpdatedState(
+                        textSelectionModeActive && textSelectionOwnerMediaId == item.id && page == pagerState.currentPage
+                    )
+                    val latestOcrWords by androidx.compose.runtime.rememberUpdatedState(selectableOcrWords)
+                    val latestOcrImgSize by androidx.compose.runtime.rememberUpdatedState(selectableOcrImageSize)
+                    val latestTextRange by androidx.compose.runtime.rememberUpdatedState(textSelectionRange)
 
                     with(sharedTransitionScope) {
                         AsyncImage(
@@ -1715,7 +2042,7 @@ fun DetailScreen(
                                                 }
                                             }
                                         },
-                                        onTap = {
+                                        onTap = { tapOffset ->
                                             if (isFilmstripOverview) {
                                                 // Tap in overview: navigate to this page if not current, then exit overview
                                                 coroutineScope.launch {
@@ -1725,14 +2052,86 @@ fun DetailScreen(
                                                     isFilmstripOverview = false
                                                     showUi = true
                                                 }
+                                            } else if (latestTextSelectionActive) {
+                                                val imgSize = latestOcrImgSize
+                                                val words = latestOcrWords
+                                                val proj = if (imgSize != null && words.isNotEmpty()) {
+                                                    com.inferno.gallery.ui.components.computeOcrStageProjection(
+                                                        stageWidth = size.width.toFloat(),
+                                                        stageHeight = size.height.toFloat(),
+                                                        imageWidth = imgSize.width,
+                                                        imageHeight = imgSize.height,
+                                                        zoomScale = scale.floatValue,
+                                                        offsetX = offsetX.floatValue,
+                                                        offsetY = offsetY.floatValue
+                                                    )
+                                                } else null
+                                                val hitWord = if (proj != null) {
+                                                    val imgPt = proj.screenToImage(tapOffset.x, tapOffset.y)
+                                                    val tapPadImgPx = 4.dp.toPx() / (proj.fitScale * proj.zoomScale).coerceAtLeast(0.01f)
+                                                    com.inferno.gallery.ui.components.findHitWordIndex(
+                                                        words = words,
+                                                        imageX = imgPt.x,
+                                                        imageY = imgPt.y,
+                                                        paddingImagePx = tapPadImgPx
+                                                    )
+                                                } else -1
+
+                                                if (hitWord >= 0) {
+                                                    textSelectionRange = hitWord..hitWord
+                                                    isDraggingTextSelection = false
+                                                    textOverlayHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                                } else if (latestTextRange != null) {
+                                                    textSelectionRange = null
+                                                    isDraggingTextSelection = false
+                                                } else {
+                                                    textSelectionModeActive = false
+                                                    isDraggingTextSelection = false
+                                                    showUi = true
+                                                }
                                             } else {
-                                                activeHighlight = null
-                                                highlightOverlayVisible = false
+                                                if (highlightOverlayVisible) {
+                                                    activeHighlight = null
+                                                    highlightOverlayVisible = false
+                                                    highlightSpotlightVisible = false
+                                                }
                                                 if (showInfoCard || showUi) {
                                                     showInfoCard = false
                                                     showUi = false
                                                 } else {
                                                     showUi = true
+                                                }
+                                            }
+                                        },
+                                        onLongPress = { pressOffset ->
+                                            if (!isFilmstripOverview && latestTextSelectionActive) {
+                                                val imgSize = latestOcrImgSize
+                                                val words = latestOcrWords
+                                                val proj = if (imgSize != null && words.isNotEmpty()) {
+                                                    com.inferno.gallery.ui.components.computeOcrStageProjection(
+                                                        stageWidth = size.width.toFloat(),
+                                                        stageHeight = size.height.toFloat(),
+                                                        imageWidth = imgSize.width,
+                                                        imageHeight = imgSize.height,
+                                                        zoomScale = scale.floatValue,
+                                                        offsetX = offsetX.floatValue,
+                                                        offsetY = offsetY.floatValue
+                                                    )
+                                                } else null
+                                                if (proj != null) {
+                                                    val imgPt = proj.screenToImage(pressOffset.x, pressOffset.y)
+                                                    val padImgPx = 6.dp.toPx() / (proj.fitScale * proj.zoomScale).coerceAtLeast(0.01f)
+                                                    val hitWord = com.inferno.gallery.ui.components.findHitWordIndex(
+                                                        words = words,
+                                                        imageX = imgPt.x,
+                                                        imageY = imgPt.y,
+                                                        paddingImagePx = padImgPx
+                                                    )
+                                                    if (hitWord >= 0) {
+                                                        textSelectionRange = com.inferno.gallery.ui.components.findLineWordRange(words, hitWord)
+                                                        isDraggingTextSelection = false
+                                                        textOverlayHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                    }
                                                 }
                                             }
                                         },
@@ -1753,12 +2152,19 @@ fun DetailScreen(
                                                             scale.floatValue = clamped
                                                             currentScale = clamped
                                                         }
+                                                        if (latestTextSelectionActive) {
+                                                            showUi = true
+                                                        }
                                                     }
                                                     launch { androidx.compose.animation.core.animate(offsetX.floatValue, 0f, animationSpec = MotionTokens.sharedElementSpring()) { v, _ -> offsetX.floatValue = v } }
                                                     launch { androidx.compose.animation.core.animate(offsetY.floatValue, 0f, animationSpec = MotionTokens.sharedElementSpring()) { v, _ -> offsetY.floatValue = v } }
                                                 } else {
-                                                    // Zoom in to tapped point
-                                                    val targetScale = 3.0f
+                                                    // Zoom in to tapped point (fit readable width on extreme-aspect long screenshots/panoramas)
+                                                    val targetScale = computeDoubleTapTargetScale(
+                                                        composableW = composableW,
+                                                        composableH = composableH,
+                                                        imageAspectRatio = imageAspectRatio
+                                                    )
                                                     val imageW = if (imageAspectRatio > 0f) minOf(composableW, composableH * imageAspectRatio) else composableW
                                                     val imageH = if (imageAspectRatio > 0f && imageAspectRatio.isFinite()) imageW / imageAspectRatio else composableH
                                                     val maxX = maxOf(0f, (imageW * targetScale - composableW) / 2f)
@@ -1766,6 +2172,9 @@ fun DetailScreen(
 
                                                     val targetX = -(centroid.x - composableW / 2f) * (targetScale - 1)
                                                     val targetY = -(centroid.y - composableH / 2f) * (targetScale - 1)
+                                                    if (targetScale > 1.02f) {
+                                                        showUi = false
+                                                    }
                                                     launch {
                                                         androidx.compose.animation.core.animate(
                                                             initialValue = scale.floatValue,
@@ -1855,6 +2264,8 @@ fun DetailScreen(
                                                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                                                 } else if (newScale > 1.02f) {
                                                     showUi = false
+                                                } else if (latestTextSelectionActive) {
+                                                    showUi = true
                                                 }
 
                                                 val imageW = if (imageAspectRatio > 0f) minOf(composableW, composableH * imageAspectRatio) else composableW
@@ -1987,7 +2398,10 @@ fun DetailScreen(
                             )
                         }
 
-                        if (page == pagerState.currentPage && !item.isVideo && scale.floatValue >= 3.0f && !isMotionPlaying) {
+                        val isExtremeAspect = imageAspectRatio.isFinite() && imageAspectRatio > 0f &&
+                            (imageAspectRatio < 0.35f || imageAspectRatio > 2.85f)
+                        val deepZoomActivationScale = if (isExtremeAspect) 1.35f else 3.0f
+                        if (page == pagerState.currentPage && !item.isVideo && scale.floatValue >= deepZoomActivationScale && !isMotionPlaying) {
                             com.inferno.gallery.ui.components.TileBasedDeepZoomOverlay(
                                 item = item,
                                 scale = scale.floatValue,
@@ -1999,63 +2413,144 @@ fun DetailScreen(
                             )
                         }
                         
-                        if (activeHighlight != null && highlightOverlayVisible && highlightRects.isNotEmpty() && highlightImageSize != null) {
-                            val highlightColor = MaterialTheme.colorScheme.primary
-                            val iSize = highlightImageSize!!
+                        if (activeHighlight != null &&
+                            highlightOwnerMediaId == item.id &&
+                            highlightRects.isNotEmpty() &&
+                            highlightImageSize != null
+                        ) {
+                            val highlightAlpha by animateFloatAsState(
+                                targetValue = if (highlightOverlayVisible) 1f else 0f,
+                                animationSpec = MotionTokens.fastEffectsSpec(),
+                                label = "ocr_search_highlight_alpha"
+                            )
+                            val spotlightAlpha by animateFloatAsState(
+                                targetValue = if (highlightSpotlightVisible && highlightOverlayVisible) 1f else 0f,
+                                animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                                label = "ocr_search_spotlight_alpha"
+                            )
+                            if (highlightAlpha > 0.01f) {
+                                val highlightColor = MaterialTheme.colorScheme.primary
+                                val iSize = highlightImageSize!!
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val effectiveAlpha = highlightAlpha * pagerAlpha
+                                    if (effectiveAlpha <= 0.01f) return@Canvas
+                                    val proj = com.inferno.gallery.ui.components.computeOcrStageProjection(
+                                        stageWidth = size.width,
+                                        stageHeight = size.height,
+                                        imageWidth = iSize.width,
+                                        imageHeight = iSize.height,
+                                        zoomScale = scale.floatValue * pagerScale,
+                                        offsetX = offsetX.floatValue,
+                                        offsetY = offsetY.floatValue
+                                    ) ?: return@Canvas
 
-                            Canvas(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = scale.floatValue * pagerScale
-                                        scaleY = scale.floatValue * pagerScale
-                                        alpha = pagerAlpha
-                                        translationX = offsetX.floatValue
-                                        translationY = offsetY.floatValue
+                                    val screenBoxes = highlightRects.map { rect ->
+                                        proj.imageToScreen(
+                                            com.inferno.gallery.ui.components.SelectableTextBox(
+                                                left = rect.left.toFloat(),
+                                                top = rect.top.toFloat(),
+                                                right = rect.right.toFloat(),
+                                                bottom = rect.bottom.toFloat()
+                                            )
+                                        )
                                     }
-                            ) {
-                                val fitScale = kotlin.math.min(size.width / iSize.width, size.height / iSize.height)
-                                val dx = (size.width - iSize.width * fitScale) / 2f
-                                val dy = (size.height - iSize.height * fitScale) / 2f
-                                val padding = 6.dp.toPx()
 
-                                val clipPath = androidx.compose.ui.graphics.Path().apply {
-                                    for (rect in highlightRects) {
-                                        val rLeft = dx + rect.left * fitScale - padding
-                                        val rTop = dy + rect.top * fitScale - padding
-                                        val rWidth = (rect.right - rect.left) * fitScale + (padding * 2)
-                                        val rHeight = (rect.bottom - rect.top) * fitScale + (padding * 2)
-                                        addRoundRect(androidx.compose.ui.geometry.RoundRect(
-                                            rLeft, rTop, rLeft + rWidth, rTop + rHeight,
-                                            androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
-                                        ))
+                                    // Brief 1.6s spotlight scrim on the rest of the image (cuts out matched words cleanly)
+                                    val effectiveSpotlight = spotlightAlpha * pagerAlpha
+                                    if (effectiveSpotlight > 0.01f) {
+                                        val holeHPadPx = 8.dp.toPx()
+                                        val holeVPadPx = 5.dp.toPx()
+                                        val holeCornerPx = 10.dp.toPx()
+                                        val cutoutPath = androidx.compose.ui.graphics.Path()
+                                        val singleHole = androidx.compose.ui.graphics.Path()
+                                        screenBoxes.forEachIndexed { index, b ->
+                                            val holeRect = androidx.compose.ui.geometry.RoundRect(
+                                                left = b.left - holeHPadPx,
+                                                top = b.top - holeVPadPx,
+                                                right = b.right + holeHPadPx,
+                                                bottom = b.bottom + holeVPadPx,
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(holeCornerPx, holeCornerPx)
+                                            )
+                                            if (index == 0) {
+                                                cutoutPath.addRoundRect(holeRect)
+                                            } else {
+                                                singleHole.reset()
+                                                singleHole.addRoundRect(holeRect)
+                                                cutoutPath.op(cutoutPath, singleHole, androidx.compose.ui.graphics.PathOperation.Union)
+                                            }
+                                        }
+                                        clipPath(cutoutPath, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
+                                            drawRect(Color.Black.copy(alpha = 0.36f * effectiveSpotlight))
+                                        }
                                     }
-                                }
-                                clipPath(path = clipPath, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
-                                    drawRect(Color.Black.copy(alpha = 0.6f))
-                                }
 
-                                for (rect in highlightRects) {
-                                    val rLeft = dx + rect.left * fitScale - padding
-                                    val rTop = dy + rect.top * fitScale - padding
-                                    val rWidth = (rect.right - rect.left) * fitScale + (padding * 2)
-                                    val rHeight = (rect.bottom - rect.top) * fitScale + (padding * 2)
+                                    val hPadPx = 3.5.dp.toPx()
+                                    val vPadPx = 2.dp.toPx()
+                                    val cornerPx = 6.dp.toPx()
+                                    val ribbonColor = highlightColor.copy(alpha = 0.34f * effectiveAlpha)
 
-                                    drawRoundRect(
-                                        color = highlightColor.copy(alpha = 0.4f),
-                                        topLeft = Offset(rLeft, rTop),
-                                        size = androidx.compose.ui.geometry.Size(rWidth, rHeight),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
-                                    )
-                                    drawRoundRect(
-                                        color = highlightColor,
-                                        topLeft = Offset(rLeft, rTop),
-                                        size = androidx.compose.ui.geometry.Size(rWidth, rHeight),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
-                                    )
+                                    for (b in screenBoxes) {
+                                        drawRoundRect(
+                                            color = ribbonColor,
+                                            topLeft = Offset(b.left - hPadPx, b.top - vPadPx),
+                                            size = androidx.compose.ui.geometry.Size(
+                                                width = b.width + hPadPx * 2f,
+                                                height = b.height + vPadPx * 2f
+                                            ),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx, cornerPx)
+                                        )
+                                    }
                                 }
                             }
+                        }
+
+                        if (page == pagerState.currentPage &&
+                            textSelectionModeActive &&
+                            textSelectionOwnerMediaId == item.id &&
+                            selectableOcrWords.isNotEmpty() &&
+                            selectableOcrImageSize != null
+                        ) {
+                            val ocrImgSize = selectableOcrImageSize!!
+                            com.inferno.gallery.ui.components.ViewerTextSelectionOverlay(
+                                words = selectableOcrWords,
+                                imageWidth = ocrImgSize.width,
+                                imageHeight = ocrImgSize.height,
+                                zoomScale = scale.floatValue,
+                                offsetX = offsetX.floatValue,
+                                offsetY = offsetY.floatValue,
+                                selectionRange = textSelectionRange,
+                                bottomBarVisible = showUi,
+                                onSelectionChange = { textSelectionRange = it },
+                                onDraggingChanged = { isDraggingTextSelection = it },
+                                onCopySelection = { selectedText ->
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    clipboard?.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("Recognized text", selectedText)
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        resources.getString(R.string.viewer_ocr_copied),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                onShareSelection = { selectedText ->
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, selectedText)
+                                    }
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent.createChooser(
+                                                shareIntent,
+                                                resources.getString(R.string.viewer_ocr_action_share)
+                                            )
+                                        )
+                                    }
+                                },
+                                onSelectAll = {
+                                    textSelectionRange = 0..selectableOcrWords.lastIndex
+                                }
+                            )
                         }
 
                     }
@@ -2071,23 +2566,11 @@ fun DetailScreen(
                     .statusBarsPadding()
                     .padding(top = 8.dp, end = 16.dp)
             ) {
-                val maxThumbnailWidth = 80.dp
-                val maxThumbnailHeight = 120.dp
-
-                val thumbnailWidth = remember(imageAspectRatio) {
-                    if (imageAspectRatio > (80f / 120f)) {
-                        maxThumbnailWidth
-                    } else {
-                        maxThumbnailHeight * imageAspectRatio
-                    }
+                val (thumbnailWidthDp, thumbnailHeightDp) = remember(imageAspectRatio) {
+                    computeZoomMinimapBoxDp(imageAspectRatio = imageAspectRatio)
                 }
-                val thumbnailHeight = remember(imageAspectRatio) {
-                    if (imageAspectRatio > (80f / 120f)) {
-                        maxThumbnailWidth / imageAspectRatio
-                    } else {
-                        maxThumbnailHeight
-                    }
-                }
+                val thumbnailWidth = thumbnailWidthDp.dp
+                val thumbnailHeight = thumbnailHeightDp.dp
 
                 Box(
                     modifier = Modifier
@@ -2095,44 +2578,42 @@ fun DetailScreen(
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .border(0.5.dp, Color.White.copy(alpha = 0.5f))
                 ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
+                    val minimapRequest = remember(resolvedUri, item.dateModified) {
+                        ImageRequest.Builder(context)
                             .data(resolvedUri)
                             .size(240, 360)
+                            .memoryCacheKey("${resolvedUri}@${item.dateModified}#minimap")
                             .memoryCachePolicy(CachePolicy.ENABLED)
-                            .build(),
+                            .apply {
+                                extras[com.inferno.gallery.data.MediaStoreThumbnailFetcher.EXTRA_PRESERVE_FULL_ASPECT] = true
+                            }
+                            .build()
+                    }
+                    AsyncImage(
+                        model = minimapRequest,
                         contentDescription = stringResource(R.string.cd_minimap),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
-                    // Draw the Viewport Indicator Map
+                    // Draw the Viewport Indicator Map (safe for extreme tall screenshots & ultra-wide panoramas)
                     Canvas(modifier = Modifier.matchParentSize()) {
-                        val imgW = if (imageAspectRatio > 0f) minOf(parentWidth, parentHeight * imageAspectRatio) else parentWidth
-                        val imgH = if (imageAspectRatio > 0f && imageAspectRatio.isFinite()) imgW / imageAspectRatio else parentHeight
-                        
-                        val s = scale.floatValue
-                        val visibleFractionX = minOf(1f, parentWidth / maxOf(1f, imgW * s))
-                        val visibleFractionY = minOf(1f, parentHeight / maxOf(1f, imgH * s))
-
-                        val viewportWidth = (size.width * visibleFractionX).coerceIn(10.dp.toPx(), size.width)
-                        val viewportHeight = (size.height * visibleFractionY).coerceIn(10.dp.toPx(), size.height)
-
-                        val maxPanX = maxOf(0.001f, (imgW * s - parentWidth) / 2f)
-                        val maxPanY = maxOf(0.001f, (imgH * s - parentHeight) / 2f)
-
-                        val panFractionX = (-offsetX.floatValue / maxPanX).coerceIn(-1f, 1f)
-                        val panFractionY = (-offsetY.floatValue / maxPanY).coerceIn(-1f, 1f)
-
-                        val maxTravelX = maxOf(0f, size.width - viewportWidth)
-                        val maxTravelY = maxOf(0f, size.height - viewportHeight)
-
-                        val rectX = (maxTravelX / 2f * (1f + panFractionX)).coerceIn(0f, maxTravelX)
-                        val rectY = (maxTravelY / 2f * (1f + panFractionY)).coerceIn(0f, maxTravelY)
+                        if (size.width <= 0f || size.height <= 0f) return@Canvas
+                        val rect = computeMinimapViewportRect(
+                            canvasWidth = size.width,
+                            canvasHeight = size.height,
+                            imageAspectRatio = imageAspectRatio,
+                            parentWidth = parentWidth,
+                            parentHeight = parentHeight,
+                            scale = scale.floatValue,
+                            offsetX = offsetX.floatValue,
+                            offsetY = offsetY.floatValue,
+                            minIndicatorPx = 10.dp.toPx()
+                        )
 
                         drawRect(
                             color = androidx.compose.ui.graphics.Color.White,
-                            topLeft = Offset(rectX, rectY),
-                            size = androidx.compose.ui.geometry.Size(viewportWidth, viewportHeight),
+                            topLeft = Offset(rect.left, rect.top),
+                            size = androidx.compose.ui.geometry.Size(rect.width, rect.height),
                             style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
                         )
                     }
@@ -2330,6 +2811,11 @@ fun DetailScreen(
 
         val onRotateAction = {
             if (currentItem != null) {
+                if (textSelectionModeActive) {
+                    textSelectionModeActive = false
+                    textSelectionRange = null
+                    isDraggingTextSelection = false
+                }
                 val target = currentItem
                 pendingRotateItem = target
                 val currentTarget = targetRotationMap[target.id] ?: 0f
@@ -2395,6 +2881,14 @@ fun DetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.56f),
+                                Color.Transparent
+                            )
+                        )
+                    )
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -2402,23 +2896,29 @@ fun DetailScreen(
                         }
                     }
             ) {
-                Row(
+                val showTopTextIcon = viewerTextSelectionEnabled &&
+                    isOcrSupported &&
+                    currentItem != null &&
+                    !currentItem.isVideo &&
+                    currentItem.localExists
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 12.dp)
                 ) {
                     // Left Island: Circular back button
                     FilledTonalIconButton(
                         onClick = safeOnBack,
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
                             contentColor = MaterialTheme.colorScheme.onSurface
                         ),
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(40.dp)
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
@@ -2427,87 +2927,207 @@ fun DetailScreen(
                         )
                     }
 
-                    // Center Island: Floating metadata pill
+                    // Center Island: Mathematically dead-center tappable date/time & capability pill (opens EXIF)
                     if (currentItem != null) {
                         val timestamp = remember(currentItem) {
                             val raw = resolveDisplayDateSeconds(currentItem.dateAdded, currentItem.dateModified)
                             if (raw > 1_000_000_000_000L) raw else raw * 1000L
                         }
-                        val formattedDate = remember(timestamp) {
-                            java.text.SimpleDateFormat("MMMM d, yyyy  h:mm a", java.util.Locale.getDefault())
+                        val formattedDateOnly = remember(timestamp) {
+                            java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.getDefault())
                                 .format(java.util.Date(timestamp))
                         }
+                        val formattedTimeOnly = remember(timestamp) {
+                            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+                                .format(java.util.Date(timestamp))
+                        }
+                        val extUpper = remember(currentItem.name) {
+                            currentItem.name.substringAfterLast(".", "").uppercase(java.util.Locale.US)
+                        }
+                        val highlightTag = when {
+                            isCurrentItemUltraHdr -> stringResource(R.string.badge_ultra_hdr)
+                            !currentItem.isVideo && extUpper in setOf("DNG", "RAW", "CR2", "NEF", "ARW") -> "RAW"
+                            motionPhotoInfo?.isMotionPhoto == true -> stringResource(R.string.badge_live_photo)
+                            else -> null
+                        }
 
-                        Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                            border = null,
+                        Box(
                             modifier = Modifier
-                                .weight(1f, fill = false)
-                                .padding(horizontal = 8.dp)
+                                .align(Alignment.Center)
+                                .padding(horizontal = if (showTopTextIcon) 96.dp else 54.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                            Surface(
+                                onClick = { showInfoCard = true },
+                                shape = ShapeFull,
+                                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                border = null
                             ) {
-                                Text(
-                                    text = currentItem.name,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = formattedDate,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 11.sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = formattedDateOnly,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 13.5.sp,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = formattedTimeOnly,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Normal,
+                                                fontSize = 11.5.sp,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                        if (highlightTag != null) {
+                                            Text(
+                                                text = "·",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                            )
+                                            Text(
+                                                text = highlightTag,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 11.sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Right Island: Circular more button
-                    Box {
-                            FilledTonalIconButton(
-                                onClick = { showMoreMenu = true },
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                ),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_horiz),
-                                    contentDescription = stringResource(R.string.cd_more_options),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                    // Right Island: Optional 40dp Text Recognition circle + Circular more button & menu
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (showTopTextIcon) {
+                            val isActiveForCurrent = textSelectionModeActive &&
+                                textSelectionOwnerMediaId == currentItem?.id
+                            com.inferno.gallery.ui.components.ViewerTopTextIconButton(
+                                isRecognizing = isOcrRecognizing,
+                                isActive = isActiveForCurrent,
+                                onClick = {
+                                    userInteractionTrigger++
+                                    runViewerTextRecognition()
+                                }
+                            )
+                        }
 
-                            androidx.compose.material3.DropdownMenu(
-                                expanded = showMoreMenu,
-                                onDismissRequest = { 
-                                    showMoreMenu = false 
-                                    flushPendingRotation()
-                                },
-                                shape = MaterialTheme.shapes.large,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                if (currentItem != null && !currentItem.isVideo) {
+                        Box {
+                            FilledTonalIconButton(
+                            onClick = { showMoreMenu = true },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_horiz),
+                                contentDescription = stringResource(R.string.cd_more_options),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = {
+                                showMoreMenu = false
+                                flushPendingRotation()
+                            },
+                            offset = androidx.compose.ui.unit.DpOffset(0.dp, 12.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .widthIn(min = 244.dp)
+                                .heightIn(max = 520.dp)
+                        ) {
+                            val showQuickRotate = currentItem != null && !currentItem.isVideo && "rotate" !in viewerToolbarActions
+                            val showQuickCopyClip = currentItem != null && !currentItem.isVideo && "copy_clipboard" !in viewerToolbarActions
+                            val showQuickLens = currentItem != null && !currentItem.isVideo
+                            val quickStripCount = listOf(showQuickRotate, showQuickCopyClip, showQuickLens).count { it }
+
+                            if (currentItem != null && quickStripCount >= 2) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (showQuickRotate) {
+                                        ViewerMenuQuickTile(
+                                            iconRes = R.drawable.ic_ms_rotate_right,
+                                            label = stringResource(R.string.action_rotate),
+                                            enabled = currentItem.localExists,
+                                            onClick = { onRotateAction() },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (showQuickCopyClip) {
+                                        ViewerMenuQuickTile(
+                                            iconRes = R.drawable.ic_ms_content_copy,
+                                            label = stringResource(R.string.viewer_quick_copy),
+                                            enabled = currentItem.localExists,
+                                            onClick = {
+                                                showMoreMenu = false
+                                                val uri = resolvedCurrentUri ?: currentItem.uri
+                                                coroutineScope.launch {
+                                                    com.inferno.gallery.ui.utils.ClipboardImageHelper.copyImageToClipboard(
+                                                        context = context,
+                                                        uri = uri
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (showQuickLens) {
+                                        ViewerMenuQuickTile(
+                                            iconRes = R.drawable.ic_ms_google_lens,
+                                            label = stringResource(R.string.viewer_quick_lens),
+                                            enabled = currentItem.localExists,
+                                            onClick = {
+                                                showMoreMenu = false
+                                                onLensAction()
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                                androidx.compose.material3.HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                )
+                            } else {
+                                if (showQuickLens && currentItem != null) {
                                     androidx.compose.material3.DropdownMenuItem(
                                         text = { Text(stringResource(R.string.google_lens_title)) },
                                         leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_google_lens), contentDescription = null) },
@@ -2518,56 +3138,15 @@ fun DetailScreen(
                                         }
                                     )
                                 }
-                                if (currentItem != null && motionPhotoInfo?.isMotionPhoto == true) {
+                                if (showQuickRotate && currentItem != null) {
                                     androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_export_motion_mp4)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_movie), contentDescription = null) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            coroutineScope.launch {
-                                                val exported = MotionPhotoHelper.exportMotionVideo(context, currentItem, motionPhotoInfo!!)
-                                                if (exported != null) {
-                                                    Toast.makeText(context, resources.getString(R.string.toast_motion_saved), Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    Toast.makeText(context, resources.getString(R.string.toast_motion_failed), Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
-                                if (currentItem != null) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_open_with)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), contentDescription = null) },
+                                        text = { Text(stringResource(R.string.action_rotate)) },
+                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_rotate_right), contentDescription = null) },
                                         enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            val uri = resolvedCurrentUri ?: currentItem.uri
-                                            val mimeType = context.contentResolver.getType(uri) ?: if (currentItem.isVideo) "video/*" else "image/*"
-                                            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(uri, mimeType)
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            try {
-                                                context.startActivity(Intent.createChooser(viewIntent, resources.getString(R.string.action_open_with)))
-                                            } catch (e: Exception) {
-                                                Toast.makeText(context, resources.getString(R.string.toast_no_app_open), Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
+                                        onClick = { onRotateAction() }
                                     )
                                 }
-                                if (currentItem != null && !currentItem.isVideo && "wallpaper" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.detail_set_wallpaper)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_image), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onWallpaperAction()
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && !currentItem.isVideo && "copy_clipboard" !in viewerToolbarActions) {
+                                if (showQuickCopyClip && currentItem != null) {
                                     androidx.compose.material3.DropdownMenuItem(
                                         text = { Text(stringResource(R.string.action_copy_to_clipboard)) },
                                         leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_content_copy), contentDescription = null) },
@@ -2584,204 +3163,278 @@ fun DetailScreen(
                                         }
                                     )
                                 }
-                                if (currentItem != null && "copy" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_copy_to_album)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_folder_copy), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            showCopySheet = true
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && "move" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_move)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_drive_file_move), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            showMoveSheet = true
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && !currentItem.isVideo && "rotate" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_rotate)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_rotate_right), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            onRotateAction()
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && "rename" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_rename)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_edit), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            showRenameDialog = true
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && !currentItem.isVideo && "print" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_print)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_print), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            val uri = resolvedCurrentUri ?: currentItem.uri
-                                            com.inferno.gallery.ui.utils.PhotoPrintHelper.printPhoto(
-                                                context = context,
-                                                uri = uri,
-                                                jobName = currentItem.name
-                                            )
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && currentItem.isVideo) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_trim_video)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_movie), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            val uri = resolvedCurrentUri ?: currentItem.uri
-                                            onNavigateToVideoTrimmer(uri)
-                                        }
-                                    )
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_extract_frame)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_photo_camera), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            val uri = resolvedCurrentUri ?: currentItem.uri
-                                            onNavigateToFrameExtractor(uri)
-                                        }
-                                    )
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_open_external_editor)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            val uri = resolvedCurrentUri ?: currentItem.uri
-                                            val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                                                setDataAndType(uri, "video/*")
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                            }
-                                            try {
-                                                context.startActivity(Intent.createChooser(editIntent, resources.getString(R.string.chooser_edit_media)))
-                                            } catch (_: Exception) {
-                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_no_editor), android.widget.Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && !currentItem.isVideo && restorablePhotoStack != null) {
-                                    val currentIdLong = currentItem.id.toLongOrNull()
-                                    if (currentIdLong != null) {
-                                        androidx.compose.material3.DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.stack_restack_similar, restorablePhotoStack.count)) },
-                                            leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_burst_mode), contentDescription = null) },
-                                            onClick = {
-                                                showMoreMenu = false
-                                                lastUnstackedStack = null
-                                                viewModel.restackPhotoWithSimilar(currentIdLong) { count ->
-                                                    if (count >= 2) {
-                                                        Toast.makeText(
-                                                            context,
-                                                            resources.getString(R.string.stack_restacked_toast, count),
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                    }
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                                if (currentItem != null && "share" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.detail_share)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_share), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onShareAction()
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && "favorite" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(if (isFavorite) R.string.detail_unfavorite else R.string.detail_favorite)) },
-                                        leadingIcon = { Icon(if (isFavorite) ImageVector.vectorResource(R.drawable.ic_ms_favorite_filled) else ImageVector.vectorResource(R.drawable.ic_ms_favorite), contentDescription = null) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onFavoriteAction()
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && "edit" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(if (currentItem.isVideo) R.string.action_edit else R.string.detail_edit)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(if (currentItem.isVideo) R.drawable.ic_ms_edit else R.drawable.ic_ms_tune), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onEditAction()
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && "info" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.detail_details)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_info), contentDescription = null) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            showInfoCard = true
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && "vault" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.detail_move_vault)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_visibility_off), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onVaultAction()
-                                        }
-                                    )
-                                }
-                                if (currentItem != null && "delete" !in viewerToolbarActions) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.detail_delete), color = MaterialTheme.colorScheme.error) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_delete), contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onDeleteAction()
-                                        }
-                                    )
-                                }
-                                androidx.compose.material3.HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
+                            }
+
+                            // ── Group 1: Organize ─────────────────────────
+                            val hasOrganizeItems = currentItem != null && (
+                                "move" !in viewerToolbarActions ||
+                                "copy" !in viewerToolbarActions ||
+                                "rename" !in viewerToolbarActions ||
+                                "vault" !in viewerToolbarActions ||
+                                (!currentItem.isVideo && restorablePhotoStack != null)
+                            )
+                            if (currentItem != null && "move" !in viewerToolbarActions) {
                                 androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.customize_toolbars_title)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_settings), contentDescription = null) },
+                                    text = { Text(stringResource(R.string.action_move), fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_drive_file_move), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
                                     onClick = {
                                         showMoreMenu = false
-                                        onNavigateToCustomizeToolbars?.invoke()
+                                        showMoveSheet = true
                                     }
                                 )
                             }
+                            if (currentItem != null && "copy" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_copy_to_album), fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_folder_copy), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showCopySheet = true
+                                    }
+                                )
+                            }
+                            if (currentItem != null && "rename" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_rename), fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_edit), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showRenameDialog = true
+                                    }
+                                )
+                            }
+                            if (currentItem != null && "vault" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.detail_move_vault), fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_visibility_off), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onVaultAction()
+                                    }
+                                )
+                            }
+                            if (currentItem != null && !currentItem.isVideo && restorablePhotoStack != null) {
+                                val currentIdLong = currentItem.id.toLongOrNull()
+                                if (currentIdLong != null) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.stack_restack_similar, restorablePhotoStack.count), fontWeight = FontWeight.Medium) },
+                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_burst_mode), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            lastUnstackedStack = null
+                                            viewModel.restackPhotoWithSimilar(currentIdLong) { count ->
+                                                if (count >= 2) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        resources.getString(R.string.stack_restacked_toast, count),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (hasOrganizeItems) {
+                                androidx.compose.material3.HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                )
+                            }
+
+                            // ── Group 2: Media & External ─────────────────
+                            if (currentItem != null && motionPhotoInfo?.isMotionPhoto == true) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_export_motion_mp4)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_movie), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        coroutineScope.launch {
+                                            val exported = MotionPhotoHelper.exportMotionVideo(context, currentItem, motionPhotoInfo!!)
+                                            if (exported != null) {
+                                                Toast.makeText(context, resources.getString(R.string.toast_motion_saved), Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, resources.getString(R.string.toast_motion_failed), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                            if (currentItem != null && !currentItem.isVideo && "wallpaper" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.detail_set_wallpaper)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_image), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onWallpaperAction()
+                                    }
+                                )
+                            }
+                            if (currentItem != null && !currentItem.isVideo && "print" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_print)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_print), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        val uri = resolvedCurrentUri ?: currentItem.uri
+                                        com.inferno.gallery.ui.utils.PhotoPrintHelper.printPhoto(
+                                            context = context,
+                                            uri = uri,
+                                            jobName = currentItem.name
+                                        )
+                                    }
+                                )
+                            }
+                            if (currentItem != null && currentItem.isVideo) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_trim_video)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_movie), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        val uri = resolvedCurrentUri ?: currentItem.uri
+                                        onNavigateToVideoTrimmer(uri)
+                                    }
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_extract_frame)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_photo_camera), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        val uri = resolvedCurrentUri ?: currentItem.uri
+                                        onNavigateToFrameExtractor(uri)
+                                    }
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_open_external_editor)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        val uri = resolvedCurrentUri ?: currentItem.uri
+                                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
+                                            setDataAndType(uri, "video/*")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                        }
+                                        try {
+                                            context.startActivity(Intent.createChooser(editIntent, resources.getString(R.string.chooser_edit_media)))
+                                        } catch (_: Exception) {
+                                            android.widget.Toast.makeText(context, resources.getString(R.string.toast_no_editor), android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                            }
+                            if (currentItem != null) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_open_with)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        val uri = resolvedCurrentUri ?: currentItem.uri
+                                        val mimeType = context.contentResolver.getType(uri) ?: if (currentItem.isVideo) "video/*" else "image/*"
+                                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(uri, mimeType)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        try {
+                                            context.startActivity(Intent.createChooser(viewIntent, resources.getString(R.string.action_open_with)))
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, resources.getString(R.string.toast_no_app_open), Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                            }
+
+                            // ── Hidden core toolbar actions (if customized off dock) ──
+                            if (currentItem != null && "share" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.detail_share)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_share), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onShareAction()
+                                    }
+                                )
+                            }
+                            if (currentItem != null && "favorite" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(if (isFavorite) R.string.detail_unfavorite else R.string.detail_favorite)) },
+                                    leadingIcon = { Icon(if (isFavorite) ImageVector.vectorResource(R.drawable.ic_ms_favorite_filled) else ImageVector.vectorResource(R.drawable.ic_ms_favorite), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onFavoriteAction()
+                                    }
+                                )
+                            }
+                            if (currentItem != null && "edit" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(if (currentItem.isVideo) R.string.action_edit else R.string.detail_edit)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(if (currentItem.isVideo) R.drawable.ic_ms_edit else R.drawable.ic_ms_tune), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    enabled = currentItem.localExists,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onEditAction()
+                                    }
+                                )
+                            }
+                            if (currentItem != null && "info" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.detail_details)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_info), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showInfoCard = true
+                                    }
+                                )
+                            }
+                            if (currentItem != null && "delete" !in viewerToolbarActions) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.detail_delete), color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_delete), contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onDeleteAction()
+                                    }
+                                )
+                            }
+
+                            androidx.compose.material3.HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.customize_toolbars_title),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        ImageVector.vectorResource(R.drawable.ic_ms_settings),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onNavigateToCustomizeToolbars?.invoke()
+                                }
+                            )
                         }
+                        }
+                    }
                 }
             }
         }
@@ -3112,6 +3765,37 @@ fun DetailScreen(
             }
         )
     }
+
+    if (showOcrModelDownloadSheet) {
+        com.inferno.gallery.ui.components.OcrModelDownloadSheet(
+            isDownloading = isOcrDownloading,
+            progress = ocrDownloadProgress,
+            onStartDownload = {
+                val request = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrModelDownloadWorker>()
+                    .setConstraints(
+                        androidx.work.Constraints.Builder()
+                            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                            .build()
+                    )
+                    .build()
+                androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+                    com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME,
+                    androidx.work.ExistingWorkPolicy.REPLACE,
+                    request
+                )
+            },
+            onCancelDownload = {
+                autoRunOcrAfterDownload = false
+                androidx.work.WorkManager.getInstance(context).cancelUniqueWork(
+                    com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME
+                )
+            },
+            onDismiss = {
+                autoRunOcrAfterDownload = false
+                showOcrModelDownloadSheet = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -3307,6 +3991,7 @@ private fun ViewerActionButtonsRow(
                         "delete" -> ViewerToolTile(
                             icon = ImageVector.vectorResource(R.drawable.ic_ms_delete),
                             contentDescription = stringResource(R.string.detail_delete),
+                            tint = MaterialTheme.colorScheme.error,
                             onClick = onDelete,
                             tileShape = tileShape,
                             modifier = Modifier.weight(1f)
@@ -3407,4 +4092,154 @@ private fun ViewerToolTile(
         tileShape = tileShape,
         containerColor = containerColor
     )
+}
+
+@Composable
+private fun ViewerMenuQuickTile(
+    iconRes: Int,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(iconRes),
+                contentDescription = label,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.5.sp
+                ),
+                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+internal data class MinimapViewportRect(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float
+)
+
+/**
+ * Computes minimap box dimensions in dp, enforcing safe minimum bounds so extreme-aspect
+ * long screenshots (e.g. 1080x26359) and ultra-wide panoramas never collapse into unreadable
+ * slivers or violate viewport indicator coercion ranges.
+ */
+internal fun computeZoomMinimapBoxDp(
+    imageAspectRatio: Float,
+    maxWidthDp: Float = 80f,
+    maxHeightDp: Float = 120f,
+    minWidthDp: Float = 36f,
+    minHeightDp: Float = 36f
+): Pair<Float, Float> {
+    val safeAspect = if (imageAspectRatio.isFinite() && imageAspectRatio > 0f) imageAspectRatio else 1f
+    val boxAspect = maxWidthDp / maxHeightDp
+    val rawW = if (safeAspect > boxAspect) maxWidthDp else maxHeightDp * safeAspect
+    val rawH = if (safeAspect > boxAspect) maxWidthDp / safeAspect else maxHeightDp
+    return rawW.coerceIn(minWidthDp, maxWidthDp) to rawH.coerceIn(minHeightDp, maxHeightDp)
+}
+
+/**
+ * Computes the viewport indicator rectangle inside the zoom minimap safely for any aspect ratio
+ * and canvas size (never passing `max < min` to `coerceIn`).
+ */
+internal fun computeMinimapViewportRect(
+    canvasWidth: Float,
+    canvasHeight: Float,
+    imageAspectRatio: Float,
+    parentWidth: Float,
+    parentHeight: Float,
+    scale: Float,
+    offsetX: Float,
+    offsetY: Float,
+    minIndicatorPx: Float
+): MinimapViewportRect {
+    val safeCanvasW = canvasWidth.coerceAtLeast(1f)
+    val safeCanvasH = canvasHeight.coerceAtLeast(1f)
+    val safeParentW = parentWidth.coerceAtLeast(1f)
+    val safeParentH = parentHeight.coerceAtLeast(1f)
+    val safeAspect = if (imageAspectRatio.isFinite() && imageAspectRatio > 0f) imageAspectRatio else 1f
+    val safeScale = if (scale.isFinite()) scale.coerceAtLeast(1f) else 1f
+    val safeMinIndicator = minIndicatorPx.coerceAtLeast(1f)
+
+    val imgW = minOf(safeParentW, safeParentH * safeAspect).coerceAtLeast(1f)
+    val imgH = (imgW / safeAspect).coerceAtLeast(1f)
+
+    val visibleFractionX = minOf(1f, safeParentW / maxOf(1f, imgW * safeScale))
+    val visibleFractionY = minOf(1f, safeParentH / maxOf(1f, imgH * safeScale))
+
+    // Map indicator along the fitted content area inside the minimap, with a visible floor
+    val fitW = minOf(safeCanvasW, safeCanvasH * safeAspect)
+    val fitH = minOf(safeCanvasH, safeCanvasW / safeAspect)
+    val trackMinW = minOf(safeMinIndicator, safeCanvasW)
+    val trackMinH = minOf(safeMinIndicator, safeCanvasH)
+    val trackW = fitW.coerceIn(trackMinW, safeCanvasW)
+    val trackH = fitH.coerceIn(trackMinH, safeCanvasH)
+    val trackLeft = (safeCanvasW - trackW) / 2f
+    val trackTop = (safeCanvasH - trackH) / 2f
+
+    val safeMinW = minOf(safeMinIndicator, trackW)
+    val safeMinH = minOf(safeMinIndicator, trackH)
+    val viewportWidth = (trackW * visibleFractionX).coerceIn(safeMinW, trackW)
+    val viewportHeight = (trackH * visibleFractionY).coerceIn(safeMinH, trackH)
+
+    val maxPanX = maxOf(0.001f, (imgW * safeScale - safeParentW) / 2f)
+    val maxPanY = maxOf(0.001f, (imgH * safeScale - safeParentH) / 2f)
+
+    val panFractionX = (-offsetX / maxPanX).coerceIn(-1f, 1f)
+    val panFractionY = (-offsetY / maxPanY).coerceIn(-1f, 1f)
+
+    val maxTravelX = maxOf(0f, trackW - viewportWidth)
+    val maxTravelY = maxOf(0f, trackH - viewportHeight)
+
+    val rectX = trackLeft + (maxTravelX / 2f * (1f + panFractionX)).coerceIn(0f, maxTravelX)
+    val rectY = trackTop + (maxTravelY / 2f * (1f + panFractionY)).coerceIn(0f, maxTravelY)
+
+    return MinimapViewportRect(
+        left = rectX,
+        top = rectY,
+        width = viewportWidth,
+        height = viewportHeight
+    )
+}
+
+/**
+ * Returns 3.0x for standard photos, or the readable width/height fill scale (capped at 24x)
+ * when double-tapping an extreme-aspect long screenshot or ultra-wide panorama.
+ */
+internal fun computeDoubleTapTargetScale(
+    composableW: Float,
+    composableH: Float,
+    imageAspectRatio: Float,
+    defaultScale: Float = 3.0f,
+    maxFillScale: Float = 24f
+): Float {
+    if (composableW <= 0f || composableH <= 0f || !imageAspectRatio.isFinite() || imageAspectRatio <= 0f) {
+        return defaultScale
+    }
+    val imageW = minOf(composableW, composableH * imageAspectRatio).coerceAtLeast(1f)
+    val imageH = (imageW / imageAspectRatio).coerceAtLeast(1f)
+    val fillScale = maxOf(composableW / imageW, composableH / imageH)
+    return if (fillScale > defaultScale) fillScale.coerceAtMost(maxFillScale) else defaultScale
 }

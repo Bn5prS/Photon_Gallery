@@ -891,9 +891,28 @@ fun FastScroller(
         maxOf(baseCount + estimatedHeaders + headerOffset, loadedCount)
     }
 
+    val todayLabel = stringResource(R.string.today)
+    val yesterdayLabel = stringResource(R.string.yesterday)
     com.inferno.gallery.ui.components.ExpressiveScrollBar(
         gridState = lazyGridState,
         totalItemsCount = totalEstimatedItems,
+        labelProvider = { index ->
+            val adjusted = (index - headerOffset).coerceAtLeast(0)
+            if (adjusted in 0 until pagedMedia.itemCount) {
+                val raw = when (val item = pagedMedia.peek(adjusted)) {
+                    is GalleryListItem.Header -> item.title
+                    is GalleryListItem.Item -> GalleryViewModel.formatGroupHeader(item.galleryItem.dateAdded)
+                    null -> null
+                }
+                when (raw) {
+                    "Today" -> todayLabel
+                    "Yesterday" -> yesterdayLabel
+                    else -> raw
+                }
+            } else {
+                null
+            }
+        },
         modifier = modifier
     )
 }

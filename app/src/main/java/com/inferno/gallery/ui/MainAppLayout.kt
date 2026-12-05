@@ -933,9 +933,7 @@ fun MainAppLayout(
                                         PhotonHeaderIconButton(
                                             onClick = {
                                                 nestedNavController.navigate("settings") {
-                                                    popUpTo(nestedNavController.graph.findStartDestination().id) { saveState = true }
                                                     launchSingleTop = true
-                                                    restoreState = true
                                                 }
                                             }
                                         ) {
@@ -1099,9 +1097,7 @@ fun MainAppLayout(
                     },
                     onNavigateToSettings = {
                         nestedNavController.navigate("settings") {
-                            popUpTo(nestedNavController.graph.findStartDestination().id) { saveState = true }
                             launchSingleTop = true
-                            restoreState = true
                         }
                     }
                 )
@@ -1122,9 +1118,7 @@ fun MainAppLayout(
                     },
                     onNavigateToSettings = {
                         nestedNavController.navigate("settings") {
-                            popUpTo(nestedNavController.graph.findStartDestination().id) { saveState = true }
                             launchSingleTop = true
-                            restoreState = true
                         }
                     }
                 )
@@ -1210,31 +1204,47 @@ fun MainAppLayout(
             composable(
                 route = "collections",
                 enterTransition = {
-                    if (initialState.destination.route in listOf("places_list", "photo_map", "duplicate_cleaner", "people_list", "people") || initialState.destination.route?.startsWith("person") == true) {
-                        subScreenPopEnterTransition()
+                    val from = initialState.destination.route
+                    if (from in listOf("places_list", "photo_map", "duplicate_cleaner", "people_list", "people") ||
+                        from?.startsWith("person") == true ||
+                        from?.startsWith("album/") == true
+                    ) {
+                        collectionsSubScreenPopEnterTransition()
                     } else {
-                        getEnterTransition(initialState.destination.route, targetState.destination.route)
+                        getEnterTransition(from, targetState.destination.route)
                     }
                 },
                 exitTransition = {
-                    if (targetState.destination.route in listOf("places_list", "photo_map", "duplicate_cleaner", "people_list", "people") || targetState.destination.route?.startsWith("person") == true) {
-                        subScreenExitTransition()
+                    val to = targetState.destination.route
+                    if (to in listOf("places_list", "photo_map", "duplicate_cleaner", "people_list", "people") ||
+                        to?.startsWith("person") == true ||
+                        to?.startsWith("album/") == true
+                    ) {
+                        collectionsSubScreenExitTransition()
                     } else {
-                        getExitTransition(initialState.destination.route, targetState.destination.route)
+                        getExitTransition(initialState.destination.route, to)
                     }
                 },
                 popEnterTransition = {
-                    if (initialState.destination.route in listOf("places_list", "photo_map", "duplicate_cleaner", "people_list", "people") || initialState.destination.route?.startsWith("person") == true) {
-                        subScreenPopEnterTransition()
+                    val from = initialState.destination.route
+                    if (from in listOf("places_list", "photo_map", "duplicate_cleaner", "people_list", "people") ||
+                        from?.startsWith("person") == true ||
+                        from?.startsWith("album/") == true
+                    ) {
+                        collectionsSubScreenPopEnterTransition()
                     } else {
-                        getEnterTransition(initialState.destination.route, targetState.destination.route)
+                        getEnterTransition(from, targetState.destination.route)
                     }
                 },
                 popExitTransition = {
-                    if (targetState.destination.route in listOf("places_list", "photo_map", "duplicate_cleaner", "people_list", "people") || targetState.destination.route?.startsWith("person") == true) {
-                        subScreenExitTransition()
+                    val to = targetState.destination.route
+                    if (to in listOf("places_list", "photo_map", "duplicate_cleaner", "people_list", "people") ||
+                        to?.startsWith("person") == true ||
+                        to?.startsWith("album/") == true
+                    ) {
+                        collectionsSubScreenExitTransition()
                     } else {
-                        getExitTransition(initialState.destination.route, targetState.destination.route)
+                        getExitTransition(initialState.destination.route, to)
                     }
                 }
             ) {
@@ -1263,10 +1273,16 @@ fun MainAppLayout(
             
             composable(
                 route = "places_list",
-                enterTransition = { subScreenEnterTransition() },
+                enterTransition = {
+                    if (initialState.destination.route == "collections") collectionsSubScreenEnterTransition()
+                    else subScreenEnterTransition()
+                },
                 exitTransition = { subScreenExitTransition() },
                 popEnterTransition = { subScreenPopEnterTransition() },
-                popExitTransition = { subScreenPopExitTransition() }
+                popExitTransition = {
+                    if (targetState.destination.route == "collections") collectionsSubScreenPopExitTransition()
+                    else subScreenPopExitTransition()
+                }
             ) {
                 PlacesListScreen(
                     viewModel = viewModel,
@@ -1282,10 +1298,16 @@ fun MainAppLayout(
 
             composable(
                 route = "duplicate_cleaner",
-                enterTransition = { subScreenEnterTransition() },
+                enterTransition = {
+                    if (initialState.destination.route == "collections") collectionsSubScreenEnterTransition()
+                    else subScreenEnterTransition()
+                },
                 exitTransition = { subScreenExitTransition() },
                 popEnterTransition = { subScreenPopEnterTransition() },
-                popExitTransition = { subScreenPopExitTransition() }
+                popExitTransition = {
+                    if (targetState.destination.route == "collections") collectionsSubScreenPopExitTransition()
+                    else subScreenPopExitTransition()
+                }
             ) {
                 DuplicateCleanerScreen(
                     viewModel = viewModel,
@@ -1295,10 +1317,16 @@ fun MainAppLayout(
 
             composable(
                 route = "people_list",
-                enterTransition = { subScreenEnterTransition() },
+                enterTransition = {
+                    if (initialState.destination.route == "collections") collectionsSubScreenEnterTransition()
+                    else subScreenEnterTransition()
+                },
                 exitTransition = { subScreenExitTransition() },
                 popEnterTransition = { subScreenPopEnterTransition() },
-                popExitTransition = { subScreenPopExitTransition() }
+                popExitTransition = {
+                    if (targetState.destination.route == "collections") collectionsSubScreenPopExitTransition()
+                    else subScreenPopExitTransition()
+                }
             ) {
                 com.inferno.gallery.ui.people.PeopleScreen(
                     onBack = { nestedNavController.popBackStackSafely() },
@@ -1313,10 +1341,16 @@ fun MainAppLayout(
 
             composable(
                 route = "people",
-                enterTransition = { subScreenEnterTransition() },
+                enterTransition = {
+                    if (initialState.destination.route == "collections") collectionsSubScreenEnterTransition()
+                    else subScreenEnterTransition()
+                },
                 exitTransition = { subScreenExitTransition() },
                 popEnterTransition = { subScreenPopEnterTransition() },
-                popExitTransition = { subScreenPopExitTransition() }
+                popExitTransition = {
+                    if (targetState.destination.route == "collections") collectionsSubScreenPopExitTransition()
+                    else subScreenPopExitTransition()
+                }
             ) {
                 com.inferno.gallery.ui.people.PeopleScreen(
                     onBack = { nestedNavController.popBackStackSafely() },
@@ -1334,10 +1368,16 @@ fun MainAppLayout(
                 arguments = listOf(
                     androidx.navigation.navArgument("personId") { type = androidx.navigation.NavType.LongType }
                 ),
-                enterTransition = { subScreenEnterTransition() },
+                enterTransition = {
+                    if (initialState.destination.route == "collections") collectionsSubScreenEnterTransition()
+                    else subScreenEnterTransition()
+                },
                 exitTransition = { subScreenExitTransition() },
                 popEnterTransition = { subScreenPopEnterTransition() },
-                popExitTransition = { subScreenPopExitTransition() }
+                popExitTransition = {
+                    if (targetState.destination.route == "collections") collectionsSubScreenPopExitTransition()
+                    else subScreenPopExitTransition()
+                }
             ) { backStackEntry ->
                 val personId = backStackEntry.arguments?.getLong("personId") ?: return@composable
                 com.inferno.gallery.ui.people.PersonDetailScreen(
@@ -1354,10 +1394,16 @@ fun MainAppLayout(
                 arguments = listOf(
                     androidx.navigation.navArgument("personId") { type = androidx.navigation.NavType.LongType }
                 ),
-                enterTransition = { subScreenEnterTransition() },
+                enterTransition = {
+                    if (initialState.destination.route == "collections") collectionsSubScreenEnterTransition()
+                    else subScreenEnterTransition()
+                },
                 exitTransition = { subScreenExitTransition() },
                 popEnterTransition = { subScreenPopEnterTransition() },
-                popExitTransition = { subScreenPopExitTransition() }
+                popExitTransition = {
+                    if (targetState.destination.route == "collections") collectionsSubScreenPopExitTransition()
+                    else subScreenPopExitTransition()
+                }
             ) { backStackEntry ->
                 val personId = backStackEntry.arguments?.getLong("personId") ?: return@composable
                 com.inferno.gallery.ui.people.PersonDetailScreen(
@@ -1371,27 +1417,40 @@ fun MainAppLayout(
 
             composable(
                 route = "album/{bucketName}",
-                enterTransition = { albumOpenEnterTransition() },
+                enterTransition = {
+                    if (initialState.destination.route == "collections") collectionsSubScreenEnterTransition()
+                    else albumOpenEnterTransition()
+                },
                 exitTransition = { albumOpenExitTransition() },
                 popEnterTransition = { albumClosePopEnterTransition() },
-                popExitTransition = { albumClosePopExitTransition() }
+                popExitTransition = {
+                    if (targetState.destination.route == "collections") collectionsSubScreenPopExitTransition()
+                    else albumClosePopExitTransition()
+                }
             ) { backStackEntry ->
                 val rawBucketName = backStackEntry.arguments?.getString("bucketName") ?: ""
                 val bucketName = try { android.net.Uri.decode(rawBucketName) } catch (e: Exception) { rawBucketName }
+                val openedFromCollections = remember(backStackEntry) {
+                    nestedNavController.previousBackStackEntry?.destination?.route == "collections"
+                }
                 androidx.compose.runtime.key(bucketName) {
-                    val albumContainerModifier = with(sharedTransitionScope) {
-                        Modifier.sharedBounds(
-                            sharedContentState = rememberSharedContentState(key = "album_container_$bucketName"),
-                            animatedVisibilityScope = this@composable,
-                            enter = fadeIn(MotionTokens.fastEffectsSpec()),
-                            exit = fadeOut(MotionTokens.fastEffectsSpec()),
-                            resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.scaleToBounds(
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                alignment = Alignment.TopCenter
-                            ),
-                            clipInOverlayDuringTransition = OverlayClip(com.inferno.gallery.ui.theme.ShapeLargeIncreased),
-                            boundsTransform = { _, _ -> MotionTokens.sharedElementSpring() }
-                        )
+                    val albumContainerModifier = if (openedFromCollections) {
+                        Modifier
+                    } else {
+                        with(sharedTransitionScope) {
+                            Modifier.sharedBounds(
+                                sharedContentState = rememberSharedContentState(key = "album_container_$bucketName"),
+                                animatedVisibilityScope = this@composable,
+                                enter = fadeIn(MotionTokens.fastEffectsSpec()),
+                                exit = fadeOut(MotionTokens.fastEffectsSpec()),
+                                resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.scaleToBounds(
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    alignment = Alignment.TopCenter
+                                ),
+                                clipInOverlayDuringTransition = OverlayClip(com.inferno.gallery.ui.theme.ShapeLargeIncreased),
+                                boundsTransform = { _, _ -> MotionTokens.sharedElementSpring() }
+                            )
+                        }
                     }
                     val albumContentPadding = PaddingValues(
                         start = effectivePadding.calculateStartPadding(layoutDirection),
@@ -1500,10 +1559,16 @@ fun MainAppLayout(
 
             composable(
                 route = "photo_map",
-                enterTransition = { subScreenEnterTransition() },
+                enterTransition = {
+                    if (initialState.destination.route == "collections") collectionsSubScreenEnterTransition()
+                    else subScreenEnterTransition()
+                },
                 exitTransition = { subScreenExitTransition() },
                 popEnterTransition = { subScreenPopEnterTransition() },
-                popExitTransition = { subScreenPopExitTransition() }
+                popExitTransition = {
+                    if (targetState.destination.route == "collections") collectionsSubScreenPopExitTransition()
+                    else subScreenPopExitTransition()
+                }
             ) {
                 PhotoMapScreen(
                     galleryViewModel = viewModel,
@@ -2273,14 +2338,21 @@ fun MainAppLayout(
                         try {
                             resolvedTargetStrings = viewModel.resolveDeletionUris(rawSelected, arePhotoStacksCollapsed)
                             val parsedUris = resolvedTargetStrings.map { Uri.parse(it) }
-                            val (validUris, ghostUris) = MediaUriUtils.validateAndSanitizeUris(context, parsedUris)
-                            if (ghostUris.isNotEmpty()) {
-                                val ghostStrings = ghostUris.flatMap {
+                            val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
+                            if (partition.ghostUris.isNotEmpty()) {
+                                val ghostStrings = partition.ghostUris.flatMap {
                                     listOf(it.toString(), MediaUriUtils.normalizeUriString(it.toString()))
                                 }.distinct()
                                 viewModel.deleteSelectedMediaFromDb(ghostStrings)
                             }
+                            if (isPermanent && partition.directFileEntries.isNotEmpty()) {
+                                val directDeleted = MediaUriUtils.deleteDirectEntries(context, partition.directFileEntries)
+                                if (directDeleted.isNotEmpty()) {
+                                    viewModel.deleteSelectedMediaFromDb(directDeleted)
+                                }
+                            }
 
+                            val validUris = partition.mediaStoreRequestUris
                             if (validUris.isEmpty()) {
                                 withContext(Dispatchers.Main) {
                                     viewModel.clearSelection()
@@ -2289,7 +2361,7 @@ fun MainAppLayout(
                                 return@launch
                             }
 
-                            pendingTrashUris = validUris.map { it.toString() }
+                            pendingTrashUris = partition.requestDbUriStrings.ifEmpty { validUris.map { it.toString() } }
                             val intentSender = if (isPermanent) {
                                 android.provider.MediaStore.createDeleteRequest(
                                     context.contentResolver,
@@ -2482,23 +2554,33 @@ fun MainAppLayout(
                             if (parsedUris.isNotEmpty()) {
                                 coroutineScope.launch(Dispatchers.IO) {
                                     try {
-                                        val (validUris, ghostUris) = MediaUriUtils.validateAndSanitizeUris(context, parsedUris)
-                                        if (ghostUris.isNotEmpty()) {
-                                            val ghostStrings = ghostUris.flatMap {
+                                        val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
+                                        if (partition.ghostUris.isNotEmpty()) {
+                                            val ghostStrings = partition.ghostUris.flatMap {
                                                 listOf(it.toString(), MediaUriUtils.normalizeUriString(it.toString()))
                                             }.distinct()
                                             viewModel.deleteSelectedMediaFromDb(ghostStrings)
                                         }
+                                        val directRestored = if (partition.directFileEntries.isNotEmpty()) {
+                                            MediaUriUtils.restoreDirectEntries(context, partition.directFileEntries).also {
+                                                if (it.isNotEmpty()) viewModel.restoreSelectedMedia(it)
+                                            }
+                                        } else {
+                                            emptyList()
+                                        }
 
+                                        val validUris = partition.mediaStoreRequestUris
                                         if (validUris.isEmpty()) {
                                             withContext(Dispatchers.Main) {
                                                 viewModel.clearSelection()
-                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_trash_items_missing), android.widget.Toast.LENGTH_SHORT).show()
+                                                if (directRestored.isEmpty()) {
+                                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_trash_items_missing), android.widget.Toast.LENGTH_SHORT).show()
+                                                }
                                             }
                                             return@launch
                                         }
 
-                                        pendingTrashUris = validUris.map { it.toString() }
+                                        pendingTrashUris = partition.requestDbUriStrings.ifEmpty { validUris.map { it.toString() } }
                                         val restoreIntent = android.provider.MediaStore.createTrashRequest(
                                             context.contentResolver,
                                             validUris,
@@ -2535,23 +2617,34 @@ fun MainAppLayout(
                             if (parsedUris.isNotEmpty()) {
                                 coroutineScope.launch(Dispatchers.IO) {
                                     try {
-                                        val (validUris, ghostUris) = MediaUriUtils.validateAndSanitizeUris(context, parsedUris)
-                                        if (ghostUris.isNotEmpty()) {
-                                            val ghostStrings = ghostUris.flatMap {
-                                                listOf(it.toString(), MediaUriUtils.normalizeUriString(it.toString()))
-                                            }.distinct()
-                                            viewModel.deleteSelectedMediaFromDb(ghostStrings)
+                                        val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
+                                        val dbCleanup = LinkedHashSet<String>()
+                                        for (ghost in partition.ghostUris) {
+                                            dbCleanup.add(ghost.toString())
+                                            dbCleanup.add(MediaUriUtils.normalizeUriString(ghost.toString()))
+                                        }
+                                        if (partition.directFileEntries.isNotEmpty()) {
+                                            dbCleanup.addAll(MediaUriUtils.deleteDirectEntries(context, partition.directFileEntries))
+                                            for (entry in partition.directFileEntries) {
+                                                dbCleanup.add(entry.originalUri.toString())
+                                                dbCleanup.add(MediaUriUtils.normalizeUriString(entry.originalUri.toString()))
+                                            }
+                                        }
+                                        if (dbCleanup.isNotEmpty()) {
+                                            viewModel.deleteSelectedMediaFromDb(dbCleanup.toList())
                                         }
 
+                                        val validUris = partition.mediaStoreRequestUris
                                         if (validUris.isEmpty()) {
+                                            val cleanedCount = partition.ghostUris.size + partition.directFileEntries.size
                                             withContext(Dispatchers.Main) {
                                                 viewModel.clearSelection()
-                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_cleaned_expired, ghostUris.size), android.widget.Toast.LENGTH_SHORT).show()
+                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_cleaned_expired, cleanedCount), android.widget.Toast.LENGTH_SHORT).show()
                                             }
                                             return@launch
                                         }
 
-                                        pendingTrashUris = validUris.map { it.toString() }
+                                        pendingTrashUris = partition.requestDbUriStrings.ifEmpty { validUris.map { it.toString() } }
                                         val deleteIntent = android.provider.MediaStore.createDeleteRequest(
                                             context.contentResolver,
                                             validUris
@@ -2982,7 +3075,6 @@ fun MainAppLayout(
     }
 
     if (showDisplaySortSheet) {
-        val restorableStackCount by viewModel.restorableStackCount.collectAsState()
         DisplayAndSortBottomSheet(
             isAlbumsScreen = (currentRoute == "albums" || currentRoute == "all_albums" || currentRoute == "pinned_albums"),
             viewMode = viewMode,
@@ -2995,21 +3087,6 @@ fun MainAppLayout(
             onSortOrderChange = { viewModel.setSortOrder(it) },
             albumSortOrder = albumSortOrder,
             onAlbumSortOrderChange = { viewModel.setAlbumSortOrder(it) },
-            showPhotoStacksToggle = (currentRoute == "photos"),
-            photoStacksEnabled = photoStacksEnabled,
-            onPhotoStacksEnabledChange = { viewModel.setPhotoStacksEnabled(it) },
-            restorableStackCount = restorableStackCount,
-            onRestoreUnstackedStacks = {
-                viewModel.restoreAllUnstackedPhotos { restored ->
-                    if (restored > 0) {
-                        android.widget.Toast.makeText(
-                            context,
-                            resources.getString(R.string.stack_restored_all_toast, restored),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            },
             onDismissRequest = { showDisplaySortSheet = false }
         )
     }
@@ -3045,27 +3122,38 @@ fun MainAppLayout(
                     if (rawTrashUris.isEmpty()) return@launch
                     val parsedUris = rawTrashUris.map { Uri.parse(it) }
                     try {
-                        val (validUris, ghostUris) = MediaUriUtils.validateAndSanitizeUris(context, parsedUris)
-                        if (ghostUris.isNotEmpty()) {
-                            val ghostStrings = ghostUris.flatMap {
-                                listOf(it.toString(), MediaUriUtils.normalizeUriString(it.toString()))
-                            }.distinct()
-                            viewModel.deleteSelectedMediaFromDb(ghostStrings)
+                        val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
+                        val dbCleanup = LinkedHashSet<String>()
+                        for (ghost in partition.ghostUris) {
+                            dbCleanup.add(ghost.toString())
+                            dbCleanup.add(MediaUriUtils.normalizeUriString(ghost.toString()))
+                        }
+                        if (partition.directFileEntries.isNotEmpty()) {
+                            dbCleanup.addAll(MediaUriUtils.deleteDirectEntries(context, partition.directFileEntries))
+                            for (entry in partition.directFileEntries) {
+                                dbCleanup.add(entry.originalUri.toString())
+                                dbCleanup.add(MediaUriUtils.normalizeUriString(entry.originalUri.toString()))
+                            }
+                        }
+                        if (dbCleanup.isNotEmpty()) {
+                            viewModel.deleteSelectedMediaFromDb(dbCleanup.toList())
                         }
 
+                        val validUris = partition.mediaStoreRequestUris
                         if (validUris.isEmpty()) {
+                            val cleanedCount = partition.ghostUris.size + partition.directFileEntries.size
                             withContext(Dispatchers.Main) {
                                 viewModel.clearSelection()
                                 android.widget.Toast.makeText(
                                     context,
-                                    resources.getString(R.string.toast_cleaned_expired, ghostUris.size),
+                                    resources.getString(R.string.toast_cleaned_expired, cleanedCount),
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             }
                             return@launch
                         }
 
-                        pendingTrashUris = validUris.map { it.toString() }
+                        pendingTrashUris = partition.requestDbUriStrings.ifEmpty { validUris.map { it.toString() } }
                         val deleteIntent = android.provider.MediaStore.createDeleteRequest(
                             context.contentResolver,
                             validUris

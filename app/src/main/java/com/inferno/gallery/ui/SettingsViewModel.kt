@@ -48,7 +48,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    private val _useAmoledBlack = MutableStateFlow(false)
+    private val _useAmoledBlack = MutableStateFlow(true)
     val useAmoledBlack: StateFlow<Boolean> = _useAmoledBlack.asStateFlow()
 
     private val _appLockEnabled = MutableStateFlow(false)
@@ -133,12 +133,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         try {
             ThemeMode.valueOf(modeString)
         } catch (e: IllegalArgumentException) {
-            ThemeMode.SYSTEM
+            ThemeMode.DARK
         }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = ThemeMode.SYSTEM
+        initialValue = ThemeMode.DARK
     )
 
     fun setThemeMode(mode: ThemeMode) {
@@ -648,10 +648,79 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = true
     )
 
+    val ocrModelDownloaded: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
+        val engine = com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication())
+        while (true) {
+            emit(engine.isModelDownloaded())
+            delay(5000)
+        }
+    }.flowOn(Dispatchers.IO).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val ocrModelDownloadWorkInfo: Flow<WorkInfo?> = WorkManager.getInstance(application)
+        .getWorkInfosForUniqueWorkFlow(com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME)
+        .map { it.firstOrNull() }
+
+    val ocrMigrationPromptShown: StateFlow<Boolean> = repository.ocrMigrationPromptShownFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    fun dismissOcrMigrationPrompt() {
+        viewModelScope.launch {
+            repository.markOcrMigrationPromptShown()
+        }
+    }
+
+    fun acceptOcrMigrationDownload() {
+        viewModelScope.launch {
+            repository.markOcrMigrationPromptShown()
+            startOcrModelDownload()
+        }
+    }
+
+    fun startOcrModelDownload() {
+        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrModelDownloadWorker>()
+            .setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .build()
+            )
+            .build()
+        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
+            com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
+
+    fun cancelOcrModelDownload() {
+        WorkManager.getInstance(getApplication()).cancelUniqueWork(
+            com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME
+        )
+    }
+
+    fun deleteOcrModel() {
+        viewModelScope.launch(Dispatchers.IO) {
+            stopOcrIndexing()
+            cancelOcrModelDownload()
+            com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication()).deleteModels()
+        }
+    }
+
     fun setOcrIndexingEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateOcrIndexingEnabled(enabled)
             if (enabled) {
+                val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication())
+                if (!ocrEngine.isModelDownloaded()) {
+                    startOcrModelDownload()
+                    return@launch
+                }
                 val hasUnindexed = withContext(Dispatchers.IO) {
                     val (cfg, exc) = AiIndexingSupport.loadScope(getApplication())
                     AiIndexingSupport.getEligibleUnindexedOcrCount(db, cfg, exc) > 0
@@ -659,6 +728,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 if (hasUnindexed) {
                     startOcrIndexing()
                 }
+            } else {
+                stopOcrIndexing()
             }
         }
     }
@@ -668,7 +739,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         .map { it.firstOrNull() }
 
     fun startOcrIndexing() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication())
+            if (!ocrEngine.isModelDownloaded()) {
+                startOcrModelDownload()
+                return@launch
+            }
             val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrIndexWorker>()
                 .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
@@ -684,10 +760,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun rebuildOcrIndex() {
         viewModelScope.launch {
+            val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication())
             db.mediaDao().resetOcrIndexStatus()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 db.openHelper.writableDatabase.execSQL("DELETE FROM image_fts")
                 db.mediaDao().clearDocumentClassifications()
+                db.ocrLayoutDao().clearAll()
+            }
+            if (!ocrEngine.isModelDownloaded()) {
+                startOcrModelDownload()
+                return@launch
             }
             val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrIndexWorker>()
                 .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -1141,6 +1223,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setViewerZoomMinimapEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateViewerZoomMinimapEnabled(enabled)
+        }
+    }
+
+    val viewerTextSelectionEnabled: StateFlow<Boolean> = repository.viewerTextSelectionEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    fun setViewerTextSelectionEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateViewerTextSelectionEnabled(enabled)
         }
     }
 

@@ -604,7 +604,7 @@ fun NavigationGraph(
         ) {
             val args = detailOverlay
             if (args != null) {
-                androidx.compose.runtime.key(args.mediaId, args.bucketName) {
+                androidx.compose.runtime.key(args.mediaId, args.bucketName, args.highlightText) {
                     LaunchedEffect(args.mediaId, args.bucketName) {
                         galleryViewModel.loadDetailMedia(args.mediaId, args.bucketName)
                     }

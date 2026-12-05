@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
@@ -106,7 +105,6 @@ fun PhotonColorSlider(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .shadow(elevation = 3.dp, shape = scallopShape)
                         .clip(scallopShape)
                         .background(if (enabled) activeThumb else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
                         .border(1.5.dp, Color.White.copy(alpha = 0.9f), scallopShape)

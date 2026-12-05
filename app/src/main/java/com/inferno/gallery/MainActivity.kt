@@ -259,6 +259,7 @@ class MainActivity : FragmentActivity() {
                         }
                         if (!isAppLocked) {
                             UpdateDialog()
+                            OcrMigrationPromptHost(settingsViewModel = settingsViewModel)
                         }
                         if (isAppLocked) {
                             AppLockOverlay(
@@ -382,5 +383,56 @@ class MainActivity : FragmentActivity() {
             UpdateManager.setUpdateAvailable(info)
             UpdateNotificationHelper.dismissNotification(this)
         }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun OcrMigrationPromptHost(settingsViewModel: SettingsViewModel) {
+    val updateState by com.inferno.gallery.update.UpdateManager.state.collectAsState()
+    val onboardingCompleted by settingsViewModel.onboardingV210Completed.collectAsState()
+    val ocrEnabled by settingsViewModel.ocrIndexingEnabled.collectAsState()
+    val ocrModelDownloaded by settingsViewModel.ocrModelDownloaded.collectAsState()
+    val promptShown by settingsViewModel.ocrMigrationPromptShown.collectAsState()
+    val downloadWorkInfo by settingsViewModel.ocrModelDownloadWorkInfo.collectAsState(initial = null)
+    val isDownloading = downloadWorkInfo?.state == androidx.work.WorkInfo.State.RUNNING ||
+        downloadWorkInfo?.state == androidx.work.WorkInfo.State.ENQUEUED
+
+    // Avoid stacking two simultaneous modal dialogs when the update prompt is active or checking.
+    val canShowOverUpdate = updateState is com.inferno.gallery.update.UpdateState.Idle
+
+    // Only prompt existing users who already completed onboarding, have OCR enabled,
+    // haven't downloaded PP-OCRv5 yet, and haven't dismissed this one-time notice.
+    if (canShowOverUpdate && onboardingCompleted && ocrEnabled && !ocrModelDownloaded && !promptShown && !isDownloading) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { settingsViewModel.dismissOcrMigrationPrompt() },
+            title = {
+                androidx.compose.material3.Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_title)
+                )
+            },
+            text = {
+                androidx.compose.material3.Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_msg)
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { settingsViewModel.acceptOcrMigrationDownload() }
+                ) {
+                    androidx.compose.material3.Text(
+                        text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_download)
+                    )
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { settingsViewModel.dismissOcrMigrationPrompt() }
+                ) {
+                    androidx.compose.material3.Text(
+                        text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_later)
+                    )
+                }
+            }
+        )
     }
 }

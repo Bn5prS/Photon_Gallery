@@ -70,7 +70,7 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             .build()
 
         val settingsRepo = SettingsRepository.getInstance(this)
-        kotlinx.coroutines.MainScope().launch {
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
             // Always run media sync immediately to keep database SSOT fresh
             WorkManager.getInstance(this@GalleryApplication)
                 .enqueueUniqueWork("MediaSyncWorker", androidx.work.ExistingWorkPolicy.KEEP, syncWorkRequest)
@@ -79,7 +79,13 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(this@GalleryApplication)
 
             val ocrEnabled = settingsRepo.ocrIndexingEnabledFlow.first()
-            if (ocrEnabled && com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(db, aiConfig, galleryExcluded) > 0) {
+            val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(this@GalleryApplication)
+            if (ocrEnabled && ocrEngine.isModelDownloaded() &&
+                (
+                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(db, aiConfig, galleryExcluded) > 0 ||
+                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleOcrLayoutBackfillCount(db, aiConfig, galleryExcluded) > 0
+                    )
+            ) {
                 val ocrConstraints = androidx.work.Constraints.Builder()
                     .setRequiresBatteryNotLow(true)
                     .build()

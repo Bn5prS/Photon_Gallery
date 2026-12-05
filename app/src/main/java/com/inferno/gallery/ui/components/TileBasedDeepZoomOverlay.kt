@@ -371,8 +371,12 @@ fun TileBasedDeepZoomOverlay(
                             try {
                                 val rect = Rect(tileLeft, tileTop, tileRight, tileBottom)
                                 controller.decodeTile(tileKey, rect, sampleSize) { bitmap ->
-                                    loadedTiles[tileKey] = bitmap
-                                    redrawTrigger++
+                                    coroutineScope.launch(Dispatchers.Main) {
+                                        if (!bitmap.isRecycled) {
+                                            loadedTiles[tileKey] = bitmap
+                                            redrawTrigger++
+                                        }
+                                    }
                                 }
                             } finally {
                                 controller.activeJobKeys.remove(tileKey)

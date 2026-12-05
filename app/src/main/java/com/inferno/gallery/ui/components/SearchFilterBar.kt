@@ -160,7 +160,7 @@ fun ActiveSearchFilterStrip(
         if (filters.personIds.isNotEmpty()) {
             item(key = "active_filter_person") {
                 val names = filters.personIds.map { id ->
-                    peopleById[id]?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.search_filter_person_numbered, id.toInt())
+                    peopleById[id]?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed)
                 }
                 val label = when (names.size) {
                     0 -> stringResource(R.string.people_title)
@@ -292,7 +292,7 @@ fun SearchFiltersSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         AnimatedContent(
             targetState = currentPage,
@@ -331,7 +331,7 @@ fun SearchFiltersSheet(
                         ) {
                             Text(
                                 text = stringResource(R.string.cd_filters),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             if (filters.isActive) {
@@ -561,7 +561,7 @@ fun SearchFiltersSheet(
                                     if (hasPeopleSection) {
                                         val personNames = filters.personIds.map { id ->
                                             peopleById[id]?.name?.takeIf { it.isNotBlank() }
-                                                ?: stringResource(R.string.search_filter_person_numbered, id.toInt())
+                                                ?: stringResource(R.string.people_unnamed)
                                         }
                                         val peopleSummary = when (personNames.size) {
                                             0 -> anyLabel
@@ -605,10 +605,11 @@ fun SearchFiltersSheet(
                                                 ) {
                                                     items(availablePeople, key = { it.id }) { person ->
                                                         val isPicked = person.id in filters.personIds
+                                                        val avatarShape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
                                                         Column(
                                                             horizontalAlignment = Alignment.CenterHorizontally,
                                                             modifier = Modifier
-                                                                .width(68.dp)
+                                                                .width(66.dp)
                                                                 .clip(ShapeLarge)
                                                                 .clickable {
                                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -626,12 +627,13 @@ fun SearchFiltersSheet(
                                                             Box(
                                                                 modifier = Modifier
                                                                     .size(54.dp)
-                                                                    .clip(CircleShape)
-                                                                    .border(
-                                                                        width = if (isPicked) 2.5.dp else 1.dp,
-                                                                        color = if (isPicked) MaterialTheme.colorScheme.primary
-                                                                        else MaterialTheme.colorScheme.outlineVariant,
-                                                                        shape = CircleShape
+                                                                    .clip(avatarShape)
+                                                                    .then(
+                                                                        if (isPicked) Modifier.border(
+                                                                            width = 2.dp,
+                                                                            color = MaterialTheme.colorScheme.primary,
+                                                                            shape = avatarShape
+                                                                        ) else Modifier
                                                                     )
                                                                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                                                 contentAlignment = Alignment.Center
@@ -659,6 +661,7 @@ fun SearchFiltersSheet(
                                                                     Box(
                                                                         modifier = Modifier
                                                                             .align(Alignment.BottomEnd)
+                                                                            .padding(3.dp)
                                                                             .size(18.dp)
                                                                             .clip(CircleShape)
                                                                             .background(MaterialTheme.colorScheme.primary),
@@ -676,9 +679,9 @@ fun SearchFiltersSheet(
                                                             Spacer(modifier = Modifier.height(5.dp))
                                                             Text(
                                                                 text = person.name?.takeIf { it.isNotBlank() }
-                                                                    ?: stringResource(R.string.person_fallback),
+                                                                    ?: stringResource(R.string.people_unnamed),
                                                                 style = MaterialTheme.typography.labelSmall.copy(
-                                                                    fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium
+                                                                    fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Medium
                                                                 ),
                                                                 color = if (isPicked) MaterialTheme.colorScheme.primary
                                                                 else MaterialTheme.colorScheme.onSurface,
@@ -745,15 +748,36 @@ fun SearchFiltersSheet(
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = onDismiss,
-                            shape = ShapeFull,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = stringResource(if (filters.isActive) R.string.search_filter_show_results else R.string.action_done),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                            )
+                        if (filters.isActive) {
+                            Button(
+                                onClick = onDismiss,
+                                shape = ShapeFull,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.search_filter_show_results),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                                )
+                            }
+                        } else {
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = onDismiss,
+                                shape = ShapeFull,
+                                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.action_done),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                                )
+                            }
                         }
                     }
                 }
@@ -1040,23 +1064,19 @@ private fun SelectableFilterPill(
 ) {
     val bg by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerLow,
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
         label = "selectableFilterPillBg"
     )
     val fg by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+        else MaterialTheme.colorScheme.onSurface,
         label = "selectableFilterPillFg"
     )
     Surface(
         onClick = onClick,
         shape = ShapeFull,
         color = bg,
-        contentColor = fg,
-        border = if (selected) null else BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        )
+        contentColor = fg
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -1255,7 +1275,7 @@ private fun SubPageHeader(
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )

@@ -58,4 +58,46 @@ class MediaStoreThumbnailSizingTest {
         val panoSample = MediaStoreThumbnailFetcher.computeInSampleSize(12000, 1200, 288)
         assertTrue(12000 / panoSample <= 1440)
     }
+
+    @Test
+    fun isUnderResolvedExtremeAspect_flagsBlurryLongScreenshotsOnly() {
+        // 1080x26359 long screenshot scaled by MediaProvider into 512 box -> 21x512 sliver
+        assertTrue(MediaStoreThumbnailFetcher.isUnderResolvedExtremeAspect(21, 512, 288))
+        assertTrue(MediaStoreThumbnailFetcher.isUnderResolvedExtremeAspect(92, 512, 288))
+
+        // Ultra-wide panorama 512x32 sliver
+        assertTrue(MediaStoreThumbnailFetcher.isUnderResolvedExtremeAspect(512, 32, 288))
+
+        // Normal 9:20 phone screenshot 230x512 -> crisp enough, do not trigger extra region decode
+        assertEquals(false, MediaStoreThumbnailFetcher.isUnderResolvedExtremeAspect(230, 512, 288))
+
+        // Standard 4:3 photo 512x384 -> untouched
+        assertEquals(false, MediaStoreThumbnailFetcher.isUnderResolvedExtremeAspect(512, 384, 288))
+    }
+
+    @Test
+    fun computeExtremeAspectCropRect_cropsTopOfLongScreenshotsAndCentersPanoramas() {
+        // 1080x26359 Android long screenshot (0 deg): top-anchored 1080x1620 region
+        val tall = MediaStoreThumbnailFetcher.computeExtremeAspectCropRect(1080, 26359, rotationDegrees = 0)
+        assertEquals(0, tall[0])
+        assertEquals(0, tall[1])
+        assertEquals(1080, tall[2])
+        assertEquals(1620, tall[3])
+        // Cropped region decodes with inSampleSize=2 -> 540x810 sharp thumbnail!
+        assertEquals(2, MediaStoreThumbnailFetcher.computeInSampleSize(tall[2] - tall[0], tall[3] - tall[1], 288))
+
+        // 26359x1080 ultra-wide panorama: horizontally centered 1620x1080 region
+        val wide = MediaStoreThumbnailFetcher.computeExtremeAspectCropRect(26359, 1080, rotationDegrees = 0)
+        assertEquals(1620, wide[2] - wide[0])
+        assertEquals(0, wide[1])
+        assertEquals(1080, wide[3])
+        assertTrue(wide[0] > 12000)
+
+        // Rotated 90 deg tall image (raw 26359x1080 -> visual 1080x26359): top of visual maps to raw left [0..1620]
+        val rot90 = MediaStoreThumbnailFetcher.computeExtremeAspectCropRect(26359, 1080, rotationDegrees = 90)
+        assertEquals(0, rot90[0])
+        assertEquals(0, rot90[1])
+        assertEquals(1620, rot90[2])
+        assertEquals(1080, rot90[3])
+    }
 }

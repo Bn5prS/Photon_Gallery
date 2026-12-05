@@ -1038,8 +1038,18 @@ private class NativePhotonAdapter(
                     val padTop = (14 * density).toInt()
                     val padBottom = (8 * density).toInt()
                     setPadding(padH, padTop, padH, padBottom)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
-                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    val gsFlex = try {
+                        androidx.core.content.res.ResourcesCompat.getFont(parent.context, R.font.google_sans_flex)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (gsFlex != null) {
+                        typeface = gsFlex
+                        fontVariationSettings = "'wght' 520, 'opsz' 16, 'ROND' 0, 'GRAD' 0"
+                    } else {
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    }
                     letterSpacing = 0.01f
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,

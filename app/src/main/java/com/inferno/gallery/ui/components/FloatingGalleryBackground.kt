@@ -41,45 +41,50 @@ vec4 main(float2 fragCoord) {
     float2 p = uv;
     p.x *= aspect;
 
-    // Natural, clearly visible liquid & wind flow rate
-    float t = iTime * 0.70;
-    float2 adv = p + float2(-t * 0.28, t * 0.14);
+    // Balanced silk darkroom current (0.65x)
+    float t = iTime * 0.65;
+    float2 adv = p + float2(-t * 0.28, t * 0.16);
 
-    // --- Multi-Octave Domain Warping (Simulates Fluid Advection & Wind Eddies) ---
-    // Octave 1: broad sweeping liquid/wind current
+    // --- Multi-Octave Domain Warping (Simulates Fluid Advection & Silk Shear) ---
     float2 q = float2(
-        sin(adv.y * 2.1 + t * 0.72) + cos(adv.x * 1.6 - t * 0.52),
-        cos(adv.x * 1.9 - t * 0.60) + sin(adv.y * 1.7 + t * 0.78)
+        sin(adv.y * 1.85 + t * 0.62) + 0.85 * cos(adv.x * 1.45 - t * 0.48),
+        cos(adv.x * 1.70 - t * 0.54) + 0.85 * sin(adv.y * 1.55 + t * 0.66)
     );
 
-    // Octave 2: recursive coordinate curl (fluid shear)
     float2 r = float2(
-        sin(adv.x * 2.3 + q.x * 1.10 + t * 0.55),
-        cos(adv.y * 2.2 + q.y * 1.10 - t * 0.62)
+        sin(adv.x * 2.05 + q.x * 1.15 + t * 0.50),
+        cos(adv.y * 1.95 + q.y * 1.15 - t * 0.56)
     );
 
-    // Traveling silk/wind bands that sweep smoothly across the viewport
-    float w1 = sin(adv.x * 1.8 - adv.y * 1.1 + r.x * 1.4 + t * 0.65) * 0.5 + 0.5;
-    float w2 = cos(adv.y * 1.7 + adv.x * 0.9 + r.y * 1.5 - t * 0.55) * 0.5 + 0.5;
-    float w3 = sin((adv.x - adv.y) * 2.2 + (q.x + q.y) * 1.0 + t * 0.48) * 0.5 + 0.5;
+    float w1 = sin(adv.x * 1.55 - adv.y * 1.05 + r.x * 1.35 + t * 0.58) * 0.5 + 0.5;
+    float w2 = cos(adv.y * 1.50 + adv.x * 0.85 + r.y * 1.40 - t * 0.48) * 0.5 + 0.5;
+    float w3 = sin((adv.x - adv.y) * 1.85 + (q.x + q.y) * 0.90 + t * 0.40) * 0.5 + 0.5;
 
-    float f1 = smoothstep(0.15, 0.85, w1);
-    float f2 = smoothstep(0.18, 0.82, w2);
-    float f3 = smoothstep(0.20, 0.80, w3);
+    float f1 = smoothstep(0.18, 0.88, w1);
+    float f2 = smoothstep(0.22, 0.86, w2);
+    float f3 = smoothstep(0.26, 0.84, w3);
 
-    // Organic continuous blending across the fluid field (zero hard edges, zero blobs)
+    // Normalized silk ridge blending (prevents muddy linear overwrite) + subtle fold sheen
+    float ridge1 = pow(f1, 1.45);
+    float ridge2 = pow(f2, 1.35) * (1.0 - ridge1 * 0.42);
+    float ridge3 = pow(f3, 1.50) * (1.0 - ridge1 * 0.55);
+    float sheen = smoothstep(0.42, 0.92, f1 * (1.0 - f2 * 0.45));
+
     vec4 col = color1;
-    col = mix(col, color2, f1 * 0.88);
-    col = mix(col, color3, f2 * 0.72);
-    col = mix(col, color4, f3 * 0.55);
+    col = mix(col, color2, ridge1 * 0.86);
+    col = mix(col, color3, ridge2 * 0.64);
+    col = mix(col, color4, ridge3 * 0.42);
+    col.rgb += (color2.rgb - color1.rgb) * sheen * 0.14;
 
-    // Soft global radial falloff to keep edges calm and anchored
-    float vignette = smoothstep(1.45, 0.30, length((uv - 0.5) * float2(aspect * 0.75, 1.0)));
-    col = mix(color1, col, 0.88 + 0.12 * vignette);
+    // Anchored quiet edge falloff behind UI chrome
+    float dist = length((uv - float2(0.50, 0.46)) * float2(aspect * 0.72, 1.0));
+    float vignette = smoothstep(1.38, 0.24, dist);
+    col = mix(color1, col, 0.82 + 0.18 * vignette);
 
-    // Subtle 2.5% procedural film grain for tactile photo-paper depth & zero gradient banding
-    float grain = fract(sin(dot(fragCoord, float2(12.9898, 78.233))) * 43758.5453);
-    col.rgb += (grain - 0.5) * 0.025;
+    // Jimenez Interleaved Gradient Noise (clean anti-banding, attenuated in deep blacks)
+    float ign = fract(52.9829189 * fract(dot(fragCoord, float2(0.06711056, 0.00583715))));
+    float lumaMask = smoothstep(0.02, 0.16, dot(col.rgb, float3(0.3333)));
+    col.rgb += (ign - 0.5) * 0.022 * lumaMask;
 
     return col;
 }

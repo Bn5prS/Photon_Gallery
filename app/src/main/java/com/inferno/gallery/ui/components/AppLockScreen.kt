@@ -28,12 +28,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -188,7 +192,7 @@ fun AppLockOverlay(
                 .navigationBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
-            AppLockKeypadBody(
+            SecurityPinKeypad(
                 title = stringResource(R.string.applock_locked_title),
                 subtitle = activeSubtitle,
                 isErrorSubtitle = errorMessage != null || lockoutSeconds > 0,
@@ -197,7 +201,7 @@ fun AppLockOverlay(
                 showBiometricKey = canUseBiometrics,
                 shakeOffset = shakeOffset.value,
                 onDigitPress = { digit ->
-                    if (lockoutSeconds > 0) return@AppLockKeypadBody
+                    if (lockoutSeconds > 0) return@SecurityPinKeypad
                     if (enteredPin.length < 4) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         errorMessage = null
@@ -362,40 +366,31 @@ fun AppLockPinFlowDialog(
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                // Top Back / Cancel pill
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 0.dp,
+                // Top Back / Cancel circular button
+                FilledTonalIconButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .height(48.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .size(40.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalIconButton(
-                            onClick = onDismiss,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            )
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                                contentDescription = stringResource(R.string.action_cancel)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
+                        contentDescription = stringResource(R.string.action_cancel),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    AppLockKeypadBody(
+                    SecurityPinKeypad(
                         title = title,
                         subtitle = subtitle,
                         isErrorSubtitle = errorMessage != null || isLockedOutInVerifyStage,
@@ -404,7 +399,7 @@ fun AppLockPinFlowDialog(
                         showBiometricKey = false,
                         shakeOffset = shakeOffset.value,
                         onDigitPress = { digit ->
-                            if (isLockedOutInVerifyStage) return@AppLockKeypadBody
+                            if (isLockedOutInVerifyStage) return@SecurityPinKeypad
                             if (enteredPin.length < 4) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 errorMessage = null
@@ -478,49 +473,53 @@ fun AppLockPinFlowDialog(
 }
 
 @Composable
-private fun AppLockKeypadBody(
+fun SecurityPinKeypad(
     title: String,
     subtitle: String,
     isErrorSubtitle: Boolean,
-    stepLabel: String?,
+    stepLabel: String? = null,
+    securityNote: String? = null,
     enteredPin: String,
     showBiometricKey: Boolean,
     shakeOffset: Float,
     onDigitPress: (String) -> Unit,
     onBackspace: () -> Unit,
-    onBiometricPress: () -> Unit
+    onBiometricPress: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Surface(
-            shape = ExpressiveShapes.Cookie12Sided,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(88.dp)
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(56.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize()
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_lock),
                     contentDescription = null,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false
         )
@@ -529,7 +528,7 @@ private fun AppLockKeypadBody(
 
         Text(
             text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
             color = if (isErrorSubtitle) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 2
@@ -544,81 +543,119 @@ private fun AppLockKeypadBody(
             ) {
                 Text(
                     text = stepLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(26.dp))
+        if (!securityNote.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = securityNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+        }
 
+        Spacer(modifier = Modifier.height(28.dp))
+
+        // Morphing PIN slot indicators (clean, borderless)
         Row(
             modifier = Modifier
                 .offset(x = shakeOffset.dp)
                 .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             repeat(4) { index ->
                 val isFilled = index < enteredPin.length
                 val dotScale by animateFloatAsState(
-                    targetValue = if (isFilled) 1.25f else 1f,
+                    targetValue = if (isFilled) 1.2f else 1f,
                     animationSpec = MotionTokens.bouncySpring(),
-                    label = "appLockPinDotScale"
+                    label = "securityPinDotScale"
                 )
 
                 Surface(
                     shape = CircleShape,
-                    color = if (isFilled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(
-                        width = 1.5.dp,
-                        color = if (isFilled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    ),
+                    color = when {
+                        isErrorSubtitle && !isFilled -> MaterialTheme.colorScheme.error.copy(alpha = 0.25f)
+                        isFilled -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(14.dp)
                         .scale(dotScale)
                 ) {}
             }
         }
 
-        Spacer(modifier = Modifier.height(30.dp))
+        Spacer(modifier = Modifier.height(32.dp))
 
+        // Calm circular M3E numeric pad (no phone dialer letters)
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                AppLockKeypadDigit(digit = "1", letters = "", onClick = { onDigitPress("1") })
-                AppLockKeypadDigit(digit = "2", letters = "ABC", onClick = { onDigitPress("2") })
-                AppLockKeypadDigit(digit = "3", letters = "DEF", onClick = { onDigitPress("3") })
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                SecurityKeypadDigit(digit = "1", onClick = { onDigitPress("1") })
+                SecurityKeypadDigit(digit = "2", onClick = { onDigitPress("2") })
+                SecurityKeypadDigit(digit = "3", onClick = { onDigitPress("3") })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                AppLockKeypadDigit(digit = "4", letters = "GHI", onClick = { onDigitPress("4") })
-                AppLockKeypadDigit(digit = "5", letters = "JKL", onClick = { onDigitPress("5") })
-                AppLockKeypadDigit(digit = "6", letters = "MNO", onClick = { onDigitPress("6") })
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                SecurityKeypadDigit(digit = "4", onClick = { onDigitPress("4") })
+                SecurityKeypadDigit(digit = "5", onClick = { onDigitPress("5") })
+                SecurityKeypadDigit(digit = "6", onClick = { onDigitPress("6") })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                AppLockKeypadDigit(digit = "7", letters = "PQRS", onClick = { onDigitPress("7") })
-                AppLockKeypadDigit(digit = "8", letters = "TUV", onClick = { onDigitPress("8") })
-                AppLockKeypadDigit(digit = "9", letters = "WXYZ", onClick = { onDigitPress("9") })
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                SecurityKeypadDigit(digit = "7", onClick = { onDigitPress("7") })
+                SecurityKeypadDigit(digit = "8", onClick = { onDigitPress("8") })
+                SecurityKeypadDigit(digit = "9", onClick = { onDigitPress("9") })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 if (showBiometricKey) {
-                    AppLockKeypadAction(
+                    SecurityKeypadAction(
                         icon = ImageVector.vectorResource(R.drawable.ic_ms_fingerprint),
-                        contentDescription = "Biometric Unlock",
+                        contentDescription = stringResource(R.string.applock_biometric_title),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = onBiometricPress
                     )
                 } else {
-                    Box(modifier = Modifier.size(72.dp))
+                    Box(modifier = Modifier.size(74.dp))
                 }
 
-                AppLockKeypadDigit(digit = "0", letters = "+", onClick = { onDigitPress("0") })
+                SecurityKeypadDigit(digit = "0", onClick = { onDigitPress("0") })
 
-                AppLockKeypadAction(
+                SecurityKeypadAction(
                     icon = ImageVector.vectorResource(R.drawable.ic_ms_backspace),
-                    contentDescription = "Backspace",
+                    contentDescription = stringResource(R.string.cd_backspace),
+                    containerColor = Color.Transparent,
+                    contentColor = if (enteredPin.isNotEmpty()) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                     onClick = onBackspace
+                )
+            }
+        }
+
+        if (showBiometricKey) {
+            Spacer(modifier = Modifier.height(16.dp))
+            TextButton(
+                onClick = onBiometricPress,
+                shape = ShapeFull
+            ) {
+                Text(
+                    text = stringResource(R.string.applock_use_biometrics),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -626,71 +663,76 @@ private fun AppLockKeypadBody(
 }
 
 @Composable
-private fun AppLockKeypadDigit(
+private fun SecurityKeypadDigit(
     digit: String,
-    letters: String,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = MotionTokens.snappySpring(),
+        label = "keypadDigitScale"
+    )
+    val keyShape = if (isPressed) RoundedCornerShape(22.dp) else CircleShape
 
     Surface(
-        shape = ShapeLargeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = keyShape,
+        color = if (isPressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (isPressed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
         modifier = Modifier
-            .size(72.dp)
-            .scale(if (isPressed) 0.92f else 1f)
-            .clip(ShapeLargeIncreased)
+            .size(74.dp)
+            .scale(scale)
+            .clip(keyShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize()
         ) {
             Text(
                 text = digit,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Normal,
+                    fontFeatureSettings = "tnum"
+                ),
                 maxLines = 1,
                 softWrap = false
             )
-            if (letters.isNotEmpty()) {
-                Text(
-                    text = letters,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun AppLockKeypadAction(
+private fun SecurityKeypadAction(
     icon: ImageVector,
     contentDescription: String,
+    containerColor: Color,
+    contentColor: Color,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = MotionTokens.snappySpring(),
+        label = "keypadActionScale"
+    )
 
     Surface(
-        shape = ShapeLargeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.primary,
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
         shadowElevation = 0.dp,
         modifier = Modifier
-            .size(72.dp)
-            .scale(if (isPressed) 0.92f else 1f)
-            .clip(ShapeLargeIncreased)
+            .size(74.dp)
+            .scale(scale)
+            .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

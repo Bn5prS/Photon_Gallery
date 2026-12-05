@@ -3,15 +3,22 @@ package com.inferno.gallery.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Matrix
+import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.Size
+import androidx.exifinterface.media.ExifInterface
+import coil3.Extras
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DataSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
+import coil3.getExtra
 import coil3.request.Options
 import coil3.size.Dimension
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +57,7 @@ class MediaStoreThumbnailFetcher(
 
         val effectiveUri = MediaUriUtils.normalizeMediaUri(uri)
         val isVideo = effectiveUri.toString().contains("video", ignoreCase = true)
+        val preserveFullAspect = options.getExtra(EXTRA_PRESERVE_FULL_ASPECT)
         
         // Dynamically resolve target dimension based on Coil request size (clamped 128..768)
         val reqWidth = (options.size.width as? Dimension.Pixels)?.px
@@ -80,7 +88,7 @@ class MediaStoreThumbnailFetcher(
                     if (com.inferno.gallery.data.decoder.RawImageHelper.isRawUri(context, effectiveUri)) {
                         com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
                     } else {
-                        decodeDownsampledBitmap(context, effectiveUri, targetDim)
+                        decodeDownsampledBitmap(context, effectiveUri, targetDim, preserveFullAspect)
                     }
                 }
             } else if (isVideo) {
@@ -127,6 +135,21 @@ class MediaStoreThumbnailFetcher(
                 }
                 if (tempBitmap != null) {
                     isFromSystem = true
+                    // Android's MediaProvider scales long screenshots (e.g. 1080x26359) against their
+                    // longest edge, yielding blurry slivers like 21x512. Upgrade those via region decode.
+                    if (!preserveFullAspect && isUnderResolvedExtremeAspect(tempBitmap.width, tempBitmap.height, targetDim)) {
+                        val sharpCrop = mediaProviderSemaphore.withPermit {
+                            coroutineContext.ensureActive()
+                            decodeExtremeAspectRegionThumbnail(context, effectiveUri, targetDim)
+                        }
+                        if (sharpCrop != null) {
+                            if (tempBitmap.config != Bitmap.Config.HARDWARE && tempBitmap != sharpCrop) {
+                                tempBitmap.recycle()
+                            }
+                            tempBitmap = sharpCrop
+                            isFromSystem = false
+                        }
+                    }
                 }
                 tempBitmap
             }
@@ -146,11 +169,22 @@ class MediaStoreThumbnailFetcher(
                 dataSource = if (isFromSystem) DataSource.DISK else DataSource.MEMORY
             )
         } else {
-            // Downsampled fallback decode to prevent loading huge unscaled images in memory
-            val fallbackBitmap = if (com.inferno.gallery.data.decoder.RawImageHelper.isRawUri(context, uri)) {
-                com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, uri, targetDim)
+            // Downsampled fallback decode to prevent loading huge unscaled images in memory.
+            // For MediaStore.Files URIs (OEM trashed items with MEDIA_TYPE=0), also fall back
+            // to video frame extraction if image decode returns null.
+            val isFileTableUri = effectiveUri.toString().contains("/file/", ignoreCase = true)
+            val fallbackBitmap = if (com.inferno.gallery.data.decoder.RawImageHelper.isRawUri(context, effectiveUri)) {
+                com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
             } else {
-                decodeDownsampledBitmap(context, uri, targetDim)
+                decodeDownsampledBitmap(context, effectiveUri, targetDim, preserveFullAspect)
+                    ?: if (isFileTableUri) {
+                        videoDecodeSemaphore.withPermit {
+                            coroutineContext.ensureActive()
+                            getVideoFrameFallback(context, effectiveUri, providerDim)
+                        }
+                    } else {
+                        null
+                    }
             }
             if (fallbackBitmap != null) {
                 fallbackBitmap.prepareToDraw()
@@ -190,7 +224,12 @@ class MediaStoreThumbnailFetcher(
         }
     }
 
-    private fun decodeDownsampledBitmap(context: Context, uri: Uri, targetDim: Int): Bitmap? {
+    private fun decodeDownsampledBitmap(
+        context: Context,
+        uri: Uri,
+        targetDim: Int,
+        preserveFullAspect: Boolean = false
+    ): Bitmap? {
         return try {
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -199,6 +238,12 @@ class MediaStoreThumbnailFetcher(
             val outWidth = boundsOpts.outWidth
             val outHeight = boundsOpts.outHeight
             if (outWidth <= 0 || outHeight <= 0) return null
+
+            val minSide = minOf(outWidth, outHeight)
+            val maxSide = maxOf(outWidth, outHeight)
+            if (!preserveFullAspect && minSide >= targetDim && maxSide.toFloat() / minSide.toFloat() >= 2.5f) {
+                decodeExtremeAspectRegionThumbnail(context, uri, targetDim)?.let { return it }
+            }
 
             val inSampleSize = computeInSampleSize(outWidth, outHeight, targetDim)
 
@@ -213,6 +258,89 @@ class MediaStoreThumbnailFetcher(
             throw e
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    /**
+     * Decodes a crisp cropped region for extreme-aspect images (such as 1080x26359 Android long
+     * screenshots or wide panoramas) using [BitmapRegionDecoder], keeping the short side sharp
+     * without allocating the full multi-megapixel bitmap in memory.
+     */
+    private fun decodeExtremeAspectRegionThumbnail(
+        context: Context,
+        uri: Uri,
+        targetDim: Int
+    ): Bitmap? {
+        var decoder: BitmapRegionDecoder? = null
+        return try {
+            val rotationDegrees = try {
+                val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+                when (orientation) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            } catch (_: Throwable) {
+                0
+            }
+
+            decoder = context.contentResolver.openInputStream(uri)?.use { stream ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    BitmapRegionDecoder.newInstance(stream)
+                } else {
+                    @Suppress("DEPRECATION")
+                    BitmapRegionDecoder.newInstance(stream, false)
+                }
+            } ?: return null
+
+            val rawW = decoder.width
+            val rawH = decoder.height
+            if (rawW <= 0 || rawH <= 0) return null
+
+            val crop = computeExtremeAspectCropRect(rawW, rawH, rotationDegrees, maxAspect = 1.5f)
+            val regionRect = Rect(crop[0], crop[1], crop[2], crop[3])
+            if (regionRect.width() <= 0 || regionRect.height() <= 0) return null
+
+            val sampleSize = computeInSampleSize(regionRect.width(), regionRect.height(), targetDim)
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = if (rotationDegrees == 0) Bitmap.Config.HARDWARE else Bitmap.Config.ARGB_8888
+            }
+            val rawBitmap = decoder.decodeRegion(regionRect, decodeOpts) ?: return null
+
+            if (rotationDegrees != 0) {
+                val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+                val rotated = Bitmap.createBitmap(
+                    rawBitmap,
+                    0,
+                    0,
+                    rawBitmap.width,
+                    rawBitmap.height,
+                    matrix,
+                    true
+                )
+                if (rotated != rawBitmap) {
+                    rawBitmap.recycle()
+                }
+                rotated
+            } else {
+                rawBitmap
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try {
+                decoder?.recycle()
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -261,8 +389,99 @@ class MediaStoreThumbnailFetcher(
     }
 
     companion object {
+        /**
+         * Opt-out flag for callers (such as the Zoom Minimap) that want the entire uncropped
+         * aspect ratio even for ultra-tall screenshots or ultra-wide panoramas.
+         */
+        val EXTRA_PRESERVE_FULL_ASPECT = Extras.Key(default = false)
+
         internal fun computeProviderRequestDim(targetDim: Int): Int =
             maxOf((targetDim * 1.5f).toInt(), 512).coerceAtMost(768)
+
+        /**
+         * Detects when Android's MediaProvider returned a severely under-resolved sliver for an
+         * extreme-aspect photo/long screenshot (e.g. 21x512 for a 1080x26359 screenshot).
+         */
+        internal fun isUnderResolvedExtremeAspect(
+            bitmapWidth: Int,
+            bitmapHeight: Int,
+            targetMinSidePx: Int
+        ): Boolean {
+            if (bitmapWidth <= 0 || bitmapHeight <= 0 || targetMinSidePx <= 0) return false
+            val minSide = minOf(bitmapWidth, bitmapHeight)
+            val maxSide = maxOf(bitmapWidth, bitmapHeight)
+            val aspect = maxSide.toFloat() / minSide.toFloat()
+            val minAcceptableShortSide = (targetMinSidePx * 0.6f).toInt().coerceAtLeast(96)
+            return aspect >= 2.5f && minSide < minAcceptableShortSide
+        }
+
+        /**
+         * Computes a bounded crop rectangle `[left, top, right, bottom]` in raw decoder pixel
+         * coordinates for extreme-aspect images:
+         * - Tall screenshots (`visH / visW > maxAspect`): top-anchored so page headers stay visible.
+         * - Wide panoramas (`visW / visH > maxAspect`): horizontally centered.
+         */
+        internal fun computeExtremeAspectCropRect(
+            rawWidth: Int,
+            rawHeight: Int,
+            rotationDegrees: Int = 0,
+            maxAspect: Float = 1.5f
+        ): IntArray {
+            if (rawWidth <= 0 || rawHeight <= 0) return intArrayOf(0, 0, 0, 0)
+            val swapped = rotationDegrees == 90 || rotationDegrees == 270
+            val visW = if (swapped) rawHeight else rawWidth
+            val visH = if (swapped) rawWidth else rawHeight
+
+            val vLeft: Int
+            val vTop: Int
+            val vRight: Int
+            val vBottom: Int
+
+            if (visH.toFloat() / visW.toFloat() > maxAspect) {
+                vLeft = 0
+                vRight = visW
+                vTop = 0
+                vBottom = (visW * maxAspect).toInt().coerceIn(1, visH)
+            } else if (visW.toFloat() / visH.toFloat() > maxAspect) {
+                val cropW = (visH * maxAspect).toInt().coerceIn(1, visW)
+                vLeft = ((visW - cropW) / 2).coerceAtLeast(0)
+                vRight = (vLeft + cropW).coerceAtMost(visW)
+                vTop = 0
+                vBottom = visH
+            } else {
+                vLeft = 0
+                vTop = 0
+                vRight = visW
+                vBottom = visH
+            }
+
+            return when (rotationDegrees) {
+                90 -> intArrayOf(
+                    vTop.coerceIn(0, rawWidth),
+                    (rawHeight - vRight).coerceIn(0, rawHeight),
+                    vBottom.coerceIn(0, rawWidth),
+                    (rawHeight - vLeft).coerceIn(0, rawHeight)
+                )
+                180 -> intArrayOf(
+                    (rawWidth - vRight).coerceIn(0, rawWidth),
+                    (rawHeight - vBottom).coerceIn(0, rawHeight),
+                    (rawWidth - vLeft).coerceIn(0, rawWidth),
+                    (rawHeight - vTop).coerceIn(0, rawHeight)
+                )
+                270 -> intArrayOf(
+                    (rawWidth - vBottom).coerceIn(0, rawWidth),
+                    vLeft.coerceIn(0, rawHeight),
+                    (rawWidth - vTop).coerceIn(0, rawWidth),
+                    vRight.coerceIn(0, rawHeight)
+                )
+                else -> intArrayOf(
+                    vLeft.coerceIn(0, rawWidth),
+                    vTop.coerceIn(0, rawHeight),
+                    vRight.coerceIn(0, rawWidth),
+                    vBottom.coerceIn(0, rawHeight)
+                )
+            }
+        }
 
         internal fun computeRightSizedDimensions(
             srcWidth: Int,

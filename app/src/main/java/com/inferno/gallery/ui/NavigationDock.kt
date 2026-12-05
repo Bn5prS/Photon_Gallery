@@ -860,3 +860,80 @@ fun albumClosePopExitTransition(): ExitTransition {
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 150, easing = MotionTokens.EmphasizedAccelerateEasing)
     )
 }
+
+/**
+ * Critically damped, zero-bounce M3 Emphasized Shared-Axis transitions scoped strictly to
+ * Collections destinations (People, Places, Map, Clean up, and Collections buckets) so alpha
+ * and scale never overshoot or stutter against card release animations.
+ */
+fun collectionsSubScreenEnterTransition(): EnterTransition {
+    return slideInHorizontally(
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 280,
+            easing = MotionTokens.EmphasizedDecelerateEasing
+        ),
+        initialOffsetX = { (it * 0.14f).toInt() }
+    ) + scaleIn(
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 280,
+            easing = MotionTokens.EmphasizedDecelerateEasing
+        ),
+        initialScale = 0.97f
+    ) + fadeIn(
+        animationSpec = MotionTokens.defaultEffectsSpec()
+    )
+}
+
+fun collectionsSubScreenExitTransition(): ExitTransition {
+    return slideOutHorizontally(
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 230,
+            easing = MotionTokens.EmphasizedAccelerateEasing
+        ),
+        targetOffsetX = { -(it * 0.08f).toInt() }
+    ) + scaleOut(
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 230,
+            easing = MotionTokens.EmphasizedAccelerateEasing
+        ),
+        targetScale = 0.975f
+    ) + fadeOut(
+        animationSpec = MotionTokens.fastEffectsSpec()
+    )
+}
+
+fun collectionsSubScreenPopEnterTransition(): EnterTransition {
+    return slideInHorizontally(
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 280,
+            easing = MotionTokens.EmphasizedDecelerateEasing
+        ),
+        initialOffsetX = { -(it * 0.08f).toInt() }
+    ) + scaleIn(
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 280,
+            easing = MotionTokens.EmphasizedDecelerateEasing
+        ),
+        initialScale = 0.975f
+    ) + fadeIn(
+        animationSpec = MotionTokens.defaultEffectsSpec()
+    )
+}
+
+fun collectionsSubScreenPopExitTransition(): ExitTransition {
+    return slideOutHorizontally(
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 230,
+            easing = MotionTokens.EmphasizedAccelerateEasing
+        ),
+        targetOffsetX = { (it * 0.14f).toInt() }
+    ) + scaleOut(
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 230,
+            easing = MotionTokens.EmphasizedAccelerateEasing
+        ),
+        targetScale = 0.97f
+    ) + fadeOut(
+        animationSpec = MotionTokens.fastEffectsSpec()
+    )
+}

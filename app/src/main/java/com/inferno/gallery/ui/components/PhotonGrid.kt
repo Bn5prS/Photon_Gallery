@@ -836,7 +836,7 @@ fun OptimizedThumbnailCell(
                     .padding(4.dp)
             )
 
-            if (!item.matchSnippet.isNullOrBlank() && item.matchType in setOf("OCR", "NAME", "SEMANTIC", "LOCATION")) {
+            if (!item.matchSnippet.isNullOrBlank() && item.matchType in setOf("OCR", "SEMANTIC", "LOCATION")) {
                 val snippetModifier = if (item.isVideo) {
                     Modifier
                         .align(Alignment.BottomStart)
@@ -1089,19 +1089,19 @@ fun SearchSnippetOverlay(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.scrim.copy(alpha = 0f),
-                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.75f)
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.78f)
                     )
                 )
             )
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
         Text(
             text = snippet,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 8.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.surface
+                color = Color.White
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

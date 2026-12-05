@@ -3,6 +3,7 @@ package com.inferno.gallery.ui.components
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -14,7 +15,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
+import android.view.ViewOutlineProvider
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.annotation.ColorInt
@@ -126,7 +128,17 @@ class NativeFastScroller @JvmOverloads constructor(
 
     private val thumbView = ThumbView(context)
     private val bubbleView = TextView(context).apply {
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val gsFlex = try {
+            androidx.core.content.res.ResourcesCompat.getFont(context, R.font.google_sans_flex)
+        } catch (_: Exception) {
+            null
+        }
+        if (gsFlex != null) {
+            typeface = gsFlex
+            fontVariationSettings = "'wght' 500, 'opsz' 14, 'ROND' 0, 'GRAD' 0"
+        } else {
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
         setSingleLine(true)
         ellipsize = TextUtils.TruncateAt.END
@@ -185,9 +197,10 @@ class NativeFastScroller @JvmOverloads constructor(
         val bubblePadH = dpToPx(16f).toInt()
         val bubblePadV = dpToPx(8f).toInt()
         bubbleView.setPadding(bubblePadH, bubblePadV, bubblePadH, bubblePadV)
+        bubbleView.elevation = dpToPx(5f)
 
-        val thumbWidthPx = dpToPx(36f).toInt()
-        val thumbHeightPx = dpToPx(50f).toInt()
+        val thumbWidthPx = dpToPx(30f).toInt()
+        val thumbHeightPx = dpToPx(54f).toInt()
 
         val bubbleParams = LayoutParams(
             LayoutParams.WRAP_CONTENT,
@@ -264,8 +277,15 @@ class NativeFastScroller @JvmOverloads constructor(
         }
     }
 
-    private val effectiveTop: Float get() = (paddingTop + trackPaddingTop).toFloat()
-    private val effectiveBottom: Float get() = (paddingBottom + trackPaddingBottom).toFloat()
+    private val trackTopInsetPx: Float
+        get() {
+            val startsWithHeader = timelineItems?.firstOrNull() is NativeTimelineItem.Header ||
+                genericItems?.firstOrNull() is GalleryListItem.Header
+            return dpToPx(if (startsWithHeader) 52f else 12f)
+        }
+
+    private val effectiveTop: Float get() = paddingTop + trackPaddingTop + trackTopInsetPx
+    private val effectiveBottom: Float get() = paddingBottom + trackPaddingBottom + dpToPx(8f)
 
     fun showHandle() {
         if (!isFastScrollEnabled) return
@@ -491,7 +511,7 @@ class NativeFastScroller @JvmOverloads constructor(
     private fun updateBubbleHorizontalPosition() {
         val marginEndPx = paddingRight.toFloat()
         val thumbWidthPx = thumbView.measuredWidth.toFloat()
-        val gapPx = dpToPx(12f)
+        val gapPx = dpToPx(10f)
         bubbleView.translationX = -(marginEndPx + thumbWidthPx + gapPx)
     }
 
@@ -545,16 +565,39 @@ class NativeFastScroller @JvmOverloads constructor(
                 (topOffset.toFloat() / firstView.height.toFloat()).coerceIn(0f, 1f)
             } else 0f
 
+            // A grid row holds several adapter items (or a single full-span header). Advancing the
+            // fraction across the whole row by only `1` item index made the thumb crawl through one
+            // item and then leap by a full row on the next row change, producing the stepped
+            // jumping. Spread the row fraction over every item in the row so position is linear.
+            val itemsInTopRow = if (firstView != null) {
+                countItemsSharingRow(lm, firstVisible, firstView.top, forward = true, limit = lm.itemCount - 1)
+            } else 1
+            val topContinuous = firstVisible.toFloat() + fraction * itemsInTopRow
+
             val lastVisible = lm.findLastVisibleItemPosition()
-            val visibleCount = if (lastVisible != RecyclerView.NO_POSITION && lastVisible >= firstVisible) {
-                (lastVisible - firstVisible + 1).coerceAtLeast(1)
+            val lastView = if (lastVisible != RecyclerView.NO_POSITION && lastVisible >= firstVisible) {
+                lm.findViewByPosition(lastVisible)
+            } else null
+
+            // Express the visible window in the same continuous item units (instead of a visible
+            // count that changes by a whole row whenever a row enters/leaves) so the track length
+            // stays stable and progress never snaps.
+            val visibleSpan = if (lastView != null && lastView.height > 0) {
+                val itemsAboveInBottomRow = countItemsSharingRow(
+                    lm, lastVisible, lastView.top, forward = false, limit = firstVisible
+                ) - 1
+                val bottomRowStart = lastVisible - itemsAboveInBottomRow
+                val itemsInBottomRow = itemsAboveInBottomRow + 1
+                val viewportBottom = (rv.height - rv.paddingBottom).toFloat()
+                val bottomFraction = ((viewportBottom - lastView.top) / lastView.height.toFloat()).coerceIn(0f, 1f)
+                val bottomContinuous = bottomRowStart.toFloat() + bottomFraction * itemsInBottomRow
+                (bottomContinuous - topContinuous).coerceAtLeast(1f)
             } else {
                 val span = (lm as? GridLayoutManager)?.spanCount ?: 1
-                (span * 8).coerceAtLeast(1)
+                (span * 8).coerceAtLeast(1).toFloat()
             }
-            val maxScrollable = (totalItems - visibleCount).coerceAtLeast(1).toFloat()
-            val continuous = firstVisible.toFloat() + fraction
-            return (continuous / maxScrollable).coerceIn(0f, 1f)
+            val maxScrollable = (totalItems - visibleSpan).coerceAtLeast(1f)
+            return (topContinuous / maxScrollable).coerceIn(0f, 1f)
         } else {
             val offset = rv.computeVerticalScrollOffset().toFloat()
             val range = rv.computeVerticalScrollRange().toFloat()
@@ -562,6 +605,31 @@ class NativeFastScroller @JvmOverloads constructor(
             val maxScroll = range - extent
             return if (maxScroll > 0f) (offset / maxScroll).coerceIn(0f, 1f) else 0f
         }
+    }
+
+    /**
+     * Counts adapter items laid out on the same visual row as [start] (inclusive) by comparing
+     * view tops. Only inspects attached views (at most one row, i.e. `spanCount` items), so it is
+     * O(spanCount) and safe to run on every scroll frame.
+     */
+    private fun countItemsSharingRow(
+        lm: LinearLayoutManager,
+        start: Int,
+        rowTop: Int,
+        forward: Boolean,
+        limit: Int
+    ): Int {
+        var count = 1
+        var pos = start
+        while (true) {
+            pos += if (forward) 1 else -1
+            if (forward && pos > limit) break
+            if (!forward && pos < limit) break
+            val v = lm.findViewByPosition(pos) ?: break
+            if (v.top != rowTop) break
+            count++
+        }
+        return count
     }
 
     private fun resolveTotalItemCount(): Int {
@@ -584,12 +652,12 @@ class NativeFastScroller @JvmOverloads constructor(
         }
 
         val rightEdge = width.toFloat()
-        val thumbW = if (thumbView.width > 0) thumbView.width.toFloat() else dpToPx(36f)
-        val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(50f)
+        val thumbW = if (thumbView.width > 0) thumbView.width.toFloat() else dpToPx(30f)
+        val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(54f)
 
         // Ergonomic touch target centered strictly around the visible thumb handle pill:
-        // 16dp horizontal slop inwards (total ~52dp from right edge) and 20dp vertical padding
-        val thumbLeft = rightEdge - thumbW - dpToPx(16f)
+        // 22dp horizontal slop inwards (total ~52dp from right edge) and 20dp vertical padding
+        val thumbLeft = rightEdge - thumbW - dpToPx(22f)
         val thumbTop = thumbView.translationY - dpToPx(20f)
         val thumbBottom = thumbView.translationY + thumbH + dpToPx(20f)
 
@@ -598,7 +666,7 @@ class NativeFastScroller @JvmOverloads constructor(
 
     private fun calculateGrabOffset(touchY: Float) {
         val thumbTop = thumbView.translationY
-        val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(50f)
+        val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(54f)
         grabOffsetY = (touchY - thumbTop).coerceIn(0f, thumbH)
     }
 
@@ -834,10 +902,6 @@ class NativeFastScroller @JvmOverloads constructor(
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dpToPx(999f)
             setColor(surfaceContainerHighestColor)
-            setStroke(
-                dpToPx(1f).toInt().coerceAtLeast(1),
-                androidx.core.graphics.ColorUtils.setAlphaComponent(onSurfaceColor, 48)
-            )
         }
         bubbleView.background = bubbleBg
         bubbleView.setTextColor(onSurfaceColor)
@@ -851,30 +915,76 @@ class NativeFastScroller @JvmOverloads constructor(
     private class ThumbView(context: Context) : View(context) {
         @ColorInt private var primaryColor: Int = 0xFF2196F3.toInt()
         @ColorInt private var onPrimaryColor: Int = 0xFFFFFFFF.toInt()
-        @ColorInt private var restingSurfaceColor: Int = 0xFF2E2221.toInt()
+        @ColorInt private var restingSurfaceColor: Int = 0xFF2B2020.toInt()
 
         private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
 
-        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val chevronPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
         }
 
-        private val trianglePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
-
-        private val trianglePath = Path()
+        private val chevronPath = Path()
         private val pillPath = Path()
+        private val outlinePath = Path()
         private val cornerRadii = FloatArray(8)
+        private val outlineRadii = FloatArray(8)
         private val pillRect = RectF()
+        private val outlineRect = RectF()
+        private val springInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
         private var interactionProgress: Float = 0f
         private var animator: ValueAnimator? = null
 
         init {
+            elevation = dpToPx(5f)
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    val w = view.width.toFloat()
+                    val h = view.height.toFloat()
+                    if (w <= 0f || h <= 0f) return
+
+                    val curW = computeCurrentWidth()
+                    val curH = computeCurrentHeight()
+                    val leftR = computeLeftRadius(curW, curH)
+                    val top = (h - curH) / 2f
+
+                    outlineRect.set(w - curW, top, w, top + curH)
+                    outlineRadii[0] = leftR
+                    outlineRadii[1] = leftR
+                    outlineRadii[2] = 0f
+                    outlineRadii[3] = 0f
+                    outlineRadii[4] = 0f
+                    outlineRadii[5] = 0f
+                    outlineRadii[6] = leftR
+                    outlineRadii[7] = leftR
+
+                    outlinePath.reset()
+                    outlinePath.addRoundRect(outlineRect, outlineRadii, Path.Direction.CW)
+                    outline.setPath(outlinePath)
+                }
+            }
             updatePaints()
+        }
+
+        private fun computeCurrentWidth(): Float {
+            val baseWidth = dpToPx(22f)
+            val expandedWidth = dpToPx(30f)
+            return baseWidth + (expandedWidth - baseWidth) * interactionProgress
+        }
+
+        private fun computeCurrentHeight(): Float {
+            val baseHeight = dpToPx(50f)
+            val expandedHeight = dpToPx(54f)
+            return baseHeight + (expandedHeight - baseHeight) * interactionProgress
+        }
+
+        private fun computeLeftRadius(currentWidth: Float, currentHeight: Float): Float {
+            val desired = dpToPx(12f + 2f * interactionProgress)
+            return desired.coerceAtMost(minOf(currentWidth, currentHeight * 0.48f))
         }
 
         fun setColors(
@@ -890,7 +1000,7 @@ class NativeFastScroller @JvmOverloads constructor(
         }
 
         private fun updatePaints() {
-            borderPaint.strokeWidth = dpToPx(1f)
+            chevronPaint.strokeWidth = dpToPx(2.35f)
             invalidate()
         }
 
@@ -900,61 +1010,62 @@ class NativeFastScroller @JvmOverloads constructor(
 
             animator?.cancel()
             animator = ValueAnimator.ofFloat(interactionProgress, target).apply {
-                duration = 150L
-                interpolator = DecelerateInterpolator()
+                duration = 180L
+                interpolator = springInterpolator
                 addUpdateListener { va ->
                     interactionProgress = va.animatedValue as Float
+                    invalidateOutline()
                     invalidate()
                 }
                 start()
             }
         }
 
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            invalidateOutline()
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val widthPx = dpToPx(36f).toInt()
-            val heightPx = dpToPx(50f).toInt()
+            val widthPx = dpToPx(30f).toInt()
+            val heightPx = dpToPx(54f).toInt()
             setMeasuredDimension(widthPx, heightPx)
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
 
-            val baseWidth = dpToPx(28f)
-            val expandedWidth = dpToPx(36f)
-            val baseHeight = dpToPx(48f)
-            val expandedHeight = dpToPx(50f)
+            val currentWidth = computeCurrentWidth()
+            val currentHeight = computeCurrentHeight()
+            val leftRadius = computeLeftRadius(currentWidth, currentHeight)
 
-            val currentWidth = baseWidth + (expandedWidth - baseWidth) * interactionProgress
-            val currentHeight = baseHeight + (expandedHeight - baseHeight) * interactionProgress
-            val leftRadius = currentHeight * 0.48f
-            val rightRadius = currentHeight * 0.14f
-
+            // Borderless M3 tonal surface at rest (95% alpha) -> 100% solid primary on drag
+            val baseSurface = androidx.core.graphics.ColorUtils.setAlphaComponent(restingSurfaceColor, 242)
             pillPaint.color = androidx.core.graphics.ColorUtils.blendARGB(
-                restingSurfaceColor,
+                baseSurface,
                 primaryColor,
                 interactionProgress
             )
-            pillPaint.alpha = 255
-            trianglePaint.color = androidx.core.graphics.ColorUtils.blendARGB(
+
+            chevronPaint.color = androidx.core.graphics.ColorUtils.blendARGB(
                 primaryColor,
                 onPrimaryColor,
                 interactionProgress
             )
 
-            val borderAlpha = ((1f - interactionProgress) * 97f).toInt().coerceIn(0, 255)
             val pillLeft = width.toFloat() - currentWidth
             val pillTop = (height.toFloat() - currentHeight) / 2f
             val pillRight = width.toFloat()
             val pillBottom = pillTop + currentHeight
 
-            // 1. Draw flush Teardrop Handle fill
+            // 1. Borderless flush vertical half-rectangle (12dp -> 14dp left corners, 0dp right)
             pillRect.set(pillLeft, pillTop, pillRight, pillBottom)
             cornerRadii[0] = leftRadius
             cornerRadii[1] = leftRadius
-            cornerRadii[2] = rightRadius
-            cornerRadii[3] = rightRadius
-            cornerRadii[4] = rightRadius
-            cornerRadii[5] = rightRadius
+            cornerRadii[2] = 0f
+            cornerRadii[3] = 0f
+            cornerRadii[4] = 0f
+            cornerRadii[5] = 0f
             cornerRadii[6] = leftRadius
             cornerRadii[7] = leftRadius
 
@@ -962,55 +1073,25 @@ class NativeFastScroller @JvmOverloads constructor(
             pillPath.addRoundRect(pillRect, cornerRadii, Path.Direction.CW)
             canvas.drawPath(pillPath, pillPaint)
 
-            // 2. Subtle accent outline at rest, clipped cleanly along flush right edge
-            if (borderAlpha > 0) {
-                borderPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(primaryColor, borderAlpha)
-                val borderStroke = borderPaint.strokeWidth
-                val halfStroke = borderStroke / 2f
-                pillRect.set(
-                    pillLeft + halfStroke,
-                    pillTop + halfStroke,
-                    pillRight + borderStroke,
-                    pillBottom - halfStroke
-                )
-                cornerRadii[0] = (leftRadius - halfStroke).coerceAtLeast(0f)
-                cornerRadii[1] = cornerRadii[0]
-                cornerRadii[2] = 0f
-                cornerRadii[3] = 0f
-                cornerRadii[4] = 0f
-                cornerRadii[5] = 0f
-                cornerRadii[6] = cornerRadii[0]
-                cornerRadii[7] = cornerRadii[0]
-
-                pillPath.reset()
-                pillPath.addRoundRect(pillRect, cornerRadii, Path.Direction.CW)
-                canvas.save()
-                canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
-                canvas.drawPath(pillPath, borderPaint)
-                canvas.restore()
-            }
-
-            // 3. Draw crisp solid Up and Down triangles
-            val centerX = pillLeft + currentWidth / 2f + dpToPx(1f)
+            // 2. Bold Material Symbols Rounded `unfold_more` chevrons (optically centered)
+            val centerX = pillLeft + currentWidth * 0.54f
             val centerY = pillTop + currentHeight / 2f
-            val halfW = dpToPx(4.4f + 0.5f * interactionProgress)
-            val triH = dpToPx(4.6f + 0.4f * interactionProgress)
-            val gap = dpToPx(3.6f + 0.8f * interactionProgress)
+            val halfW = dpToPx(3.9f + 0.5f * interactionProgress)
+            val chevH = dpToPx(3.6f + 0.4f * interactionProgress)
+            val gap = dpToPx(4.2f + 0.6f * interactionProgress)
 
-            trianglePath.reset()
-            // Up triangle
-            trianglePath.moveTo(centerX, centerY - gap - triH)
-            trianglePath.lineTo(centerX - halfW, centerY - gap)
-            trianglePath.lineTo(centerX + halfW, centerY - gap)
-            trianglePath.close()
+            chevronPath.reset()
+            // Upper rounded chevron
+            chevronPath.moveTo(centerX - halfW, centerY - gap)
+            chevronPath.lineTo(centerX, centerY - gap - chevH)
+            chevronPath.lineTo(centerX + halfW, centerY - gap)
 
-            // Down triangle
-            trianglePath.moveTo(centerX, centerY + gap + triH)
-            trianglePath.lineTo(centerX - halfW, centerY + gap)
-            trianglePath.lineTo(centerX + halfW, centerY + gap)
-            trianglePath.close()
+            // Lower rounded chevron
+            chevronPath.moveTo(centerX - halfW, centerY + gap)
+            chevronPath.lineTo(centerX, centerY + gap + chevH)
+            chevronPath.lineTo(centerX + halfW, centerY + gap)
 
-            canvas.drawPath(trianglePath, trianglePaint)
+            canvas.drawPath(chevronPath, chevronPaint)
         }
 
         private fun dpToPx(dp: Float): Float =

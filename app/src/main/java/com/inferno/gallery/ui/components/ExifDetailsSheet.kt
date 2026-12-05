@@ -254,11 +254,18 @@ suspend fun extractDetailedExif(context: Context, item: GalleryItem): DetailedEx
     } catch (_: Exception) {}
 
     // 2. Video track, codec & color standard extraction via MediaMetadataRetriever (if video)
+    var videoDurationMs: Long? = null
+    var videoBitrate: Long? = null
     if (item.isVideo) {
         try {
             MediaMetadataRetriever().use { retriever ->
                 retriever.setDataSource(context, uri)
                 val cat = "Video & Audio Tracks"
+
+                videoDurationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                videoBitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()
+                if (imgW <= 0) imgW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                if (imgH <= 0) imgH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
 
                 fun addVideoTag(tag: String, keyCode: Int, transform: ((String) -> String)? = null) {
                     retriever.extractMetadata(keyCode)?.trim()?.takeIf { it.isNotBlank() }?.let { v ->
@@ -307,19 +314,49 @@ suspend fun extractDetailedExif(context: Context, item: GalleryItem): DetailedEx
             if (lensModel == null) lensModel = exif.getAttribute(ExifInterface.TAG_LENS_MODEL)?.trim()
             if (software == null) software = exif.getAttribute(ExifInterface.TAG_SOFTWARE)?.trim()
 
-            if (aperture == null) aperture = exif.getAttribute(ExifInterface.TAG_F_NUMBER)?.let { "f/$it" }
-            if (iso == null) iso = exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)?.let { "ISO $it" }
+            if (aperture == null) {
+                val fNum = exif.getAttributeDouble(ExifInterface.TAG_F_NUMBER, 0.0)
+                aperture = if (fNum > 0.0) {
+                    "f/${formatCleanDecimal(fNum)}"
+                } else {
+                    exif.getAttribute(ExifInterface.TAG_F_NUMBER)?.trim()?.takeIf { it.isNotBlank() }?.let { raw ->
+                        val parsed = parseExifRationalOrDouble(raw)
+                        if (parsed != null && parsed > 0.0) "f/${formatCleanDecimal(parsed)}" else "f/$raw"
+                    }
+                }
+            }
+            if (iso == null) {
+                iso = exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)
+                    ?.trim()
+                    ?.removePrefix("ISO")
+                    ?.removePrefix("iso")
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+            }
 
             val exposureTime = exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0)
             if (exposureTime > 0.0 && shutterSpeed == null) {
                 shutterSpeed = when {
-                    exposureTime < 1.0 -> "1/${(1.0 / exposureTime).roundToInt()}s"
-                    else -> String.format(Locale.US, "%.1fs", exposureTime)
+                    exposureTime < 1.0 -> "1/${(1.0 / exposureTime).roundToInt().coerceAtLeast(1)}s"
+                    else -> "${formatCleanDecimal(exposureTime)}s"
                 }
             }
 
-            if (focalLength == null) focalLength = exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)?.let { "${it} mm" }
-            if (focalLength35mm == null) focalLength35mm = exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM)?.let { "${it} mm" }
+            if (focalLength == null) {
+                val flVal = exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, 0.0)
+                focalLength = if (flVal > 0.0) {
+                    "${formatCleanDecimal(flVal, maxDecimals = 1)} mm"
+                } else {
+                    exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)?.trim()?.let { raw ->
+                        val parsed = parseExifRationalOrDouble(raw)
+                        if (parsed != null && parsed > 0.0) "${formatCleanDecimal(parsed, maxDecimals = 1)} mm" else null
+                    }
+                }
+            }
+            if (focalLength35mm == null) {
+                val fl35 = exif.getAttributeInt(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0)
+                focalLength35mm = if (fl35 > 0) "$fl35 mm" else null
+            }
 
             val flashVal = exif.getAttributeInt(ExifInterface.TAG_FLASH, -1)
             if (flashVal != -1 && flash == null) {
@@ -448,6 +485,30 @@ suspend fun extractDetailedExif(context: Context, item: GalleryItem): DetailedEx
         it.value.contains("hdrgm", ignoreCase = true)
     }
 
+    // Populate fallback tags from ExifInterface & file metadata so Deep Metadata Inspector
+    // is never empty ("0") when metadata-extractor skips an Ultra HDR / gainmap stream.
+    make?.let { addTag("Exif IFD0 (Device & Hardware)", "Make", it) }
+    model?.let { addTag("Exif IFD0 (Device & Hardware)", "Model", it) }
+    software?.let { addTag("Exif IFD0 (Device & Hardware)", "Software", it) }
+    orientationStr?.let { addTag("Exif IFD0 (Device & Hardware)", "Orientation", it) }
+    lensModel?.let { addTag("Exif SubIFD (Optics & Shot)", "Lens Model", it) }
+    aperture?.let { addTag("Exif SubIFD (Optics & Shot)", "Aperture", it) }
+    shutterSpeed?.let { addTag("Exif SubIFD (Optics & Shot)", "Exposure Time", it) }
+    iso?.let { addTag("Exif SubIFD (Optics & Shot)", "ISO Speed Ratings", it) }
+    focalLength?.let { addTag("Exif SubIFD (Optics & Shot)", "Focal Length", it) }
+    focalLength35mm?.let { addTag("Exif SubIFD (Optics & Shot)", "Focal Length (35mm)", it) }
+    flash?.let { addTag("Exif SubIFD (Optics & Shot)", "Flash", it) }
+    whiteBalance?.let { addTag("Exif SubIFD (Optics & Shot)", "White Balance", it) }
+    exposureMode?.let { addTag("Exif SubIFD (Optics & Shot)", "Exposure Mode", it) }
+    meteringMode?.let { addTag("Exif SubIFD (Optics & Shot)", "Metering Mode", it) }
+    colorSpaceStr?.let { addTag("Color & ICC Profile", "Color Space", it) }
+    formattedCoords?.let { addTag("GPS & Location", "Coordinates", it) }
+    alt?.let { addTag("GPS & Location", "Altitude", "${formatCleanDecimal(it, maxDecimals = 1)} m") }
+    addTag("File & Format", "File Name", item.name)
+    addTag("File & Format", "Format", formatDesc)
+    if (imgW > 0 && imgH > 0) addTag("File & Format", "Dimensions", resStr)
+    addTag("File & Format", "File Size", formatDetailedSize(item.size))
+
     val hasSensitive = allTagsList.any { isSensitiveMetadataCategory(it.category) } ||
         make != null || model != null || lensModel != null || software != null ||
         aperture != null || iso != null || shutterSpeed != null || focalLength != null ||
@@ -488,11 +549,71 @@ suspend fun extractDetailedExif(context: Context, item: GalleryItem): DetailedEx
         altitude = alt,
         formattedCoordinates = formattedCoords,
         isVideo = item.isVideo,
-        durationMs = null,
-        bitrate = null,
+        durationMs = videoDurationMs,
+        bitrate = videoBitrate,
         allTags = allTagsList,
         hasSensitiveMetadata = hasSensitive
     )
+}
+
+internal fun parseExifRationalOrDouble(raw: String): Double? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val slashIdx = trimmed.indexOf('/')
+    if (slashIdx > 0 && slashIdx < trimmed.lastIndex) {
+        val num = trimmed.substring(0, slashIdx).trim().toDoubleOrNull() ?: return null
+        val den = trimmed.substring(slashIdx + 1).trim().toDoubleOrNull() ?: return null
+        if (den == 0.0) return null
+        return num / den
+    }
+    return trimmed.toDoubleOrNull()
+}
+
+internal fun formatCleanDecimal(value: Double, maxDecimals: Int = 2): String {
+    val pattern = "%.${maxDecimals}f"
+    return String.format(Locale.US, pattern, value)
+        .trimEnd('0')
+        .trimEnd('.')
+}
+
+internal fun formatCameraDisplayName(maker: String?, model: String?): String {
+    fun stripRedundantParen(s: String): String {
+        val trimmed = s.trim()
+        val match = Regex("""^(.+?)\s*\(([^)]+)\)$""").matchEntire(trimmed) ?: return trimmed
+        val base = match.groupValues[1].trim()
+        val inner = match.groupValues[2].trim()
+        return if (base.equals(inner, ignoreCase = true)) base else trimmed
+    }
+
+    val cleanMaker = maker?.let(::stripRedundantParen)?.takeIf { it.isNotBlank() }
+    val cleanModel = model?.let(::stripRedundantParen)?.takeIf { it.isNotBlank() }
+    return when {
+        cleanMaker == null && cleanModel == null -> ""
+        cleanMaker == null -> cleanModel!!
+        cleanModel == null -> cleanMaker
+        cleanModel.contains(cleanMaker, ignoreCase = true) -> cleanModel
+        cleanMaker.contains(cleanModel, ignoreCase = true) -> cleanMaker
+        // Some OEM/GCam EXIF headers swap Make & Model (e.g. Make="I2214", Model="vivo")
+        cleanMaker.any { it.isDigit() } && cleanModel.none { it.isDigit() } -> "$cleanModel $cleanMaker"
+        else -> "$cleanMaker $cleanModel"
+    }
+}
+
+private fun formatVideoDurationText(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val hrs = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val secs = totalSec % 60L
+    return if (hrs > 0L) String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)
+    else String.format(Locale.US, "%d:%02d", mins, secs)
+}
+
+private fun formatBitrateText(bps: Long): String {
+    return if (bps >= 1_000_000L) {
+        "${formatCleanDecimal(bps / 1_000_000.0, maxDecimals = 1)} Mbps"
+    } else {
+        "${(bps / 1000L).coerceAtLeast(1L)} kbps"
+    }
 }
 
 private fun computeGcd(a: Int, b: Int): Int {
@@ -663,215 +784,323 @@ fun ExifDetailsSheet(
         )
     }
 
+    val isHdr = isUltraHdr || localExifData?.isUltraHdr == true
+    val copyFieldValue: (String, String) -> Unit = { label, value ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(context, resources.getString(R.string.exif_field_copied, label), Toast.LENGTH_SHORT).show()
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = ShapeEdgeTop,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        LazyColumn(
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val isScrolled by remember {
+            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 }
+        }
+
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            // ── Header ───────────────────────────────────────────────────────
-            item {
-                Row(
+            // ── Pinned Header (never clips close button on scroll) ───────────
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(1f)
+                        .padding(end = 12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.exif_details_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            text = stringResource(R.string.exif_sheet_title),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = galleryItem.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            softWrap = false
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clip(ShapeSmall)
+                                .clickable {
+                                    copyFieldValue(resources.getString(R.string.exif_details_title), galleryItem.name)
+                                }
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val isHdr = isUltraHdr || localExifData?.isUltraHdr == true
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        if (isHdr) {
+                            Surface(
+                                shape = ShapeFull,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.badge_ultra_hdr),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 10.5.sp
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                FilledTonalIconButton(
+                    onClick = onDismiss,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
+                        contentDescription = stringResource(R.string.action_close),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (isScrolled) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                )
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)
+            ) {
+                // ── Camera & Shot Hero Strip ─────────────────────────────────
+                val cameraDisplayName = formatCameraDisplayName(
+                    localExifData?.cameraMaker,
+                    localExifData?.cameraModel
+                )
+                val heroMetrics = buildList {
+                    localExifData?.aperture?.let { add(it to resources.getString(R.string.exif_stat_aperture)) }
+                    localExifData?.shutterSpeed?.let { add(it to resources.getString(R.string.exif_stat_shutter)) }
+                    localExifData?.iso?.let { add(it to resources.getString(R.string.exif_stat_iso)) }
+                    (localExifData?.focalLength35mm ?: localExifData?.focalLength)?.let {
+                        add(it to resources.getString(R.string.exif_stat_focal))
+                    }
+                }
+                val videoHeroMetrics = if (galleryItem.isVideo) {
+                    buildList {
+                        localExifData?.durationMs?.takeIf { it > 0L }?.let {
+                            add(formatVideoDurationText(it) to resources.getString(R.string.exif_label_duration))
+                        }
+                        if ((localExifData?.width ?: 0) > 0 && (localExifData?.height ?: 0) > 0) {
+                            add("${localExifData!!.width}×${localExifData!!.height}" to resources.getString(R.string.exif_dimensions))
+                        }
+                        localExifData?.bitrate?.takeIf { it > 0L }?.let {
+                            add(formatBitrateText(it) to resources.getString(R.string.exif_label_bitrate))
+                        }
+                    }
+                } else emptyList()
+
+                val activeHeroStats = if (galleryItem.isVideo && videoHeroMetrics.isNotEmpty()) videoHeroMetrics else heroMetrics
+                val summaryMeta = listOfNotNull(
+                    localExifData?.megapixelsString?.takeIf { !galleryItem.isVideo && it.isNotBlank() },
+                    formatDetailedSize(galleryItem.size)
+                ).joinToString(" · ")
+
+                if (cameraDisplayName.isNotBlank() || activeHeroStats.isNotEmpty()) {
+                    item(key = "exif_hero_strip") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = galleryItem.name,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (isHdr) {
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_hdr_on),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(13.dp),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.badge_ultra_hdr),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp
+                                    Text(
+                                        text = cameraDisplayName.ifBlank {
+                                            localExifData?.formatDescription ?: stringResource(
+                                                if (galleryItem.isVideo) R.string.exif_media_video else R.string.exif_media_image
                                             )
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    if (summaryMeta.isNotBlank()) {
+                                        Text(
+                                            text = summaryMeta,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
                                         )
+                                    }
+                                }
+
+                                if (activeHeroStats.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        activeHeroStats.forEach { (statVal, statLabel) ->
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { copyFieldValue(statLabel, statVal) }
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    Text(
+                                                        text = statVal,
+                                                        style = MaterialTheme.typography.labelLarge.copy(
+                                                            fontWeight = FontWeight.Medium,
+                                                            fontFeatureSettings = "tnum"
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Spacer(modifier = Modifier.height(1.dp))
+                                                    Text(
+                                                        text = statLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    FilledTonalIconButton(
-                        onClick = onDismiss,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_close), contentDescription = stringResource(R.string.action_close))
-                    }
                 }
-            }
 
-            // ── People in this photo ──────────────────────────────────────────
-            if (peopleInPhoto.isNotEmpty()) {
-                item {
-                    Surface(
-                        shape = ShapeLarge,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
+                // ── People in this photo (Squircle portraits matching People screen) ──
+                if (peopleInPhoto.isNotEmpty()) {
+                    item(key = "exif_people_section") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = if (peopleInPhoto.size == 1) stringResource(R.string.exif_people_in_photo) else stringResource(R.string.exif_people_in_photo_plural),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ) {
-                                    Text(
-                                        text = "${peopleInPhoto.size}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
+                                Text(
+                                    text = if (peopleInPhoto.size == 1) stringResource(R.string.exif_people_in_photo)
+                                    else stringResource(R.string.exif_people_in_photo_plural),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${peopleInPhoto.size}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                contentPadding = PaddingValues(horizontal = 2.dp)
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                items(peopleInPhoto, key = { it.faceId }) { person ->
-                                    val hasTarget = person.personId != null
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .width(72.dp)
-                                            .clip(ShapeMedium)
-                                            .clickable(enabled = hasTarget) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                onDismiss()
-                                                person.personId?.let { onPersonClick?.invoke(it) }
-                                            }
-                                            .padding(vertical = 4.dp)
-                                    ) {
-                                        Surface(
-                                            modifier = Modifier.size(56.dp),
-                                            shape = ShapeFull,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            border = BorderStroke(
-                                                width = 1.5.dp,
-                                                color = if (hasTarget) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                                        else MaterialTheme.colorScheme.outlineVariant
-                                            )
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    items(peopleInPhoto, key = { it.faceId }) { person ->
+                                        val hasTarget = person.personId != null
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .width(68.dp)
+                                                .clip(ShapeMedium)
+                                                .clickable(enabled = hasTarget) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onDismiss()
+                                                    person.personId?.let { onPersonClick?.invoke(it) }
+                                                }
                                         ) {
-                                            val cropPath = person.cropPath
-                                            if (!cropPath.isNullOrBlank() && File(cropPath).exists()) {
-                                                AsyncImage(
-                                                    model = ImageRequest.Builder(context)
-                                                        .data(File(cropPath))
-                                                        .crossfade(true)
-                                                        .build(),
-                                                    contentDescription = person.name ?: stringResource(R.string.person_fallback),
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            } else {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.fillMaxSize()
-                                                ) {
-                                                    Icon(
-                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(28.dp)
+                                            Surface(
+                                                modifier = Modifier.size(56.dp),
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHighest
+                                            ) {
+                                                val cropPath = person.cropPath
+                                                if (!cropPath.isNullOrBlank() && File(cropPath).exists()) {
+                                                    AsyncImage(
+                                                        model = ImageRequest.Builder(context)
+                                                            .data(File(cropPath))
+                                                            .crossfade(true)
+                                                            .build(),
+                                                        contentDescription = person.name ?: stringResource(R.string.person_fallback),
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
                                                     )
+                                                } else {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(26.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = person.name ?: stringResource(R.string.people_unnamed),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (person.name != null) FontWeight.SemiBold else FontWeight.Normal
-                                            ),
-                                            color = if (person.name != null) MaterialTheme.colorScheme.onSurface
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        if (person.personId != null) {
+                                            Spacer(modifier = Modifier.height(6.dp))
                                             Text(
-                                                text = stringResource(
-                                                    if (person.faceCount == 1) R.string.photo_count_single
-                                                    else R.string.photo_count_multiple,
-                                                    person.faceCount
+                                                text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (!person.name.isNullOrBlank()) FontWeight.Medium else FontWeight.Normal
                                                 ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                color = if (!person.name.isNullOrBlank()) MaterialTheme.colorScheme.onSurface
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 textAlign = TextAlign.Center
@@ -883,412 +1112,403 @@ fun ExifDetailsSheet(
                         }
                     }
                 }
-            }
 
-            // ── Group 1: General Specs Card ──────────────────────────────────
-            item {
-                Surface(
-                    shape = ShapeLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_description),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.exif_general_specs),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                // ── Segmented Specs List (Tap any row to copy) ───────────────
+                val specRows = buildList {
+                    val createdDate = localExifData?.dateCreated
+                    val modifiedDate = localExifData?.dateModified ?: (galleryItem.dateModified * 1000L)
+                    val isModifiedDifferent = createdDate != null && kotlin.math.abs(modifiedDate - createdDate) > 60_000L
 
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 2.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                        )
-
-                        // Dimensions + MP + Aspect Ratio
-                        val resStr = localExifData?.resolutionString
-                        val mpStr = localExifData?.megapixelsString
-                        val aspectStr = localExifData?.aspectRatioString
-                        val dimValue = if (!resStr.isNullOrBlank()) {
-                            val extra = listOfNotNull(
-                                mpStr?.takeIf { it.isNotBlank() },
-                                aspectStr?.takeIf { it.isNotBlank() }
-                            ).joinToString(", ")
-                            if (extra.isNotEmpty()) "$resStr ($extra)" else resStr
-                        } else if ((localExifData?.width ?: 0) > 0 && (localExifData?.height ?: 0) > 0) {
-                            "${localExifData!!.width} × ${localExifData!!.height}"
-                        } else stringResource(R.string.exif_unknown)
-
-                        DetailKeyValueRowTight(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_aspect_ratio),
-                            label = stringResource(R.string.exif_dimensions),
-                            value = dimValue
-                        )
-
-                        // File Size
-                        DetailKeyValueRowTight(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_description),
-                            label = stringResource(R.string.exif_file_size),
-                            value = "${formatDetailedSize(galleryItem.size)} (${String.format(Locale.US, "%,d", galleryItem.size)} B)"
-                        )
-
-                        // Dates
-                        val createdDate = localExifData?.dateCreated
-                        val modifiedDate = localExifData?.dateModified ?: (galleryItem.dateModified * 1000L)
-                        val isModifiedDifferent = createdDate != null && kotlin.math.abs(modifiedDate - createdDate) > 60_000L
-
-                        if (createdDate != null) {
-                            DetailKeyValueRowTight(
-                                icon = ImageVector.vectorResource(R.drawable.ic_ms_calendar_month),
-                                label = stringResource(R.string.exif_date_taken),
-                                value = formatFullTimestamp(createdDate)
-                            )
-                        }
-
-                        if (isModifiedDifferent || createdDate == null) {
-                            DetailKeyValueRowTight(
-                                icon = ImageVector.vectorResource(R.drawable.ic_ms_schedule),
-                                label = stringResource(R.string.exif_date_modified),
-                                value = formatFullTimestamp(modifiedDate)
-                            )
-                        }
-
-                        // Color Space & Format
-                        val isHdr = isUltraHdr || localExifData?.isUltraHdr == true
-                        val colorSpace = localExifData?.colorSpace ?: "sRGB"
-                        val formatDesc = localExifData?.formatDescription ?: stringResource(
-                            if (galleryItem.isVideo) R.string.exif_media_video else R.string.exif_media_image
-                        )
-                        val formatDisplay = if (isHdr) "$colorSpace • $formatDesc • Ultra HDR" else "$colorSpace • $formatDesc"
-                        DetailKeyValueRowTight(
-                            icon = ImageVector.vectorResource(if (isHdr) R.drawable.ic_ms_hdr_on else R.drawable.ic_ms_palette),
-                            label = stringResource(R.string.exif_color_space),
-                            value = formatDisplay
-                        )
+                    if (createdDate != null) {
+                        add(resources.getString(R.string.exif_date_taken) to formatFullTimestamp(createdDate))
                     }
-                }
-            }
+                    if (isModifiedDifferent || createdDate == null) {
+                        add(resources.getString(R.string.exif_date_modified) to formatFullTimestamp(modifiedDate))
+                    }
 
-            // ── Group 2: Camera & Optics Card ────────────────────────────────
-            val hasCamera = localExifData?.cameraModel != null ||
-                    localExifData?.cameraMaker != null ||
-                    localExifData?.aperture != null ||
-                    localExifData?.iso != null ||
-                    localExifData?.shutterSpeed != null
+                    val resStr = localExifData?.resolutionString
+                    val aspectStr = localExifData?.aspectRatioString
+                    val dimValue = if (!resStr.isNullOrBlank()) {
+                        val cleanRes = resStr.removeSuffix(" px")
+                        if (!aspectStr.isNullOrBlank()) "$cleanRes · $aspectStr" else cleanRes
+                    } else if ((localExifData?.width ?: 0) > 0 && (localExifData?.height ?: 0) > 0) {
+                        "${localExifData!!.width} × ${localExifData!!.height}"
+                    } else null
+                    if (dimValue != null) {
+                        add(resources.getString(R.string.exif_dimensions) to dimValue)
+                    }
 
-            if (hasCamera) {
-                item {
-                    Surface(
-                        shape = ShapeLarge,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.exif_camera_optics),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                    add(
+                        resources.getString(R.string.exif_file_size) to
+                            "${formatDetailedSize(galleryItem.size)} (${String.format(Locale.US, "%,d", galleryItem.size)} B)"
+                    )
 
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 2.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            )
+                    val colorSpace = localExifData?.colorSpace
+                    val formatDesc = localExifData?.formatDescription ?: resources.getString(
+                        if (galleryItem.isVideo) R.string.exif_media_video else R.string.exif_media_image
+                    )
+                    val formatParts = listOfNotNull(
+                        colorSpace?.takeIf { !galleryItem.isVideo },
+                        formatDesc,
+                        if (isHdr) resources.getString(R.string.badge_ultra_hdr) else null
+                    ).joinToString(" · ")
+                    add(resources.getString(R.string.exif_label_format) to formatParts)
 
-                            // Camera Model
-                            val cameraName = listOfNotNull(localExifData?.cameraMaker, localExifData?.cameraModel)
-                                .distinct()
-                                .joinToString(" ")
-                            if (cameraName.isNotBlank()) {
-                                DetailKeyValueRowTight(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
-                                    label = stringResource(R.string.exif_camera_label),
-                                    value = cameraName
-                                )
-                            }
-
-                            // Lens
-                            localExifData?.lensModel?.let { lens ->
-                                DetailKeyValueRowTight(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_center_focus_strong),
-                                    label = stringResource(R.string.exif_lens_label),
-                                    value = lens
-                                )
-                            }
-
-                            // Exposure parameters (f-stop, shutter, ISO combined)
-                            val exposureParts = listOfNotNull(
-                                localExifData?.aperture,
-                                localExifData?.shutterSpeed,
-                                localExifData?.iso?.let { "ISO $it" }
-                            )
-                            if (exposureParts.isNotEmpty()) {
-                                DetailKeyValueRowTight(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                                    label = stringResource(R.string.exif_exposure),
-                                    value = exposureParts.joinToString(" • ")
-                                )
-                            }
-
-                            // Focal length
-                            val focal = localExifData?.focalLength
-                            val focal35 = localExifData?.focalLength35mm
-                            val focalStr = if (focal != null && focal35 != null) {
-                                stringResource(R.string.exif_focal_equiv, focal, focal35)
-                            } else focal ?: focal35
-                            if (focalStr != null) {
-                                DetailKeyValueRowTight(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_straighten),
-                                    label = stringResource(R.string.exif_focal_length),
-                                    value = focalStr
-                                )
-                            }
-
-                            // Flash
-                            localExifData?.flash?.let { fl ->
-                                DetailKeyValueRowTight(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_bolt),
-                                    label = stringResource(R.string.exif_flash),
-                                    value = fl
-                                )
-                            }
-
-                            // White Balance
-                            localExifData?.whiteBalance?.let { wb ->
-                                DetailKeyValueRowTight(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_wb_twilight),
-                                    label = stringResource(R.string.exif_white_balance),
-                                    value = wb
-                                )
-                            }
+                    if (galleryItem.isVideo) {
+                        localExifData?.durationMs?.takeIf { it > 0L }?.let {
+                            add(resources.getString(R.string.exif_label_duration) to formatVideoDurationText(it))
+                        }
+                        localExifData?.bitrate?.takeIf { it > 0L }?.let {
+                            add(resources.getString(R.string.exif_label_bitrate) to formatBitrateText(it))
+                        }
+                    } else {
+                        localExifData?.lensModel?.takeIf { it.isNotBlank() }?.let {
+                            add(resources.getString(R.string.exif_lens_label) to it)
+                        }
+                        val focal = localExifData?.focalLength
+                        val focal35 = localExifData?.focalLength35mm
+                        val focalDisplay = when {
+                            focal != null && focal35 != null && focal != focal35 ->
+                                resources.getString(R.string.exif_focal_equiv, focal, focal35)
+                            focal != null -> focal
+                            else -> focal35
+                        }
+                        if (focalDisplay != null) {
+                            add(resources.getString(R.string.exif_focal_length) to focalDisplay)
+                        }
+                        val flashWb = listOfNotNull(
+                            localExifData?.flash?.takeIf { it.isNotBlank() },
+                            localExifData?.whiteBalance?.takeIf { it.isNotBlank() }
+                        ).joinToString(" · ")
+                        if (flashWb.isNotBlank()) {
+                            add(resources.getString(R.string.exif_label_flash_wb) to flashWb)
+                        }
+                        localExifData?.software?.takeIf { it.isNotBlank() }?.let {
+                            add(resources.getString(R.string.exif_label_software) to it)
                         }
                     }
                 }
-            }
 
-            // ── Group 3: Storage Location Card (Replaces Maps) ───────────────
-            item {
-                Surface(
-                    shape = ShapeLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.exif_storage_location),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.tertiary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 2.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                        )
-
-                        SelectionContainer {
-                            Text(
-                                text = galleryItem.path,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    lineHeight = 18.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("File Path", galleryItem.path))
-                                Toast.makeText(context, resources.getString(R.string.exif_path_copied), Toast.LENGTH_SHORT).show()
-                            },
-                            shape = ShapeFull,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                item(key = "exif_specs_segmented") {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(
+                                if (galleryItem.isVideo) R.string.exif_section_video_specs
+                                else R.string.exif_section_photo_optics
                             ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+                        )
+                        specRows.forEachIndexed { idx, (label, value) ->
+                            val rowShape = when {
+                                specRows.size == 1 -> RoundedCornerShape(18.dp)
+                                idx == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+                                idx == specRows.lastIndex -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                                else -> RoundedCornerShape(4.dp)
+                            }
+                            Surface(
+                                shape = rowShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(rowShape)
+                                    .clickable { copyFieldValue(label, value) }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(end = 12.dp)
+                                    )
+                                    Text(
+                                        text = value,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── GPS Location Card (when geotagged) ───────────────────────
+                val gpsLat = localExifData?.latitude
+                val gpsLng = localExifData?.longitude
+                val gpsFormatted = localExifData?.formattedCoordinates
+                if (gpsLat != null && gpsLng != null && !gpsFormatted.isNullOrBlank()) {
+                    item(key = "exif_gps_location") {
+                        val altSuffix = localExifData?.altitude?.let { " · ${formatCleanDecimal(it, maxDecimals = 0)} m" } ?: ""
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Coordinates", gpsFormatted))
+                                Toast.makeText(context, resources.getString(R.string.exif_coords_copied), Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_content_copy),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.exif_copy_path),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_location_on),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.exif_section_location),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = gpsFormatted + altSuffix,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val geoUri = Uri.parse(
+                                            "geo:$gpsLat,$gpsLng?q=$gpsLat,$gpsLng(${Uri.encode(galleryItem.name)})"
+                                        )
+                                        val mapIntent = Intent(Intent.ACTION_VIEW, geoUri)
+                                        try {
+                                            context.startActivity(mapIntent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, resources.getString(R.string.exif_no_map_app), Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    shape = ShapeFull,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.exif_open_map),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+                                        )
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_open_in_new),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            // ── Privacy Clean Status Banner ──────────────────────────────────
-            if (localExifData?.hasSensitiveMetadata == false && !galleryItem.isVideo) {
-                item {
+                // ── Compact Storage Path Card with Inline Copy Icon ──────────
+                item(key = "exif_storage_path") {
+                    val albumLabel = localExifData?.albumName
+                        ?: galleryItem.path.substringBeforeLast("/", "").substringAfterLast("/", "Device")
                     Surface(
-                        shape = ShapeMedium,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.exif_clean_banner),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ── Dual Action Buttons Row ──────────────────────────────────────
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val isImageOnly = !galleryItem.isVideo
-                    val canStrip = localExifData?.hasSensitiveMetadata != false
-
-                    if (isImageOnly) {
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onTriggerStrip()
-                            },
-                            enabled = !isStripping && canStrip,
-                            shape = ShapeFull,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                        ) {
-                            if (isStripping) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_cleaning_services),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.exif_strip_button),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    softWrap = false
+                                    text = stringResource(R.string.exif_section_storage, albumLabel),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = galleryItem.path,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            lineHeight = 17.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            FilledTonalIconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("File Path", galleryItem.path))
+                                    Toast.makeText(context, resources.getString(R.string.exif_path_copied), Toast.LENGTH_SHORT).show()
+                                },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_content_copy),
+                                    contentDescription = stringResource(R.string.exif_copy_path),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
+                }
 
-                    FilledTonalButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            showDeepMetadataSheet = true
-                        },
-                        shape = ShapeFull,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier
-                            .weight(if (isImageOnly) 1f else 2f)
-                            .height(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_code),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "${stringResource(R.string.exif_deep_button)} (${localExifData?.allTags?.size ?: 0})",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                // ── Privacy Clean Status Banner ──────────────────────────────
+                if (localExifData?.hasSensitiveMetadata == false && !galleryItem.isVideo) {
+                    item(key = "exif_clean_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.exif_clean_banner),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ── Calm Action Buttons Row ──────────────────────────────────
+                val isImageOnly = !galleryItem.isVideo
+                val canStrip = localExifData?.hasSensitiveMetadata != false
+                val tagCount = localExifData?.allTags?.size ?: 0
+                if (isImageOnly || tagCount > 0) {
+                    item(key = "exif_bottom_actions") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isImageOnly) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onTriggerStrip()
+                                    },
+                                    enabled = !isStripping && canStrip,
+                                    shape = ShapeFull,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    if (isStripping) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_cleaning_services),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.exif_strip_metadata_btn),
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (tagCount > 0) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showDeepMetadataSheet = true
+                                    },
+                                    shape = ShapeFull,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_code),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.exif_all_tags_count, tagCount),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1316,14 +1536,16 @@ fun StripExifConfirmationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = ShapeExtraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = stringResource(R.string.dialog_exif_strip_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = stringResource(R.string.dialog_exif_strip_desc),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1332,13 +1554,13 @@ fun StripExifConfirmationDialog(
 
                 // Option 1: Save as copy
                 Surface(
-                    shape = ShapeMedium,
+                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
                     color = if (selectedOption == ExifStripAction.SAVE_AS_COPY)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                     else MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(ShapeMedium)
+                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
                         .clickable { selectedOption = ExifStripAction.SAVE_AS_COPY }
                 ) {
                     Row(
@@ -1353,7 +1575,7 @@ fun StripExifConfirmationDialog(
                         Column {
                             Text(
                                 text = stringResource(R.string.dialog_exif_strip_option_copy),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
@@ -1367,13 +1589,13 @@ fun StripExifConfirmationDialog(
 
                 // Option 2: Overwrite original
                 Surface(
-                    shape = ShapeMedium,
+                    shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
                     color = if (selectedOption == ExifStripAction.OVERWRITE_ORIGINAL)
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
                     else MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(ShapeMedium)
+                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp))
                         .clickable { selectedOption = ExifStripAction.OVERWRITE_ORIGINAL }
                 ) {
                     Row(
@@ -1388,7 +1610,7 @@ fun StripExifConfirmationDialog(
                         Column {
                             Text(
                                 text = stringResource(R.string.dialog_exif_strip_option_overwrite),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
@@ -1425,6 +1647,7 @@ fun StripExifConfirmationDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirm(selectedOption, rememberChoice) },
+                shape = ShapeFull,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (selectedOption == ExifStripAction.OVERWRITE_ORIGINAL)
                         MaterialTheme.colorScheme.error
@@ -1436,7 +1659,7 @@ fun StripExifConfirmationDialog(
                         if (selectedOption == ExifStripAction.OVERWRITE_ORIGINAL) R.string.exif_strip_btn_overwrite
                         else R.string.exif_strip_btn_copy
                     ),
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         },
@@ -1477,7 +1700,7 @@ private fun DeepMetadataInspectorSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = ShapeEdgeTop,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
@@ -1486,20 +1709,20 @@ private fun DeepMetadataInspectorSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(0.88f)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
         ) {
             // Header with Copy All
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp),
+                    .padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(
                         text = stringResource(R.string.exif_deep_metadata_title),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false
@@ -1510,7 +1733,7 @@ private fun DeepMetadataInspectorSheet(
                             if (hasSensitiveTags) R.string.exif_tags_available else R.string.exif_tags_clean_only,
                             filteredTags.size
                         ),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false
@@ -1518,30 +1741,30 @@ private fun DeepMetadataInspectorSheet(
                 }
 
                 Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.clickable {
+                    onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val formattedDump = filteredTags.joinToString("\n") { "[${it.category}] ${it.tag} = ${it.value}" }
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("EXIF Dump", formattedDump))
                         Toast.makeText(context, resources.getString(R.string.exif_all_copied), Toast.LENGTH_SHORT).show()
-                    }
+                    },
+                    shape = ShapeFull,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_content_copy),
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = stringResource(R.string.exif_copy_all),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -1549,13 +1772,13 @@ private fun DeepMetadataInspectorSheet(
                 }
             }
 
-            // Search Bar
+            // Borderless tonal search bar
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = 10.dp),
                 placeholder = { Text(stringResource(R.string.exif_filter_tags), style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = {
                     Icon(
@@ -1576,16 +1799,16 @@ private fun DeepMetadataInspectorSheet(
                     }
                 },
                 singleLine = true,
-                shape = ShapeLarge,
+                shape = ShapeFull,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent
                 )
             )
 
-            // Category Filter Chips
+            // Borderless tonal category chips
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1593,24 +1816,44 @@ private fun DeepMetadataInspectorSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
-                    FilterChip(
-                        selected = selectedCategory == null,
+                    val isAll = selectedCategory == null
+                    Surface(
                         onClick = { selectedCategory = null },
-                        label = { Text(stringResource(R.string.exif_chip_all, allTags.size)) }
-                    )
+                        shape = ShapeFull,
+                        color = if (isAll) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (isAll) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Text(
+                            text = stringResource(R.string.exif_chip_all, allTags.size),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isAll) FontWeight.SemiBold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
                 }
                 items(categories) { category ->
                     val count = remember(category, allTags) {
                         allTags.count { it.category.equals(category, ignoreCase = true) }
                     }
                     val displayCat = localizeExifCategory(category)
-                    FilterChip(
-                        selected = selectedCategory == category,
-                        onClick = {
-                            selectedCategory = if (selectedCategory == category) null else category
-                        },
-                        label = { Text("$displayCat ($count)") }
-                    )
+                    val isSelected = selectedCategory == category
+                    Surface(
+                        onClick = { selectedCategory = if (isSelected) null else category },
+                        shape = ShapeFull,
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Text(
+                            text = "$displayCat ($count)",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
                 }
             }
 
