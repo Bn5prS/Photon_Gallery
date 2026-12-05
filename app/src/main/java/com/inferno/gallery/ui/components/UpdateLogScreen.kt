@@ -59,6 +59,16 @@ data class UpdateLogEntry(
 
 val UpdateLogEntries = listOf(
     UpdateLogEntry(
+        versionName = "4.4.1",
+        buildCode = 19,
+        date = "Dec 5, 2026",
+        changes = listOf(
+            "People & faces now scans photos only by default so item counts stay consistent (#79)",
+            "Added an opt-in Scan videos (≤15m) toggle under People & faces",
+            "Fixed Smart Search and People progress counters staying stale after pausing or changing settings"
+        )
+    ),
+    UpdateLogEntry(
         versionName = "4.4.0",
         buildCode = 18,
         date = "Dec 4, 2026",
