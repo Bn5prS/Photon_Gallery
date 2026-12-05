@@ -533,7 +533,6 @@
     <string name="sort_dir_most">项目最多</string>
     <string name="sort_dir_fewest">项目最少</string>
     <string name="search_pill_offline_ai">尝试离线场景搜索</string>
-    <string name="setting_footer_private_on_device" formatted="false">100% 本地与隐私保护</string>
     <string name="dialog_multi_trash_msg">要将这 %1$d 个项目移入回收站吗？</string>
     <string name="search_empty_title">搜索照片和视频</string>
     <string name="search_empty_subtitle">可按文件名、格式、相册、日期、图片内文字或画面场景描述进行搜索。</string>
@@ -566,8 +565,16 @@
     <string name="dialog_delete_face_model_msg">此操作将删除本地 MobileFaceNet ONNX 模型文件（约 13MB）。
 
 重新下载前将无法扫描或聚类新的人脸，但图库中已有的人物和标签不会受到影响。</string>
+    <string name="dialog_delete_ocr_model_title">删除 OCR 模型文件</string>
+    <string name="dialog_delete_ocr_model_msg">此操作将删除本地 PaddleOCR PP-OCRv5 ONNX 模型文件（约 20.4 MB）。
+
+重新下载前将无法识别新照片中的文字，但图库中已建立的文字索引仍可正常搜索。</string>
     <string name="dialog_rebuild_text_index_title">重建文字索引</string>
     <string name="dialog_rebuild_text_index_msg">此操作将清除所有已缓存的 OCR 文字识别条目，并从头重新识别图库内所有图片中的文字。确定要继续吗？</string>
+    <string name="dialog_ocr_migration_title">更新文字搜索引擎</string>
+    <string name="dialog_ocr_migration_msg">Photon Gallery 已将 Google ML Kit 替换为开源的 PaddleOCR PP-OCRv5。只需下载一次（约 20.4 MB）即可继续索引新照片中的文字，原有的文字搜索索引会完整保留。</string>
+    <string name="dialog_ocr_migration_download">下载（20.4 MB）</string>
+    <string name="dialog_ocr_migration_later">暂不</string>
     <string name="dialog_privacy_notice_title">隐私声明</string>
     <string name="dialog_understood">我知道了</string>
     <string name="btn_start_indexing">开始索引</string>
@@ -613,7 +620,6 @@
     <string name="person_removed_not_a_face_toast">已移除 %1$d 个误检结果</string>
     <string name="setting_photo_stacks">照片堆叠</string>
     <string name="setting_photo_stacks_sub">在时间轴中将连拍和相似照片合并为一张“最佳照片”缩略图</string>
-    <string name="setting_photo_stacks_short_sub">将连拍与重拍照片收纳在“最佳照片”下</string>
     <string name="stack_set_best_shot">设为最佳照片</string>
     <string name="stack_best_shot_cover">最佳照片</string>
     <string name="stack_keep_best_only">仅保留最佳照片</string>
@@ -640,7 +646,6 @@
     <string name="stack_restack_similar">重新堆叠相似照片（%1$d）</string>
     <string name="stack_restore_unstacked_title">恢复已拆分的堆叠</string>
     <string name="stack_restore_unstacked_sub">在时间轴上重新合并 %1$d 组已取消堆叠的连拍</string>
-    <string name="stack_restore_action">恢复</string>
     <string name="stack_stacked_toast">已堆叠 %1$d 张照片</string>
     <string name="stack_restacked_toast">已重新堆叠 %1$d 张照片</string>
     <string name="stack_restored_all_toast">已恢复 %1$d 组照片堆叠</string>
@@ -798,8 +803,10 @@
     <string name="onboarding_ai_cd">本地 AI</string>
     <string name="onboarding_ai_subtitle">按画面场景、人物或图中文字搜索，全程仅在本地处理。</string>
     <string name="onboarding_ocr_title">文字识别（OCR）索引</string>
-    <string name="onboarding_ocr_subtitle">Google ML Kit • 系统内置</string>
-    <string name="onboarding_ocr_status">内置可用</string>
+    <string name="onboarding_ocr_subtitle">PaddleOCR PP-OCRv5 Mobile • ONNX</string>
+    <string name="onboarding_ocr_status">就绪 • 20 MB</string>
+    <string name="onboarding_ocr_status_size">约 20.4 MB</string>
+    <string name="onboarding_ocr_download_btn">下载 OCR 模型（约 20.4 MB）</string>
     <string name="onboarding_ocr_auto_title">自动索引图中文字</string>
     <string name="onboarding_ocr_auto_sub">在本地自动扫描新截图与照片中的文字</string>
     <string name="onboarding_face_enable_title">启用人脸分组</string>
@@ -894,8 +901,8 @@
     <string name="ai_text_search_card_title">照片文字搜索</string>
     <string name="ai_auto_index_text_title">自动索引文字</string>
     <string name="ai_auto_index_text_sub">在后台扫描收据、截图和笔记中的文字</string>
-    <string name="ai_mlkit_title">Google ML Kit</string>
-    <string name="ai_mlkit_sub">Android 系统内置组件库</string>
+    <string name="ai_mlkit_title">PaddleOCR PP-OCRv5 Mobile</string>
+    <string name="ai_mlkit_sub">多语言 ONNX 文字识别 • 约 20.4 MB</string>
     <string name="ai_status_indexing">索引中</string>
     <string name="ai_status_indexed">已完成</string>
     <string name="ai_status_idle">空闲</string>
@@ -911,12 +918,15 @@
     <string name="ai_index_coverage">索引覆盖进度</string>
     <string name="ai_spec_drawer_toggle">模型参数与相关链接</string>
     <string name="ai_spec_engine">推理引擎</string>
-    <string name="ai_spec_engine_play_services">Google Play 服务</string>
+    <string name="ai_spec_engine_play_services">ONNX Runtime CPU</string>
     <string name="ai_spec_execution">运行方式</string>
     <string name="ai_spec_execution_on_device" formatted="false">100% 本地设备端</string>
     <string name="ai_spec_download_size">下载体积</string>
     <string name="ai_spec_download_preinstalled">0 MB（系统预装）</string>
-    <string name="ai_link_mlkit_docs">ML Kit 文档 ↗</string>
+    <string name="ai_spec_ocr_size">约 20.4 MB</string>
+    <string name="ai_spec_ocr_size_downloaded">约 20.4 MB（已下载）</string>
+    <string name="ai_btn_download_ocr_model">下载 OCR 模型（约 20.4 MB）</string>
+    <string name="ai_link_mlkit_docs">识别模型 ↗</string>
     <string name="ai_link_privacy_policy">隐私政策 ↗</string>
     <string name="ai_people_card_title">人物与人脸识别</string>
     <string name="ai_face_clustering_title">人脸聚类</string>
@@ -1162,7 +1172,7 @@
     <string name="clip_count_single">%1$d 个片段</string>
     <string name="clip_count_multiple">%1$d 个片段</string>
     <string name="auth_use_pin">改用 PIN 码</string>
-    <string name="cleanup_can_free">可释放 %1$s 空间</string>
+    <string name="cleanup_can_free">释放 %1$s</string>
     <string name="album_count_one">1 个相册</string>
     <string name="album_count_many_str">%1$s 个相册</string>
     <string name="album_count_many">%1$d 个相册</string>
@@ -1457,6 +1467,10 @@
     <string name="cleaner_tab_blurry">模糊</string>
     <string name="cleaner_reclaimable">可释放 %1$s</string>
     <string name="cleaner_smart_select">智能选择</string>
+    <string name="cleaner_auto_pick">自动选择</string>
+    <string name="cleaner_select_all">全选</string>
+    <string name="cleaner_clean_up_now">立即清理</string>
+    <string name="cleaner_clean_up_now_size">立即清理 (%1$s)</string>
     <string name="cd_rescan">重新扫描</string>
     <string name="cleaner_free_size">释放 %1$s</string>
     <string name="cleaner_stage_analyzing_lib">正在分析图库…</string>
@@ -1482,6 +1496,7 @@
     <string name="cleaner_badge_low_sharpness">清晰度较低</string>
     <string name="cleaner_confirm_trash_one">将 1 张照片移至回收站？</string>
     <string name="cleaner_confirm_trash_many">将 %1$d 张照片移至回收站？</string>
+    <string name="cleaner_confirm_trash_sub_one">可释放 %1$s 空间。之后仍可从回收站恢复此照片。</string>
     <string name="cleaner_confirm_trash_sub">可释放 %1$s 空间。之后仍可从回收站恢复这些照片。</string>
     <string name="cleaner_burst_count">连拍 · %1$d 张</string>
     <string name="cleaner_similar_count">%1$d 张相似</string>
@@ -1494,6 +1509,7 @@
     <string name="cleaner_compare_title">照片对比</string>
     <string name="cleaner_compare_sub">轻触照片放大查看 · 共 %1$d 张</string>
     <string name="cleaner_candidate">备选</string>
+    <string name="cleaner_shot_index">照片 %1$d</string>
     <string name="cleaner_spec_size">大小</string>
     <string name="cleaner_spec_detail">画质</string>
     <string name="cleaner_spec_folder">文件夹</string>
@@ -1514,7 +1530,10 @@
     <string name="people_name_title">为人物命名</string>
     <string name="people_rename_title">修改姓名</string>
     <string name="people_name_desc">添加姓名后即可快速搜索并整理 Ta 的照片。</string>
-    <string name="people_name_hint">例如：小明、妈妈、张伟</string>
+    <string name="people_name_hint">姓名</string>
+    <string name="people_name_short">命名</string>
+    <string name="people_count_one">1 位人物</string>
+    <string name="people_count_many">%1$d 位人物</string>
     <string name="people_merge_into_title">合并到…</string>
     <string name="people_merge_into_sub">选择对应的人物，将其全部照片合并在一起。</string>
     <string name="people_search_hint">搜索人物…</string>
@@ -1937,6 +1956,10 @@
     <string name="worker_ocr_preparing">正在准备…</string>
     <string name="worker_ocr_channel_name">文字索引</string>
     <string name="worker_ocr_channel_desc">显示为图片文字搜索建立索引的进度</string>
+    <string name="worker_ocr_dl_preparing">正在准备下载 OCR 模型…</string>
+    <string name="worker_ocr_dl_channel_name">OCR 模型下载</string>
+    <string name="worker_ocr_dl_channel_desc">显示下载 PaddleOCR PP-OCRv5 模型的进度</string>
+    <string name="worker_ocr_dl_notif_title">文字识别配置</string>
     <string name="worker_ocr_notif_title">图片文字（OCR）索引</string>
     <string name="worker_ocr_initializing">正在初始化…</string>
     <string name="worker_ocr_starting">正在启动…</string>
@@ -1966,4 +1989,49 @@
     <string name="editor_reset_angle">重置角度</string>
     <string name="editor_cd_crop_preview">裁剪预览</string>
     <string name="toast_share_strip_failed">无法安全清除元数据，为保护隐私已取消分享</string>
+    <string name="viewer_quick_copy">复制</string>
+    <string name="viewer_quick_lens">识图</string>
+    <string name="exif_details_title">详情</string>
+    <string name="exif_section_photo_optics">照片与光学</string>
+    <string name="exif_section_video_specs">视频详情</string>
+    <string name="exif_section_location">位置</string>
+    <string name="exif_section_storage">设备本地 · %1$s</string>
+    <string name="exif_open_map">打开地图</string>
+    <string name="exif_stat_aperture">光圈</string>
+    <string name="exif_stat_shutter">快门</string>
+    <string name="exif_stat_iso">ISO</string>
+    <string name="exif_stat_focal">焦距</string>
+    <string name="exif_all_tags_count">全部标签 (%1$d)</string>
+    <string name="exif_strip_metadata_btn">清除元数据</string>
+    <string name="exif_coords_copied">已复制坐标</string>
+    <string name="exif_field_copied">已复制%1$s</string>
+    <string name="exif_no_map_app">未找到地图应用</string>
+    <string name="exif_label_format">格式</string>
+    <string name="exif_label_duration">时长</string>
+    <string name="exif_label_bitrate">码率</string>
+    <string name="exif_label_software">软件</string>
+    <string name="exif_label_flash_wb">闪光灯与白平衡</string>
+    <string name="applock_use_biometrics">使用生物识别</string>
+    <string name="vault_protected_subtitle">已受保护</string>
+    <string name="vault_items_count_one">1 个加密项目</string>
+    <string name="vault_items_count_many">%1$d 个加密项目</string>
+    <string name="vault_hide_action">隐藏</string>
+    <string name="vault_hide_photos_cta">隐藏照片</string>
+    <string name="vault_delete_confirm_title_one">永久删除？</string>
+    <string name="vault_delete_confirm_title_many">永久删除这 %1$d 个项目？</string>
+    <string name="vault_delete_confirm_body">私密空间中的项目将被永久删除，无法从回收站恢复。</string>
+    <string name="cd_remove_recent">移除最近搜索</string>
+    <string name="places_scan_cta">扫描位置</string>
+    <string name="places_open_map">打开地图</string>
+    <string name="places_sort_most">照片最多</string>
+    <string name="places_sort_az">A–Z</string>
+    <string name="places_rescan_cd">重新扫描位置</string>
+    <string name="map_style_standard">标准</string>
+    <string name="map_style_topo">地形</string>
+    <string name="map_style_dark">深色</string>
+    <string name="collections_people_count_one">1 位人物</string>
+    <string name="collections_people_count_many">%1$d 位人物</string>
+    <string name="collections_people_empty_sub">浏览人物</string>
+    <string name="collections_places_count_one">1 个地点</string>
+    <string name="collections_places_count_many">%1$d 个地点</string>
 </resources>

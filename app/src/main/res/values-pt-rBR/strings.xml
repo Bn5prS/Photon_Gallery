@@ -461,7 +461,6 @@
     <string name="sort_dir_most">Mais itens</string>
     <string name="sort_dir_fewest">Menos itens</string>
     <string name="search_pill_offline_ai">Testar busca de cenas offline</string>
-    <string name="setting_footer_private_on_device" formatted="false">100% local e privado</string>
     <string name="dialog_multi_trash_msg">Mover %1$d itens para a lixeira?</string>
     <string name="search_empty_title">Pesquisar fotos e vídeos</string>
     <string name="search_empty_subtitle">Pesquise por nome, formato, álbum, data, texto nas fotos ou descreva uma cena.</string>

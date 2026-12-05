@@ -533,7 +533,6 @@
     <string name="sort_dir_most">Più elementi</string>
     <string name="sort_dir_fewest">Meno elementi</string>
     <string name="search_pill_offline_ai">Prova la ricerca scene offline</string>
-    <string name="setting_footer_private_on_device" formatted="false">100% su dispositivo e privato</string>
     <string name="dialog_multi_trash_msg">Spostare nel cestino gli elementi selezionati (%1$d)?</string>
     <string name="search_empty_title">Cerca foto e video</string>
     <string name="search_empty_subtitle">Cerca per nome file, formato, album, data, testo all\'interno delle foto, oppure descrivi una scena.</string>
@@ -707,7 +706,6 @@
     <string name="person_removed_not_a_face_toast">Falsi rilevamenti rimossi: %1$d</string>
     <string name="setting_photo_stacks">Pile di foto</string>
     <string name="setting_photo_stacks_sub">Raggruppa scatti a raffica e simili in un\'unica miniatura dello Scatto migliore nella timeline</string>
-    <string name="setting_photo_stacks_short_sub">Raggruppa raffiche e scatti ripetuti sotto lo Scatto migliore</string>
     <string name="stack_set_best_shot">Imposta come Scatto migliore</string>
     <string name="stack_best_shot_cover">Scatto migliore</string>
     <string name="stack_keep_best_only">Tieni solo il migliore</string>
@@ -724,7 +722,6 @@
     <string name="stack_restack_similar">Raggruppa di nuovo scatti simili (%1$d)</string>
     <string name="stack_restore_unstacked_title">Ripristina pile separate</string>
     <string name="stack_restore_unstacked_sub">Raggruppa di nuovo le raffiche separate nella timeline (%1$d)</string>
-    <string name="stack_restore_action">Ripristina</string>
     <string name="stack_stacked_toast">Foto raggruppate: %1$d</string>
     <string name="stack_restacked_toast">Foto raggruppate di nuovo: %1$d</string>
     <string name="stack_restored_all_toast">Pile di foto ripristinate: %1$d</string>

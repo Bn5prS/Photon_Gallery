@@ -461,7 +461,6 @@
     <string name="sort_dir_most">Plus d’éléments</string>
     <string name="sort_dir_fewest">Moins d’éléments</string>
     <string name="search_pill_offline_ai">Essayer la recherche IA locale</string>
-    <string name="setting_footer_private_on_device" formatted="false">100% local et privé</string>
     <string name="dialog_multi_trash_msg">Placer %1$d éléments dans la corbeille ?</string>
     <string name="search_empty_title">Rechercher photos et vidéos</string>
     <string name="search_empty_subtitle">Recherchez par nom, format, album, date, texte dans les photos ou décrivez une scène.</string>

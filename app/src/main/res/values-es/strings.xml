@@ -461,7 +461,6 @@
     <string name="sort_dir_most">Más elementos</string>
     <string name="sort_dir_fewest">Menos elementos</string>
     <string name="search_pill_offline_ai">Probar búsqueda de escenas</string>
-    <string name="setting_footer_private_on_device" formatted="false">100% local y privado</string>
     <string name="dialog_multi_trash_msg">¿Mover %1$d elementos a la papelera?</string>
     <string name="search_empty_title">Buscar fotos y vídeos</string>
     <string name="search_empty_subtitle">Busca por nombre de archivo, formato, álbum, fecha, texto dentro de las fotos o describe una escena.</string>

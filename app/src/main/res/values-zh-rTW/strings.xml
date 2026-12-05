@@ -533,7 +533,6 @@
     <string name="sort_dir_most">項目最多</string>
     <string name="sort_dir_fewest">項目最少</string>
     <string name="search_pill_offline_ai">嘗試離線場景搜尋</string>
-    <string name="setting_footer_private_on_device" formatted="false">100% 本機與隱私保護</string>
     <string name="dialog_multi_trash_msg">要將這 %1$d 個項目移至垃圾桶嗎？</string>
     <string name="search_empty_title">搜尋相片與影片</string>
     <string name="search_empty_subtitle">可依檔案名稱、格式、相簿、日期、相片中的文字或描述畫面場景進行搜尋。</string>
@@ -566,8 +565,16 @@
     <string name="dialog_delete_face_model_msg">這將會刪除本機 MobileFaceNet ONNX 模型檔案（約 13MB）。
 
 重新下載前將無法掃描或分群新的臉孔，但圖庫中已有的人物與標籤不受影響。</string>
+    <string name="dialog_delete_ocr_model_title">刪除 OCR 模型檔案</string>
+    <string name="dialog_delete_ocr_model_msg">這將會刪除本機 PaddleOCR PP-OCRv5 ONNX 模型檔案（約 20.4 MB）。
+
+重新下載前將無法辨識新相片中的文字，但圖庫中已建立的文字索引仍可正常搜尋。</string>
     <string name="dialog_rebuild_text_index_title">重建文字索引</string>
     <string name="dialog_rebuild_text_index_msg">這將會清除所有已快取的 OCR 文字辨識項目，並從頭重新索引圖庫內所有圖片中的文字。確定要繼續嗎？</string>
+    <string name="dialog_ocr_migration_title">更新文字搜尋引擎</string>
+    <string name="dialog_ocr_migration_msg">Photon Gallery 已將 Google ML Kit 替換為開源的 PaddleOCR PP-OCRv5。只需下載一次（約 20.4 MB）即可繼續索引新相片中的文字，原有的文字搜尋索引會完整保留。</string>
+    <string name="dialog_ocr_migration_download">下載（20.4 MB）</string>
+    <string name="dialog_ocr_migration_later">稍後</string>
     <string name="dialog_privacy_notice_title">隱私聲明</string>
     <string name="dialog_understood">我明白了</string>
     <string name="btn_start_indexing">開始建立索引</string>
@@ -613,7 +620,6 @@
     <string name="person_removed_not_a_face_toast">已移除 %1$d 個誤判結果</string>
     <string name="setting_photo_stacks">相片堆疊</string>
     <string name="setting_photo_stacks_sub">在時間軸上將連拍與相似相片整併為一張「最佳相片」縮圖</string>
-    <string name="setting_photo_stacks_short_sub">將連拍與重拍相片收納於「最佳相片」下</string>
     <string name="stack_set_best_shot">設為最佳相片</string>
     <string name="stack_best_shot_cover">最佳相片</string>
     <string name="stack_keep_best_only">僅保留最佳相片</string>
@@ -640,7 +646,6 @@
     <string name="stack_restack_similar">重新堆疊相似相片（%1$d）</string>
     <string name="stack_restore_unstacked_title">還原已拆分的堆疊</string>
     <string name="stack_restore_unstacked_sub">在時間軸上重新整併 %1$d 組已取消堆疊的連拍</string>
-    <string name="stack_restore_action">還原</string>
     <string name="stack_stacked_toast">已堆疊 %1$d 張相片</string>
     <string name="stack_restacked_toast">已重新堆疊 %1$d 張相片</string>
     <string name="stack_restored_all_toast">已還原 %1$d 組相片堆疊</string>
@@ -798,8 +803,10 @@
     <string name="onboarding_ai_cd">裝置端 AI</string>
     <string name="onboarding_ai_subtitle">依畫面場景、人物或相片文字搜尋，全程僅於裝置端處理。</string>
     <string name="onboarding_ocr_title">文字辨識（OCR）索引</string>
-    <string name="onboarding_ocr_subtitle">Google ML Kit • 系統內建</string>
-    <string name="onboarding_ocr_status">系統內建</string>
+    <string name="onboarding_ocr_subtitle">PaddleOCR PP-OCRv5 Mobile • ONNX</string>
+    <string name="onboarding_ocr_status">就緒 • 20 MB</string>
+    <string name="onboarding_ocr_status_size">約 20.4 MB</string>
+    <string name="onboarding_ocr_download_btn">下載 OCR 模型（約 20.4 MB）</string>
     <string name="onboarding_ocr_auto_title">自動索引相片文字</string>
     <string name="onboarding_ocr_auto_sub">於本機自動掃描新螢幕截圖與相片中的文字</string>
     <string name="onboarding_face_enable_title">啟用臉孔分群</string>
@@ -894,8 +901,8 @@
     <string name="ai_text_search_card_title">相片文字搜尋</string>
     <string name="ai_auto_index_text_title">自動索引文字</string>
     <string name="ai_auto_index_text_sub">在背景掃描收據、螢幕截圖與筆記中的文字</string>
-    <string name="ai_mlkit_title">Google ML Kit</string>
-    <string name="ai_mlkit_sub">Android 系統內建元件庫</string>
+    <string name="ai_mlkit_title">PaddleOCR PP-OCRv5 Mobile</string>
+    <string name="ai_mlkit_sub">多語言 ONNX 文字辨識 • 約 20.4 MB</string>
     <string name="ai_status_indexing">索引中</string>
     <string name="ai_status_indexed">已完成</string>
     <string name="ai_status_idle">待機</string>
@@ -911,12 +918,15 @@
     <string name="ai_index_coverage">索引覆蓋進度</string>
     <string name="ai_spec_drawer_toggle">模型規格與相關連結</string>
     <string name="ai_spec_engine">運算引擎</string>
-    <string name="ai_spec_engine_play_services">Google Play 服務</string>
+    <string name="ai_spec_engine_play_services">ONNX Runtime CPU</string>
     <string name="ai_spec_execution">執行方式</string>
     <string name="ai_spec_execution_on_device" formatted="false">100% 裝置端運作</string>
     <string name="ai_spec_download_size">下載大小</string>
     <string name="ai_spec_download_preinstalled">0 MB（系統預載）</string>
-    <string name="ai_link_mlkit_docs">ML Kit 技術文件 ↗</string>
+    <string name="ai_spec_ocr_size">約 20.4 MB</string>
+    <string name="ai_spec_ocr_size_downloaded">約 20.4 MB（已下載）</string>
+    <string name="ai_btn_download_ocr_model">下載 OCR 模型（約 20.4 MB）</string>
+    <string name="ai_link_mlkit_docs">辨識模型 ↗</string>
     <string name="ai_link_privacy_policy">隱私權政策 ↗</string>
     <string name="ai_people_card_title">人物與臉孔辨識</string>
     <string name="ai_face_clustering_title">臉孔分群</string>
@@ -1162,7 +1172,7 @@
     <string name="clip_count_single">%1$d 部影片</string>
     <string name="clip_count_multiple">%1$d 部影片</string>
     <string name="auth_use_pin">使用 PIN 碼</string>
-    <string name="cleanup_can_free">可釋放 %1$s 空間</string>
+    <string name="cleanup_can_free">釋放 %1$s</string>
     <string name="album_count_one">1 本相簿</string>
     <string name="album_count_many_str">%1$s 本相簿</string>
     <string name="album_count_many">%1$d 本相簿</string>
@@ -1457,6 +1467,10 @@
     <string name="cleaner_tab_blurry">模糊</string>
     <string name="cleaner_reclaimable">可釋放 %1$s</string>
     <string name="cleaner_smart_select">智慧選取</string>
+    <string name="cleaner_auto_pick">自動選取</string>
+    <string name="cleaner_select_all">全選</string>
+    <string name="cleaner_clean_up_now">立即清理</string>
+    <string name="cleaner_clean_up_now_size">立即清理 (%1$s)</string>
     <string name="cd_rescan">重新掃描</string>
     <string name="cleaner_free_size">釋放 %1$s</string>
     <string name="cleaner_stage_analyzing_lib">正在分析圖庫…</string>
@@ -1482,6 +1496,7 @@
     <string name="cleaner_badge_low_sharpness">清晰度較低</string>
     <string name="cleaner_confirm_trash_one">將 1 張相片移至垃圾桶？</string>
     <string name="cleaner_confirm_trash_many">將 %1$d 張相片移至垃圾桶？</string>
+    <string name="cleaner_confirm_trash_sub_one">可釋放 %1$s 空間。之後仍可從垃圾桶復原此相片。</string>
     <string name="cleaner_confirm_trash_sub">可釋放 %1$s 空間。之後仍可從垃圾桶復原這些相片。</string>
     <string name="cleaner_burst_count">連拍 · %1$d 張</string>
     <string name="cleaner_similar_count">%1$d 張相似</string>
@@ -1494,6 +1509,7 @@
     <string name="cleaner_compare_title">相片比對</string>
     <string name="cleaner_compare_sub">輕觸相片放大檢視 · 共 %1$d 張</string>
     <string name="cleaner_candidate">備選</string>
+    <string name="cleaner_shot_index">相片 %1$d</string>
     <string name="cleaner_spec_size">大小</string>
     <string name="cleaner_spec_detail">畫質</string>
     <string name="cleaner_spec_folder">資料夾</string>
@@ -1514,7 +1530,10 @@
     <string name="people_name_title">為人物命名</string>
     <string name="people_rename_title">重新命名人物</string>
     <string name="people_name_desc">新增姓名後即可快速搜尋並整理對方的相片。</string>
-    <string name="people_name_hint">例如：小明、媽媽、陳大文</string>
+    <string name="people_name_hint">姓名</string>
+    <string name="people_name_short">命名</string>
+    <string name="people_count_one">1 位人物</string>
+    <string name="people_count_many">%1$d 位人物</string>
     <string name="people_merge_into_title">合併至…</string>
     <string name="people_merge_into_sub">選擇對應的人物，將其所有相片合併在一起。</string>
     <string name="people_search_hint">搜尋人物…</string>
@@ -1937,6 +1956,10 @@
     <string name="worker_ocr_preparing">正在準備…</string>
     <string name="worker_ocr_channel_name">文字索引</string>
     <string name="worker_ocr_channel_desc">顯示為圖片文字搜尋建立索引的進度</string>
+    <string name="worker_ocr_dl_preparing">正在準備下載 OCR 模型…</string>
+    <string name="worker_ocr_dl_channel_name">OCR 模型下載</string>
+    <string name="worker_ocr_dl_channel_desc">顯示下載 PaddleOCR PP-OCRv5 模型的進度</string>
+    <string name="worker_ocr_dl_notif_title">文字辨識設定</string>
     <string name="worker_ocr_notif_title">圖片文字（OCR）索引</string>
     <string name="worker_ocr_initializing">正在初始化…</string>
     <string name="worker_ocr_starting">正在啟動…</string>
@@ -1966,4 +1989,49 @@
     <string name="editor_reset_angle">重設角度</string>
     <string name="editor_cd_crop_preview">裁切預覽</string>
     <string name="toast_share_strip_failed">無法安全清除中繼資料，為保護隱私已取消分享</string>
+    <string name="viewer_quick_copy">複製</string>
+    <string name="viewer_quick_lens">智慧鏡頭</string>
+    <string name="exif_details_title">詳細資訊</string>
+    <string name="exif_section_photo_optics">相片與光學</string>
+    <string name="exif_section_video_specs">影片詳細資訊</string>
+    <string name="exif_section_location">位置</string>
+    <string name="exif_section_storage">裝置上 · %1$s</string>
+    <string name="exif_open_map">開啟地圖</string>
+    <string name="exif_stat_aperture">光圈</string>
+    <string name="exif_stat_shutter">快門</string>
+    <string name="exif_stat_iso">ISO</string>
+    <string name="exif_stat_focal">焦距</string>
+    <string name="exif_all_tags_count">全部標籤 (%1$d)</string>
+    <string name="exif_strip_metadata_btn">清除中繼資料</string>
+    <string name="exif_coords_copied">已複製座標</string>
+    <string name="exif_field_copied">已複製%1$s</string>
+    <string name="exif_no_map_app">找不到地圖應用程式</string>
+    <string name="exif_label_format">格式</string>
+    <string name="exif_label_duration">片長</string>
+    <string name="exif_label_bitrate">位元率</string>
+    <string name="exif_label_software">軟體</string>
+    <string name="exif_label_flash_wb">閃光燈與白平衡</string>
+    <string name="applock_use_biometrics">使用生物辨識</string>
+    <string name="vault_protected_subtitle">已受保護</string>
+    <string name="vault_items_count_one">1 個加密項目</string>
+    <string name="vault_items_count_many">%1$d 個加密項目</string>
+    <string name="vault_hide_action">隱藏</string>
+    <string name="vault_hide_photos_cta">隱藏相片</string>
+    <string name="vault_delete_confirm_title_one">永久刪除？</string>
+    <string name="vault_delete_confirm_title_many">永久刪除這 %1$d 個項目？</string>
+    <string name="vault_delete_confirm_body">私密空間中的項目將被永久移除，無法從資源回收筒復原。</string>
+    <string name="cd_remove_recent">移除最近搜尋</string>
+    <string name="places_scan_cta">掃描位置</string>
+    <string name="places_open_map">開啟地圖</string>
+    <string name="places_sort_most">相片最多</string>
+    <string name="places_sort_az">A–Z</string>
+    <string name="places_rescan_cd">重新掃描位置</string>
+    <string name="map_style_standard">標準</string>
+    <string name="map_style_topo">地形</string>
+    <string name="map_style_dark">深色</string>
+    <string name="collections_people_count_one">1 位人物</string>
+    <string name="collections_people_count_many">%1$d 位人物</string>
+    <string name="collections_people_empty_sub">瀏覽人物</string>
+    <string name="collections_places_count_one">1 個地點</string>
+    <string name="collections_places_count_many">%1$d 個地點</string>
 </resources>

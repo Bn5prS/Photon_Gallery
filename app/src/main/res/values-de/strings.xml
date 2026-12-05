@@ -461,7 +461,6 @@
     <string name="sort_dir_most">Meiste Elemente</string>
     <string name="sort_dir_fewest">Wenigste Elemente</string>
     <string name="search_pill_offline_ai">Offline-Szenensuche testen</string>
-    <string name="setting_footer_private_on_device" formatted="false">100% lokal &amp; privat</string>
     <string name="dialog_multi_trash_msg">%1$d Elemente in den Papierkorb verschieben?</string>
     <string name="search_empty_title">Fotos &amp; Videos suchen</string>
     <string name="search_empty_subtitle">Nach Name, Format, Album, Datum, Text im Foto suchen oder Szene beschreiben.</string>
