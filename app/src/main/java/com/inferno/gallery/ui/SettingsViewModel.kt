@@ -988,6 +988,32 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = true
     )
 
+    val faceScanVideosEnabled: StateFlow<Boolean> = repository.faceScanVideosEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun setFaceScanVideosEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateFaceScanVideosEnabled(enabled)
+            if (!enabled) {
+                stopFaceIndexing()
+            }
+            val shouldIndex = withContext(Dispatchers.IO) {
+                val faceEnabled = repository.faceRecognitionEnabledFlow.first()
+                val autoIndex = repository.faceAutoIndexFlow.first()
+                val faceEngine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
+                val (cfg, exc) = AiIndexingSupport.loadScope(getApplication())
+                faceEnabled && autoIndex && faceEngine.isModelDownloaded() &&
+                    AiIndexingSupport.getEligibleUnindexedFaceCount(db, cfg.copy(scanFaceVideos = enabled), exc) > 0
+            }
+            if (shouldIndex) {
+                startFaceIndexing()
+            }
+        }
+    }
+
     fun setFaceAutoIndex(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateFaceAutoIndex(enabled)

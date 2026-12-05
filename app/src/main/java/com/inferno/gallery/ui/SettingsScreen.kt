@@ -267,6 +267,7 @@ fun SettingsScreen(
     val faceIndexWorkInfo by viewModel.faceIndexWorkInfo.collectAsState(initial = null)
     val faceModelDownloadWorkInfo by viewModel.faceModelDownloadWorkInfo.collectAsState(initial = null)
     val faceAutoIndex by viewModel.faceAutoIndex.collectAsState()
+    val faceScanVideosEnabled by viewModel.faceScanVideosEnabled.collectAsState()
 
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -2249,11 +2250,21 @@ fun SettingsScreen(
                             val isFaceScanningActive = isFaceWorkRunning || (faceProgressState.isIndexing && !isFaceWorkTerminal)
                             val isFaceScanQueued = !isFaceScanningActive && isFaceWorkQueued
                             val faceDownloadProgress = faceModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
-                            val rawFaceProcessed = if (faceProgressState.total > 0) faceProgressState.progress else (faceIndexWorkInfo?.progress?.getInt("processed", 0) ?: 0)
-                            val rawFaceTotal = if (faceProgressState.total > 0) faceProgressState.total else (faceIndexWorkInfo?.progress?.getInt("total", 0) ?: 0)
-                            val faceTotal = if (rawFaceTotal > 0) rawFaceTotal else totalFaceImagesCount
-                            val faceProcessed = if (rawFaceTotal > 0) rawFaceProcessed else (totalFaceImagesCount - unindexedFacesCount).coerceAtLeast(0)
-                            val facePending = (faceTotal - faceProcessed).coerceAtLeast(0).let { if (it > 0) it else unindexedFacesCount }
+                            val faceTotal = if (isFaceScanningActive && faceProgressState.total > 0) {
+                                faceProgressState.total
+                            } else {
+                                totalFaceImagesCount
+                            }
+                            val faceProcessed = if (isFaceScanningActive && faceProgressState.total > 0) {
+                                faceProgressState.progress.coerceAtMost(faceTotal)
+                            } else {
+                                (totalFaceImagesCount - unindexedFacesCount).coerceAtLeast(0)
+                            }
+                            val facePending = if (isFaceScanningActive) {
+                                (faceTotal - faceProcessed).coerceAtLeast(0)
+                            } else {
+                                unindexedFacesCount.coerceAtLeast(0)
+                            }
 
                             val isSmartDownloading = modelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
                                 modelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
@@ -2422,7 +2433,10 @@ fun SettingsScreen(
                             // ── Engine 2: People & faces (YuNet + MobileFaceNet w600k) ──
                             AiEngineSettingsCard(
                                 title = stringResource(R.string.ai_engine_faces_title),
-                                subtitle = stringResource(R.string.ai_engine_faces_sub),
+                                subtitle = stringResource(
+                                    if (faceScanVideosEnabled) R.string.ai_engine_faces_sub_videos
+                                    else R.string.ai_engine_faces_sub
+                                ),
                                 icon = ImageVector.vectorResource(R.drawable.ic_ms_face),
                                 modelSizeText = "13.2 MB",
                                 enabled = faceRecognitionEnabled,
@@ -2450,7 +2464,16 @@ fun SettingsScreen(
                                 links = listOf(
                                     ModelLinkItem("InsightFace ONNX (HF)", "https://huggingface.co/deepghs/insightface"),
                                     ModelLinkItem("Model bundle (GitHub)", "https://github.com/Bn5prS/Photon_Gallery/releases/tag/models-v1")
-                                )
+                                ),
+                                extraItems = listOf {
+                                    SwitchSettingItem(
+                                        title = stringResource(R.string.ai_face_include_videos_title),
+                                        subtitle = stringResource(R.string.ai_face_include_videos_sub),
+                                        icon = ImageVector.vectorResource(R.drawable.ic_ms_videocam),
+                                        checked = faceScanVideosEnabled,
+                                        onCheckedChange = { viewModel.setFaceScanVideosEnabled(it) }
+                                    )
+                                }
                             )
 
                             // ── Engine 3: Visual search (MobileCLIP2-S2 FastViT-MCi2) ──
@@ -2963,7 +2986,8 @@ private fun AiEngineSettingsCard(
     onPauseScan: () -> Unit,
     onOpenOverflow: () -> Unit,
     specs: List<Pair<String, String>>,
-    links: List<ModelLinkItem>
+    links: List<ModelLinkItem>,
+    extraItems: List<@Composable () -> Unit> = emptyList()
 ) {
     val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
     var specsExpanded by remember { mutableStateOf(false) }
@@ -3306,6 +3330,9 @@ private fun AiEngineSettingsCard(
                     }
                 }
             }
+        }
+        if (downloaded && !downloading && extraItems.isNotEmpty()) {
+            cardItems.addAll(extraItems)
         }
     }
 

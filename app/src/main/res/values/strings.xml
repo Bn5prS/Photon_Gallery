@@ -1060,7 +1060,10 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="ai_engine_text_title">Text in photos</string>
     <string name="ai_engine_text_sub">Find screenshots, receipts &amp; notes</string>
     <string name="ai_engine_faces_title">People &amp; faces</string>
-    <string name="ai_engine_faces_sub">Group people across photos &amp; videos (≤15m)</string>
+    <string name="ai_engine_faces_sub">Group people across photos</string>
+    <string name="ai_engine_faces_sub_videos">Group people across photos &amp; videos (≤15m)</string>
+    <string name="ai_face_include_videos_title">Scan videos (≤15m)</string>
+    <string name="ai_face_include_videos_sub">Include video frames alongside photos when grouping faces</string>
     <string name="ai_engine_visual_title">Visual search</string>
     <string name="ai_engine_visual_sub">Search scenes like \"beach sunset with friends\"</string>
     <string name="ai_btn_specs">Specifications</string>

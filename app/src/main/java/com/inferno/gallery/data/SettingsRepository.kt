@@ -102,6 +102,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val SMART_SEARCH_AUTO_INDEX = booleanPreferencesKey("smart_search_auto_index")
         val FACE_RECOGNITION_ENABLED = booleanPreferencesKey("face_recognition_enabled")
         val FACE_AUTO_INDEX = booleanPreferencesKey("face_auto_index")
+        val FACE_SCAN_VIDEOS_ENABLED = booleanPreferencesKey("face_scan_videos_enabled")
         val USE_SYSTEM_FONT = booleanPreferencesKey("use_system_font")
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val TYPOGRAPHY_STYLE = stringPreferencesKey("typography_style")
@@ -513,6 +514,11 @@ class SettingsRepository private constructor(private val context: Context) {
     val faceAutoIndexFlow: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
             preferences[FACE_AUTO_INDEX] ?: true
+        }
+
+    val faceScanVideosEnabledFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[FACE_SCAN_VIDEOS_ENABLED] ?: false
         }
 
     val confirmDeleteEnabledFlow: Flow<Boolean> = context.dataStore.data
@@ -1191,6 +1197,12 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
+    suspend fun updateFaceScanVideosEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[FACE_SCAN_VIDEOS_ENABLED] = enabled
+        }
+    }
+
 
 
     suspend fun updateConfirmDeleteEnabled(enabled: Boolean) {
@@ -1248,7 +1260,8 @@ class SettingsRepository private constructor(private val context: Context) {
             }
             AiIndexingFolderConfig(
                 respectGalleryExcluded = prefs[AI_RESPECT_GALLERY_EXCLUDED] ?: true,
-                rules = rules
+                rules = rules,
+                scanFaceVideos = prefs[FACE_SCAN_VIDEOS_ENABLED] ?: false
             )
         }
 

@@ -231,12 +231,31 @@ class AiIndexingPolicyTest {
     }
 
     @Test
-    fun faceQueriesIncludeEligibleVideosAfterPhotosWhileSmartAndOcrStayImageOnly() {
-        val config = AiIndexingFolderConfig()
+    fun faceQueriesStayImageOnlyByDefaultAndIncludeVideosOnlyWhenOptedIn() {
+        val defaultConfig = AiIndexingFolderConfig()
+        assertFalse(defaultConfig.scanFaceVideos)
+
+        val defaultFaceTotal = AiIndexingQueryBuilder.buildEligibleTotalImagesCountQuery(
+            AiIndexingFeature.FACE_RECOGNITION,
+            defaultConfig,
+            emptySet()
+        )
+        assertTrue(defaultFaceTotal.sql.contains("cm.isVideo = 0"))
+        assertFalse(defaultFaceTotal.sql.contains("cm.isVideo = 1"))
+
+        val defaultFaceUnindexed = AiIndexingQueryBuilder.buildUnindexedFaceQuery(
+            countOnly = false,
+            config = defaultConfig,
+            galleryExcluded = emptySet()
+        )
+        assertTrue(defaultFaceUnindexed.sql.contains("cm.isVideo = 0"))
+        assertFalse(defaultFaceUnindexed.sql.contains("cm.isVideo = 1"))
+
+        val videoConfig = AiIndexingFolderConfig(scanFaceVideos = true)
 
         val faceTotalQuery = AiIndexingQueryBuilder.buildEligibleTotalImagesCountQuery(
             AiIndexingFeature.FACE_RECOGNITION,
-            config,
+            videoConfig,
             emptySet()
         )
         assertTrue(faceTotalQuery.sql.contains("cm.isVideo = 0"))
@@ -245,7 +264,7 @@ class AiIndexingPolicyTest {
 
         val faceUnindexedQuery = AiIndexingQueryBuilder.buildUnindexedFaceQuery(
             countOnly = false,
-            config = config,
+            config = videoConfig,
             galleryExcluded = emptySet()
         )
         assertTrue(faceUnindexedQuery.sql.contains("ORDER BY cm.isVideo ASC, cm.dateAdded DESC"))
@@ -253,14 +272,14 @@ class AiIndexingPolicyTest {
 
         val faceCleanupQuery = AiIndexingQueryBuilder.buildExcludedMediaIdsForCleanupQuery(
             AiIndexingFeature.FACE_RECOGNITION,
-            config,
+            defaultConfig,
             emptySet()
         )
         assertFalse(faceCleanupQuery.sql.contains("cm.isVideo = 0"))
 
         val smartTotalQuery = AiIndexingQueryBuilder.buildEligibleTotalImagesCountQuery(
             AiIndexingFeature.SMART_SEARCH,
-            config,
+            videoConfig,
             emptySet()
         )
         assertTrue(smartTotalQuery.sql.contains("cm.isVideo = 0"))
@@ -268,7 +287,7 @@ class AiIndexingPolicyTest {
 
         val ocrUnindexedQuery = AiIndexingQueryBuilder.buildUnindexedOcrQuery(
             countOnly = false,
-            config = config,
+            config = videoConfig,
             galleryExcluded = emptySet()
         )
         assertTrue(ocrUnindexedQuery.sql.contains("cm.isVideo = 0"))
@@ -276,7 +295,7 @@ class AiIndexingPolicyTest {
 
         val ocrBackfillQuery = AiIndexingQueryBuilder.buildOcrLayoutBackfillQuery(
             countOnly = false,
-            config = config,
+            config = defaultConfig,
             galleryExcluded = emptySet()
         )
         assertTrue(ocrBackfillQuery.sql.contains("cm.is_indexed_ocr = 1"))

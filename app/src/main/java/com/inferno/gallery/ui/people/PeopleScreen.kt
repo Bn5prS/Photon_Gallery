@@ -167,11 +167,21 @@ fun PeopleScreen(
     val isScanQueued = !isScanningActive && isWorkQueued
     val isScanning = isScanningActive || isScanQueued
 
-    val rawScanProcessed = if (faceProgressState.total > 0) faceProgressState.progress else (faceIndexWorkInfo?.progress?.getInt("processed", 0) ?: 0)
-    val rawScanTotal = if (faceProgressState.total > 0) faceProgressState.total else (faceIndexWorkInfo?.progress?.getInt("total", 0) ?: 0)
-    val scanTotal = if (rawScanTotal > 0) rawScanTotal else totalPhotosCount
-    val scanProcessed = if (rawScanTotal > 0) rawScanProcessed else (totalPhotosCount - unindexedFacesCount).coerceAtLeast(0)
-    val scanPending = (scanTotal - scanProcessed).coerceAtLeast(0).let { if (it > 0) it else unindexedFacesCount }
+    val scanTotal = if (isScanningActive && faceProgressState.total > 0) {
+        faceProgressState.total
+    } else {
+        totalPhotosCount
+    }
+    val scanProcessed = if (isScanningActive && faceProgressState.total > 0) {
+        faceProgressState.progress.coerceAtMost(scanTotal)
+    } else {
+        (totalPhotosCount - unindexedFacesCount).coerceAtLeast(0)
+    }
+    val scanPending = if (isScanningActive) {
+        (scanTotal - scanProcessed).coerceAtLeast(0)
+    } else {
+        unindexedFacesCount.coerceAtLeast(0)
+    }
     val scanProgressFloat = if (scanTotal > 0) (scanProcessed.toFloat() / scanTotal.toFloat()).coerceIn(0f, 1f) else 0f
 
     val isModelDownloaded by viewModel.isFaceModelDownloaded.collectAsState()

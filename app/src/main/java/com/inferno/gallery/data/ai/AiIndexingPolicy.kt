@@ -107,7 +107,8 @@ data class AiFeatureFolderRule(
  */
 data class AiIndexingFolderConfig(
     val respectGalleryExcluded: Boolean = true,
-    val rules: Map<AiIndexingFeature, AiFeatureFolderRule> = emptyMap()
+    val rules: Map<AiIndexingFeature, AiFeatureFolderRule> = emptyMap(),
+    val scanFaceVideos: Boolean = false
 ) {
     fun ruleFor(feature: AiIndexingFeature): AiFeatureFolderRule {
         return rules[feature] ?: AiFeatureFolderRule()
@@ -268,7 +269,7 @@ object AiIndexingQueryBuilder {
             galleryExcluded = galleryExcluded,
             respectGalleryExcluded = config.respectGalleryExcluded
         )
-        val mediaPredicate = if (feature == AiIndexingFeature.FACE_RECOGNITION) {
+        val mediaPredicate = if (feature == AiIndexingFeature.FACE_RECOGNITION && config.scanFaceVideos) {
             FACE_MEDIA_PREDICATE
         } else {
             BASE_MEDIA_PREDICATE
@@ -334,6 +335,7 @@ object AiIndexingQueryBuilder {
             galleryExcluded = galleryExcluded,
             respectGalleryExcluded = config.respectGalleryExcluded
         )
+        val mediaPredicate = if (config.scanFaceVideos) FACE_MEDIA_PREDICATE else BASE_MEDIA_PREDICATE
         val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.id"
         // Always scan crisp still photos before videos so high-quality centroids form first.
         val orderClause = if (countOnly) "" else "\nORDER BY cm.isVideo ASC, cm.dateAdded DESC"
@@ -341,7 +343,7 @@ object AiIndexingQueryBuilder {
             sql = """
                 $projection
                 FROM core_media cm
-                WHERE $FACE_MEDIA_PREDICATE
+                WHERE $mediaPredicate
                   AND cm.id NOT IN (SELECT mediaId FROM media_face_status)
                   AND ${bucketFilter.sql}$orderClause
             """.trimIndent(),
