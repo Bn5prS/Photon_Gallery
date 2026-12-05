@@ -46,6 +46,8 @@ interface DeltaFiles {
     fun exists(path: String): Boolean
     /** Hidden by a .nomedia file or a dot-folder. Only called when hidden albums are not shown. */
     fun hiddenByNoMedia(path: String): Boolean
+    /** Hidden parent directory (ignores `.trashed-*` filename prefix). */
+    fun dirHiddenByNoMedia(path: String): Boolean = hiddenByNoMedia(path)
 }
 
 data class DeltaPlan(
@@ -81,14 +83,16 @@ object DeltaPlanner {
         for (row in changed) {
             val inRoom = existing[row.id]
             val inVault = vaultUris.contains(row.uriString) || vaultPaths.contains(row.path)
-            val missing = row.path.isNotBlank() && !files.exists(row.path)
-            val hidden = row.bucketName != "Trash" && !showHiddenAlbums &&
-                row.path.isNotBlank() && files.hiddenByNoMedia(row.path)
+            val isTrash = row.bucketName == "Trash"
+            val missing = !isTrash && row.path.isNotBlank() && !files.exists(row.path)
+            val hidden = !showHiddenAlbums && row.path.isNotBlank() &&
+                if (isTrash) files.dirHiddenByNoMedia(row.path) else files.hiddenByNoMedia(row.path)
             if (inVault || missing || hidden) {
                 if (inRoom != null) deletes.add(row.id)
                 continue
             }
             if (inRoom != null &&
+                inRoom.uriString == row.uriString &&
                 inRoom.dateModified == row.dateModified &&
                 inRoom.dateAdded == row.dateAdded &&
                 inRoom.size == row.size &&

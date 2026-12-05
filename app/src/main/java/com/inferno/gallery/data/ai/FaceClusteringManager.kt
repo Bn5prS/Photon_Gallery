@@ -27,12 +27,12 @@ class FaceClusteringManager(private val context: Context) {
         private const val TAG = "FaceClusteringManager"
 
         // Similarity thresholds on LFW/WebFace600k 512-D MobileFaceNet embeddings
-        const val MATCH_THRESHOLD = 0.52f          // Direct match threshold
-        const val CONSOLIDATION_THRESHOLD = 0.54f  // Direct consolidation threshold
+        const val MATCH_THRESHOLD = 0.51f          // Direct match threshold
+        const val CONSOLIDATION_THRESHOLD = 0.525f // Direct consolidation threshold
         const val MIN_CENTROID_SANITY = 0.38f      // Blocks single-outlier exemplar chaining against strangers
-        const val POSE_BRIDGE_EXEMPLAR_MIN = 0.495f
-        const val POSE_BRIDGE_SECOND_MIN = 0.465f
-        const val POSE_BRIDGE_CENTROID_MIN = 0.43f
+        const val POSE_BRIDGE_EXEMPLAR_MIN = 0.475f
+        const val POSE_BRIDGE_SECOND_MIN = 0.445f
+        const val POSE_BRIDGE_CENTROID_MIN = 0.42f
         const val SAME_PHOTO_COLLAGE_OVERRIDE_SIM = 0.72f
         const val PROMOTION_MIN_PHOTOS = 1
         const val MAX_EXEMPLARS_PER_CLUSTER = 10
@@ -297,6 +297,16 @@ class FaceClusteringManager(private val context: Context) {
             return if (idA < idB) Pair(idA, idB) else Pair(idB, idA)
         }
 
+        fun shouldPromoteCluster(
+            alreadyPromoted: Boolean,
+            allowImmediatePromotion: Boolean,
+            distinctPhotos: Int
+        ): Boolean {
+            if (alreadyPromoted) return true
+            val minPhotos = if (allowImmediatePromotion) PROMOTION_MIN_PHOTOS else maxOf(2, PROMOTION_MIN_PHOTOS)
+            return distinctPhotos >= minPhotos
+        }
+
         @Volatile
         private var INSTANCE: FaceClusteringManager? = null
 
@@ -378,7 +388,8 @@ class FaceClusteringManager(private val context: Context) {
         bboxBottom: Float = 0f,
         qualityScore: Float = 0.5f,
         cropCachePath: String? = null,
-        excludedPersonIds: Set<Long> = emptySet()
+        excludedPersonIds: Set<Long> = emptySet(),
+        allowImmediatePromotion: Boolean = true
     ): Long = mutex.withLock {
         withContext(Dispatchers.IO) {
             ensureCacheLoaded()
@@ -451,11 +462,11 @@ class FaceClusteringManager(private val context: Context) {
                 faceDao.insertFace(faceEntity)
 
                 val distinctPhotos = faceDao.countDistinctMediaForPerson(cluster.personId).coerceAtLeast(1)
-                val shouldPromote = if (!cluster.isPromoted) {
-                    distinctPhotos >= PROMOTION_MIN_PHOTOS
-                } else {
-                    true
-                }
+                val shouldPromote = shouldPromoteCluster(
+                    alreadyPromoted = cluster.isPromoted,
+                    allowImmediatePromotion = allowImmediatePromotion,
+                    distinctPhotos = distinctPhotos
+                )
                 cluster.isPromoted = shouldPromote
                 cluster.faceCount = distinctPhotos
 
@@ -479,7 +490,7 @@ class FaceClusteringManager(private val context: Context) {
                     coverCropPath = cropCachePath,
                     isHidden = false,
                     isFavorite = false,
-                    isPromoted = true,
+                    isPromoted = allowImmediatePromotion,
                     faceCount = 1,
                     centroid = embedding
                 )
@@ -507,7 +518,7 @@ class FaceClusteringManager(private val context: Context) {
                         centroidWeight = qualityScore.coerceIn(0.25f, 1.0f),
                         faceCount = 1,
                         bestQualityScore = qualityScore,
-                        isPromoted = true,
+                        isPromoted = allowImmediatePromotion,
                         isHidden = false,
                         name = null,
                         coverCropPath = cropCachePath

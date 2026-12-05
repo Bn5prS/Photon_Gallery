@@ -18,6 +18,7 @@ import com.inferno.gallery.data.db.DatabaseProvider
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -111,9 +112,17 @@ class FaceModelDownloadWorker(
                     setProgress(workDataOf("progress" to 100))
                     triggerAutoFaceIndexing(context)
                     return@withContext Result.success()
+                } else {
+                    Log.w(TAG, "Bundled face model failed checksum verification; deleting corrupt copy.")
+                    targetFile.delete()
                 }
             }
-        } catch (_: Exception) {}
+        } catch (ce: CancellationException) {
+            targetFile.delete()
+            throw ce
+        } catch (_: Exception) {
+            targetFile.delete()
+        }
 
         // 3. Download from CDN
         val client = OkHttpClient.Builder()
@@ -129,62 +138,71 @@ class FaceModelDownloadWorker(
                 .url(FaceModelRegistry.MODEL_URL)
                 .header("User-Agent", "PhotonGallery-ModelDownloader/2.1.3")
                 .build()
-            val response = client.newCall(request).execute()
+            val downloadedOk = client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.e(TAG, "Download failed with HTTP ${response.code}")
+                    return@use false
+                }
 
-            if (!response.isSuccessful) {
-                Log.e(TAG, "Download failed with HTTP ${response.code}")
-                return@withContext Result.retry()
+                val body = response.body ?: return@use false
+                val totalBytes = if (body.contentLength() > 0) body.contentLength() else FaceModelRegistry.MODEL_SIZE
+
+                var downloadedBytes = 0L
+                val buffer = ByteArray(32 * 1024)
+                var lastSpeedTimestamp = System.currentTimeMillis()
+                var lastSpeedBytes = 0L
+                var currentSpeedBytesPerSec = 0L
+
+                body.byteStream().use { input: InputStream ->
+                    BufferedOutputStream(FileOutputStream(tempFile)).use { output ->
+                        var bytesRead: Int
+                        var lastUpdate = 0L
+
+                        while (input.read(buffer).also { bytesRead = it } != -1) {
+                            if (isStopped) {
+                                break
+                            }
+
+                            output.write(buffer, 0, bytesRead)
+                            downloadedBytes += bytesRead
+
+                            val now = System.currentTimeMillis()
+                            val timeDelta = now - lastSpeedTimestamp
+                            if (timeDelta >= 500L) {
+                                val bytesDelta = downloadedBytes - lastSpeedBytes
+                                if (bytesDelta >= 0) {
+                                    currentSpeedBytesPerSec = (bytesDelta * 1000L) / timeDelta
+                                }
+                                lastSpeedTimestamp = now
+                                lastSpeedBytes = downloadedBytes
+                            }
+
+                            if (now - lastUpdate > 500) {
+                                lastUpdate = now
+                                val percent = ((downloadedBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
+                                setProgress(
+                                    workDataOf(
+                                        "progress" to percent,
+                                        "bytesDownloaded" to downloadedBytes,
+                                        "totalBytes" to totalBytes,
+                                        "speedBytesPerSec" to currentSpeedBytesPerSec
+                                    )
+                                )
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                true
             }
 
-            val body = response.body ?: return@withContext Result.retry()
-            val totalBytes = if (body.contentLength() > 0) body.contentLength() else FaceModelRegistry.MODEL_SIZE
-
-            var downloadedBytes = 0L
-            val buffer = ByteArray(32 * 1024)
-            var lastSpeedTimestamp = System.currentTimeMillis()
-            var lastSpeedBytes = 0L
-            var currentSpeedBytesPerSec = 0L
-
-            body.byteStream().use { input: InputStream ->
-                BufferedOutputStream(FileOutputStream(tempFile)).use { output ->
-                    var bytesRead: Int
-                    var lastUpdate = 0L
-
-                    while (input.read(buffer).also { bytesRead = it } != -1) {
-                        if (isStopped) {
-                            tempFile.delete()
-                            return@withContext Result.failure()
-                        }
-
-                        output.write(buffer, 0, bytesRead)
-                        downloadedBytes += bytesRead
-
-                        val now = System.currentTimeMillis()
-                        val timeDelta = now - lastSpeedTimestamp
-                        if (timeDelta >= 500L) {
-                            val bytesDelta = downloadedBytes - lastSpeedBytes
-                            if (bytesDelta >= 0) {
-                                currentSpeedBytesPerSec = (bytesDelta * 1000L) / timeDelta
-                            }
-                            lastSpeedTimestamp = now
-                            lastSpeedBytes = downloadedBytes
-                        }
-
-                        if (now - lastUpdate > 500) {
-                            lastUpdate = now
-                            val percent = ((downloadedBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
-                            setProgress(
-                                workDataOf(
-                                    "progress" to percent,
-                                    "bytesDownloaded" to downloadedBytes,
-                                    "totalBytes" to totalBytes,
-                                    "speedBytesPerSec" to currentSpeedBytesPerSec
-                                )
-                            )
-                        }
-                    }
-                    output.flush()
-                }
+            if (isStopped) {
+                tempFile.delete()
+                return@withContext Result.retry()
+            }
+            if (!downloadedOk) {
+                tempFile.delete()
+                return@withContext Result.retry()
             }
 
             if (!verifyChecksum(tempFile, FaceModelRegistry.MODEL_SHA256)) {
@@ -201,6 +219,9 @@ class FaceModelDownloadWorker(
             }
             triggerAutoFaceIndexing(context)
             Result.success()
+        } catch (ce: CancellationException) {
+            tempFile.delete()
+            throw ce
         } catch (e: Exception) {
             Log.e(TAG, "Face model download failed: ${e.message}", e)
             tempFile.delete()

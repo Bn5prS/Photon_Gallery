@@ -150,4 +150,42 @@ class MediaQueryBuilderTest {
         assertEquals("Expected 3 chunked NOT IN clauses for 950 excluded folders", 3, notInConditions.size)
         assertEquals(950, query.args.size)
     }
+
+    @Test
+    fun testDocBucketExcludesExcludedFolders() {
+        val result = MediaQueryBuilder.buildMediaConditions(
+            bucket = BucketNames.DOC_RECEIPTS,
+            filterIndex = 0,
+            excluded = setOf("PrivateDocs", "WorkHidden")
+        )
+        assertTrue(
+            "Excluded folders must still apply inside doc:* buckets",
+            result.conditions.any { it == "cm.bucketName NOT IN (?,?)" }
+        )
+        assertTrue(result.args.contains("PrivateDocs"))
+        assertTrue(result.args.contains("WorkHidden"))
+    }
+
+    @Test
+    fun testPlaceBucketExcludesTrashAndExcludedFolders() {
+        val result = MediaQueryBuilder.buildMediaConditions(
+            bucket = "place:Tokyo",
+            filterIndex = 0,
+            excluded = setOf("HiddenTrip")
+        )
+        assertTrue(
+            "place:* query must exclude Trash items",
+            result.conditions.any { it.contains("cm.bucketName != 'Trash'") }
+        )
+        assertTrue(
+            "place:* query must exclude user-excluded folders",
+            result.conditions.any { it == "cm.bucketName NOT IN (?)" }
+        )
+        assertTrue(result.args.contains("HiddenTrip"))
+        assertTrue(
+            "place:* query must exclude vault items by URI and path",
+            result.conditions.any { it.contains("originalUri") } &&
+                result.conditions.any { it.contains("originalPath") }
+        )
+    }
 }

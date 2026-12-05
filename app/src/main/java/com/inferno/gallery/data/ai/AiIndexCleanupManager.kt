@@ -93,6 +93,7 @@ object AiIndexCleanupManager {
                     DatabaseProvider.deleteFtsRows(db, chunk)
                 }
                 db.mediaDao().deleteDocumentClassificationsByMediaIdsChunked(ocrIds)
+                db.ocrLayoutDao().deleteLayoutsByMediaIdsChunked(ocrIds)
                 db.mediaDao().resetOcrIndexStatusByIdsChunked(ocrIds)
                 removedCount += ocrIds.size
             }

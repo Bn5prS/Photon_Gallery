@@ -17,20 +17,17 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.Face
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetectorOptions
-import com.google.mlkit.vision.face.FaceLandmark
 import com.inferno.gallery.R
 import com.inferno.gallery.data.ai.FaceClusteringManager
 import com.inferno.gallery.data.ai.FaceNormalizer
 import com.inferno.gallery.data.ai.FacePoint
 import com.inferno.gallery.data.ai.FaceRecognitionEngine
 import com.inferno.gallery.data.ai.FaceScanHelper
+import com.inferno.gallery.data.ai.YuNetFaceDetector
 import com.inferno.gallery.data.db.DatabaseProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -133,7 +130,7 @@ class FaceIndexWorker(
             return@withContext Result.failure()
         }
 
-        var detector: com.google.mlkit.vision.face.FaceDetector? = null
+        var detector: YuNetFaceDetector? = null
         var processedCount = 0
         var totalPhotos = 0
 
@@ -178,14 +175,16 @@ class FaceIndexWorker(
             )
             setProgress(workDataOf("processed" to alreadyIndexed, "total" to totalPhotos))
 
-            // 3. Initialize detector using FaceScanHelper options (0.02f minFaceSize)
-            detector = FaceDetection.getClient(FaceScanHelper.createDetectorOptions())
+            // 3. Initialize YuNet ONNX detector (bundled MIT model, zero Play Services)
+            detector = YuNetFaceDetector.getInstance(context).also { it.loadModel() }
             val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(context, "FaceIndex")
+            var stoppedBySystemOrUser = false
 
             for (batch in unindexedIds.chunked(BATCH_SIZE)) {
                 if (isStopped) {
                     Log.d(TAG, "Face indexing worker stopped by system or user.")
-                    return@withContext Result.retry()
+                    stoppedBySystemOrUser = true
+                    break
                 }
 
                 val mediaEntities = database.mediaDao().getMediaByIdsList(batch)
@@ -199,7 +198,10 @@ class FaceIndexWorker(
                 }
 
                 for (media in mediaEntities) {
-                    if (isStopped) return@withContext Result.retry()
+                    if (isStopped) {
+                        stoppedBySystemOrUser = true
+                        break
+                    }
                     if (!aiConfig.isBucketEligible(
                             com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
                             media.bucketName,
@@ -218,12 +220,17 @@ class FaceIndexWorker(
                         database = database,
                         engine = engine,
                         clusteringManager = clusteringManager,
-                        detector = detector
+                        detector = detector,
+                        isVideo = media.isVideo,
+                        durationMs = media.durationMs
                     )
                     if (savedFaceCount > 0) {
                         Log.i(TAG, "Indexed media ${media.id}: found $savedFaceCount faces")
                     }
 
+                    if (media.isVideo) {
+                        delay(60L)
+                    }
                     pacer.recordItemAndThrottle { isStopped }
 
                     processedCount++
@@ -245,6 +252,8 @@ class FaceIndexWorker(
                     }
                 }
 
+                if (stoppedBySystemOrUser) break
+
                 val currentBatchProgress = alreadyIndexed + processedCount
                 setProgress(workDataOf("processed" to currentBatchProgress, "total" to totalPhotos))
 
@@ -257,59 +266,58 @@ class FaceIndexWorker(
                 delay(50)
             }
 
-            // Final centroid refresh + consolidation pass after all photos are processed
-            if (processedCount > 0) {
-                runCatching { clusteringManager.refreshAllClusterCentroids() }
-                runCatching { clusteringManager.consolidateClusters() }
-            }
-            Result.success()
+            if (stoppedBySystemOrUser) Result.retry() else Result.success()
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.e(TAG, "FaceIndexWorker encountered error: ${e.message}", e)
             Result.retry()
         } finally {
-            val scope = runCatching {
-                com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(context)
-            }.getOrNull()
-            val total = if (scope != null) {
-                runCatching {
-                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
-                        database,
-                        com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
-                        scope.first,
-                        scope.second
-                    )
-                }.getOrDefault(totalPhotos)
-            } else totalPhotos
-            val unindexed = if (scope != null) {
-                runCatching {
-                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(
-                        database,
-                        scope.first,
-                        scope.second
-                    )
-                }.getOrDefault(0)
-            } else 0
-            com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
-                isIndexing = false,
-                progress = (total - unindexed).coerceAtLeast(0),
-                total = total
-            )
-            if (processedCount > 0) {
-                runCatching { clusteringManager.refreshAllClusterCentroids() }
-                runCatching { clusteringManager.consolidateClusters() }
-            }
-            runCatching { faceDao.recalculateAllPersonFaceCounts() }
-            runCatching {
-                val emptyUnnamed = faceDao.getUnnamedEmptyPersons()
-                if (emptyUnnamed.isNotEmpty()) {
-                    val emptyIds = emptyUnnamed.map { it.id }
-                    faceDao.deleteMergeSuggestionsForPersonsChunked(emptyIds)
-                    faceDao.deletePersonsByIdsChunked(emptyIds)
-                    clusteringManager.invalidateCache()
+            withContext(NonCancellable) {
+                val scope = runCatching {
+                    com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(context)
+                }.getOrNull()
+                val total = if (scope != null) {
+                    runCatching {
+                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
+                            database,
+                            com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
+                            scope.first,
+                            scope.second
+                        )
+                    }.getOrDefault(totalPhotos)
+                } else totalPhotos
+                val unindexed = if (scope != null) {
+                    runCatching {
+                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(
+                            database,
+                            scope.first,
+                            scope.second
+                        )
+                    }.getOrDefault(0)
+                } else 0
+                com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+                    isIndexing = false,
+                    progress = (total - unindexed).coerceAtLeast(0),
+                    total = total
+                )
+                if (processedCount > 0) {
+                    runCatching { clusteringManager.refreshAllClusterCentroids() }
+                    runCatching { clusteringManager.consolidateClusters() }
                 }
+                runCatching { faceDao.recalculateAllPersonFaceCounts() }
+                runCatching {
+                    val emptyUnnamed = faceDao.getUnnamedEmptyPersons()
+                    if (emptyUnnamed.isNotEmpty()) {
+                        val emptyIds = emptyUnnamed.map { it.id }
+                        faceDao.deleteMergeSuggestionsForPersonsChunked(emptyIds)
+                        faceDao.deletePersonsByIdsChunked(emptyIds)
+                        clusteringManager.invalidateCache()
+                    }
+                }
+                runCatching { detector?.unloadModel() }
+                (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
             }
-            runCatching { detector?.close() }
-            (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         }
     }
 }

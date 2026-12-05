@@ -34,10 +34,6 @@ room = "2.7.1"
 # Paging 3
 paging = "3.3.6"
 
-# ML Kit (OCR & Face Detection)
-mlkitText = "16.0.1"
-mlkitFace = "16.1.7"
-
 # ONNX Runtime
 onnxruntime = "1.22.0"   # 1.21.1+ needed: earlier builds ship 4KB-aligned .so (16KB page devices)
 
@@ -115,10 +111,6 @@ room-paging = { group = "androidx.room", name = "room-paging", version.ref = "ro
 # ── Paging 3 ──
 paging-runtime = { group = "androidx.paging", name = "paging-runtime", version.ref = "paging" }
 paging-compose = { group = "androidx.paging", name = "paging-compose", version.ref = "paging" }
-
-# ── ML Kit ──
-mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitText" }
-mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", version.ref = "mlkitFace" }
 
 # ── ONNX Runtime ──
 onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }

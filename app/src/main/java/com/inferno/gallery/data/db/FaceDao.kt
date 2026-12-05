@@ -44,7 +44,8 @@ interface FaceDao {
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
                     INNER JOIN core_media c ON f.mediaId = c.id 
                     WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
+                      AND c.filePath NOT IN (SELECT originalPath FROM vault_media)) AS faceCount
             FROM persons p
             WHERE p.isPromoted = 1 AND p.isHidden = 0
         )
@@ -59,7 +60,8 @@ interface FaceDao {
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
                     INNER JOIN core_media c ON f.mediaId = c.id 
                     WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
+                      AND c.filePath NOT IN (SELECT originalPath FROM vault_media)) AS faceCount
             FROM persons p
             WHERE p.isHidden = 0
         )
@@ -77,7 +79,8 @@ interface FaceDao {
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
                     INNER JOIN core_media c ON f.mediaId = c.id 
                     WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
+                      AND c.filePath NOT IN (SELECT originalPath FROM vault_media)) AS faceCount
             FROM persons p
             WHERE p.isHidden = 1
         )
@@ -92,7 +95,8 @@ interface FaceDao {
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
                     INNER JOIN core_media c ON f.mediaId = c.id 
                     WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
+                      AND c.filePath NOT IN (SELECT originalPath FROM vault_media)) AS faceCount
             FROM persons p
         )
         WHERE faceCount > 0
@@ -109,7 +113,8 @@ interface FaceDao {
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
                     INNER JOIN core_media c ON f.mediaId = c.id 
                     WHERE f.personId = p.id AND c.bucketName != 'Trash' 
-                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)) AS faceCount
+                      AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
+                      AND c.filePath NOT IN (SELECT originalPath FROM vault_media)) AS faceCount
             FROM persons p
             WHERE p.name IS NOT NULL AND LOWER(p.name) LIKE '%' || LOWER(:query) || '%' AND p.isHidden = 0
         )
@@ -244,6 +249,7 @@ interface FaceDao {
         WHERE f.personId = :personId
           AND c.bucketName != 'Trash'
           AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
+          AND c.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY c.dateAdded DESC
     """)
     fun observeMediaForPerson(personId: Long): Flow<List<CoreMediaEntity>>
@@ -254,6 +260,7 @@ interface FaceDao {
         WHERE f.personId = :personId
           AND c.bucketName != 'Trash'
           AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
+          AND c.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY c.dateAdded DESC
     """)
     suspend fun getMediaForPerson(personId: Long): List<CoreMediaEntity>
@@ -266,19 +273,21 @@ interface FaceDao {
 
     @Query("""
         SELECT id FROM core_media 
-        WHERE isVideo = 0 
+        WHERE (isVideo = 0 OR (isVideo = 1 AND (durationMs IS NULL OR durationMs <= 900000)))
           AND bucketName != 'Trash' 
           AND uriString NOT IN (SELECT originalUri FROM vault_media)
+          AND filePath NOT IN (SELECT originalPath FROM vault_media)
           AND id NOT IN (SELECT mediaId FROM media_face_status)
-        ORDER BY dateAdded DESC
+        ORDER BY isVideo ASC, dateAdded DESC
     """)
     suspend fun getUnindexedMediaIds(): List<Long>
 
     @Query("""
         SELECT COUNT(id) FROM core_media 
-        WHERE isVideo = 0 
+        WHERE (isVideo = 0 OR (isVideo = 1 AND (durationMs IS NULL OR durationMs <= 900000)))
           AND bucketName != 'Trash' 
           AND uriString NOT IN (SELECT originalUri FROM vault_media)
+          AND filePath NOT IN (SELECT originalPath FROM vault_media)
           AND id NOT IN (SELECT mediaId FROM media_face_status)
     """)
     fun observeUnindexedCount(): Flow<Int>
@@ -394,6 +403,7 @@ interface FaceDao {
         WHERE isVideo = 0 
           AND bucketName != 'Trash' 
           AND uriString NOT IN (SELECT originalUri FROM vault_media)
+          AND filePath NOT IN (SELECT originalPath FROM vault_media)
     """)
     suspend fun getTotalNonVaultMediaCount(): Int
 
@@ -516,12 +526,14 @@ interface FaceDao {
               INNER JOIN core_media ca ON fa.mediaId = ca.id
               WHERE fa.personId = pa.id AND ca.bucketName != 'Trash'
                 AND ca.uriString NOT IN (SELECT originalUri FROM vault_media)
+                AND ca.filePath NOT IN (SELECT originalPath FROM vault_media)
           )
           AND EXISTS (
               SELECT 1 FROM faces fb
               INNER JOIN core_media cb ON fb.mediaId = cb.id
               WHERE fb.personId = pb.id AND cb.bucketName != 'Trash'
                 AND cb.uriString NOT IN (SELECT originalUri FROM vault_media)
+                AND cb.filePath NOT IN (SELECT originalPath FROM vault_media)
           )
         ORDER BY s.similarity DESC
     """)

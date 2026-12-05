@@ -150,6 +150,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val VIEWER_DYNAMIC_COLOR = booleanPreferencesKey("viewer_dynamic_color")
         val VIEWER_FILMSTRIP_ENABLED = booleanPreferencesKey("viewer_filmstrip_enabled")
         val VIEWER_ZOOM_MINIMAP_ENABLED = booleanPreferencesKey("viewer_zoom_minimap_enabled")
+        val VIEWER_TEXT_SELECTION_ENABLED = booleanPreferencesKey("viewer_text_selection_enabled")
         val ALBUM_CUSTOM_COVERS = stringPreferencesKey("album_custom_covers")
         val ALBUM_CUSTOM_SHAPES = stringPreferencesKey("album_custom_shapes")
         val SHOW_ALBUM_SIZE = booleanPreferencesKey("show_album_size")
@@ -197,6 +198,7 @@ class SettingsRepository private constructor(private val context: Context) {
 
         // Migration flags
         val THEME_DEFAULT_MIGRATED_V210 = booleanPreferencesKey("theme_default_migrated_v210")
+        val OCR_MIGRATION_PROMPT_SHOWN = booleanPreferencesKey("ocr_migration_prompt_shown")
 
         // App Lock
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
@@ -382,7 +384,7 @@ class SettingsRepository private constructor(private val context: Context) {
 
     val themeModeFlow: Flow<String> = context.dataStore.data
         .map { preferences ->
-            preferences[THEME_MODE] ?: "SYSTEM"
+            preferences[THEME_MODE] ?: "DARK"
         }
 
     val viewModeFlow: Flow<String> = context.dataStore.data
@@ -457,7 +459,7 @@ class SettingsRepository private constructor(private val context: Context) {
 
     val useAmoledBlackFlow: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
-            preferences[USE_AMOLED_BLACK] ?: false
+            preferences[USE_AMOLED_BLACK] ?: true
         }
 
     val appSeedColorFlow: Flow<Int> = context.dataStore.data
@@ -1109,6 +1111,17 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
+    val ocrMigrationPromptShownFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[OCR_MIGRATION_PROMPT_SHOWN] ?: false
+        }
+
+    suspend fun markOcrMigrationPromptShown() {
+        context.dataStore.edit { preferences ->
+            preferences[OCR_MIGRATION_PROMPT_SHOWN] = true
+        }
+    }
+
     val onboardingCompletedFlow: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
             preferences[ONBOARDING_COMPLETED] ?: false
@@ -1413,6 +1426,17 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
+    val viewerTextSelectionEnabledFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[VIEWER_TEXT_SELECTION_ENABLED] ?: true
+        }
+
+    suspend fun updateViewerTextSelectionEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[VIEWER_TEXT_SELECTION_ENABLED] = enabled
+        }
+    }
+
     val hdrDisplayEnabledFlow: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
             preferences[HDR_DISPLAY_ENABLED] ?: true
@@ -1545,6 +1569,15 @@ class SettingsRepository private constructor(private val context: Context) {
             if (current.size > 5) {
                 current.subList(5, current.size).clear()
             }
+            preferences[RECENT_SEARCHES] = current.joinToString("|||")
+        }
+    }
+
+    suspend fun removeRecentSearch(query: String) {
+        if (query.isBlank()) return
+        context.dataStore.edit { preferences ->
+            val current = (preferences[RECENT_SEARCHES] ?: "").split("|||").filter { it.isNotBlank() }.toMutableList()
+            current.remove(query)
             preferences[RECENT_SEARCHES] = current.joinToString("|||")
         }
     }

@@ -91,4 +91,151 @@ class LocalMediaRepositoryTest {
             )
         )
     }
+
+    @Test
+    fun `decideTrashedEntry rejects pending, hidden-dir, dead-file, and unowned type-0 ghosts`() {
+        // 1. IS_PENDING = 1 is never admitted
+        assertNull(
+            LocalMediaRepository.decideTrashedEntry(
+                mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+                mimeType = "image/jpeg",
+                name = ".trashed-1-IMG.jpg",
+                path = "/storage/emulated/0/DCIM/Camera/.trashed-1-IMG.jpg",
+                isPending = 1,
+                size = 2048L,
+                ownerPackage = "com.inferno.gallery",
+                appPackage = "com.inferno.gallery",
+                hasAllFilesAccess = true,
+                showHiddenAlbums = false,
+                isDirHidden = { false },
+                fileExistsNonEmpty = { true },
+                uriReadable = { true }
+            )
+        )
+
+        // 2. Trashed file inside a .nomedia/hidden folder (e.g. WhatsApp .Statuses) is excluded when showHiddenAlbums=false
+        assertNull(
+            LocalMediaRepository.decideTrashedEntry(
+                mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+                mimeType = "image/jpeg",
+                name = ".trashed-1-status.jpg",
+                path = "/storage/emulated/0/WhatsApp/Media/.Statuses/.trashed-1-status.jpg",
+                isPending = 0,
+                size = 2048L,
+                ownerPackage = "com.whatsapp",
+                appPackage = "com.inferno.gallery",
+                hasAllFilesAccess = true,
+                showHiddenAlbums = false,
+                isDirHidden = { true },
+                fileExistsNonEmpty = { true },
+                uriReadable = { true }
+            )
+        )
+
+        // 3. Another app's MEDIA_TYPE=0 trashed row without All-Files access is rejected (prevents blank/Invalid-Uri loop)
+        assertNull(
+            LocalMediaRepository.decideTrashedEntry(
+                mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_NONE,
+                mimeType = "image/jpeg",
+                name = ".trashed-1-IMG.jpg",
+                path = "",
+                isPending = 0,
+                size = 2048L,
+                ownerPackage = "com.other.app",
+                appPackage = "com.inferno.gallery",
+                hasAllFilesAccess = false,
+                showHiddenAlbums = false,
+                isDirHidden = { false },
+                fileExistsNonEmpty = { false },
+                uriReadable = { false }
+            )
+        )
+
+        // 4. Dead/missing file on disk with All-Files access is rejected even when MEDIA_TYPE=1
+        assertNull(
+            LocalMediaRepository.decideTrashedEntry(
+                mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+                mimeType = "image/jpeg",
+                name = ".trashed-1-gone.jpg",
+                path = "/storage/emulated/0/DCIM/Camera/.trashed-1-gone.jpg",
+                isPending = 0,
+                size = 2048L,
+                ownerPackage = "com.inferno.gallery",
+                appPackage = "com.inferno.gallery",
+                hasAllFilesAccess = true,
+                showHiddenAlbums = false,
+                isDirHidden = { false },
+                fileExistsNonEmpty = { false },
+                uriReadable = { true }
+            )
+        )
+
+        // 5. Unreadable or 0-byte row without All-Files access is rejected
+        assertNull(
+            LocalMediaRepository.decideTrashedEntry(
+                mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+                mimeType = "image/jpeg",
+                name = ".trashed-1-unreadable.jpg",
+                path = "",
+                isPending = 0,
+                size = 1024L,
+                ownerPackage = "com.other.app",
+                appPackage = "com.inferno.gallery",
+                hasAllFilesAccess = false,
+                showHiddenAlbums = false,
+                isDirHidden = { false },
+                fileExistsNonEmpty = { false },
+                uriReadable = { false }
+            )
+        )
+    }
+
+    @Test
+    fun `decideTrashedEntry maps valid OEM type-0 trashed files to FILE URI and standard rows to IMAGE or VIDEO`() {
+        val oemImage = LocalMediaRepository.decideTrashedEntry(
+            mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_NONE,
+            mimeType = "image/jpeg",
+            name = ".trashed-1-IMG.jpg",
+            path = "/storage/emulated/0/DCIM/Camera/.trashed-1-IMG.jpg",
+            isPending = 0,
+            size = 4096L,
+            ownerPackage = "com.other.app",
+            appPackage = "com.inferno.gallery",
+            hasAllFilesAccess = true,
+            showHiddenAlbums = false,
+            isDirHidden = { false },
+            fileExistsNonEmpty = { true },
+            uriReadable = { false }
+        )
+        assertEquals(
+            LocalMediaRepository.TrashedDecision(isVideo = false, uriKind = LocalMediaRepository.TrashedUriKind.FILE),
+            oemImage
+        )
+
+        val standardVideo = LocalMediaRepository.decideTrashedEntry(
+            mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
+            mimeType = "video/mp4",
+            name = ".trashed-1-VID.mp4",
+            path = "",
+            isPending = 0,
+            size = 8192L,
+            ownerPackage = "com.other.app",
+            appPackage = "com.inferno.gallery",
+            hasAllFilesAccess = false,
+            showHiddenAlbums = false,
+            isDirHidden = { false },
+            fileExistsNonEmpty = { false },
+            uriReadable = { it == LocalMediaRepository.TrashedUriKind.VIDEO }
+        )
+        assertEquals(
+            LocalMediaRepository.TrashedDecision(isVideo = true, uriKind = LocalMediaRepository.TrashedUriKind.VIDEO),
+            standardVideo
+        )
+    }
+
+    @Test
+    fun `stripTrashedPrefix recovers original filename`() {
+        assertEquals("IMG_20260101.jpg", MediaUriUtils.stripTrashedPrefix(".trashed-1767225600-IMG_20260101.jpg"))
+        assertNull(MediaUriUtils.stripTrashedPrefix("IMG_20260101.jpg"))
+    }
 }

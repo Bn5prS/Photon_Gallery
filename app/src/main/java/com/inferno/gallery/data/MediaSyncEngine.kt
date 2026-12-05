@@ -43,7 +43,7 @@ data class SyncResult(
 class MediaSyncEngine private constructor(private val appContext: Context) {
 
     private val database: GalleryDatabase = DatabaseProvider.getDatabase(appContext)
-    private val mediaRepository: LocalMediaRepository = LocalMediaRepository(appContext.contentResolver)
+    private val mediaRepository: LocalMediaRepository = LocalMediaRepository(appContext.contentResolver, appContext.packageName)
     private val settingsRepo: SettingsRepository = SettingsRepository.getInstance(appContext)
     // Two lanes: the fast sync never waits behind a full reconcile (which can take
     // 30 s or more on a large library); a catch-up pass after each full sync covers overlap.
@@ -102,15 +102,17 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 try { MediaStore.getGeneration(appContext, MediaStore.VOLUME_EXTERNAL) } catch (_: Exception) { 0L }
 
             override suspend fun changedSince(generation: Long): List<DeltaRow> {
+                val showHidden = settingsRepo.showHiddenAlbumsFlow.first()
                 // Only changed rows come back here, so there are no unchanged dates to reuse.
-                return mediaRepository.getImagesListForSync(null, generation).map {
+                return mediaRepository.getImagesListForSync(null, generation, showHiddenAlbums = showHidden).map {
                     DeltaRow(it.id, it.uri.toString(), it.path, it.bucketName, it.dateAdded,
                         it.dateModified, it.size, it.name, it.isVideo, it.durationMs)
                 }
             }
 
             override suspend fun allIds(): Set<Long> = mediaRepository.getAllMediaIds()
-            override suspend fun trashedIds(): Set<Long> = mediaRepository.getTrashedMediaIds()
+            override suspend fun trashedIds(): Set<Long> =
+                mediaRepository.getTrashedMediaIds(showHiddenAlbums = settingsRepo.showHiddenAlbumsFlow.first())
         },
         store = object : DeltaStore {
             override suspend fun roomIds(): Set<Long> = database.mediaDao().getAllMediaIds().toHashSet()
@@ -119,6 +121,15 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
             override suspend fun vaultUris(): Set<String> = database.vaultDao().getAllOriginalUris().toHashSet()
             override suspend fun vaultPaths(): Set<String> = database.vaultDao().getAllOriginalPaths().toHashSet()
             override suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>) {
+                val trashedUpsertIds = upserts.filter { it.bucketName == "Trash" }.map { it.id }
+                val activeUpsertIds = upserts.filter { it.bucketName != "Trash" }.map { it.id }
+                if (trashedUpsertIds.isNotEmpty()) {
+                    TrashRetentionTracker.recordTrashedIfAbsent(appContext, trashedUpsertIds)
+                }
+                val clearedIds = activeUpsertIds + deletes
+                if (clearedIds.isNotEmpty()) {
+                    TrashRetentionTracker.removeTrashed(appContext, clearedIds)
+                }
                 if (deletes.isNotEmpty()) database.mediaDao().deleteByIdsChunked(deletes)
                 if (upserts.isNotEmpty()) database.mediaDao().insertAllChunked(upserts)
             }
@@ -129,6 +140,10 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
             override fun hiddenByNoMedia(path: String): Boolean {
                 noMediaCache.clear() // a .nomedia file may have been added since the last run
                 return NoMediaUtils.isPathHiddenByNoMedia(path, noMediaCache)
+            }
+            override fun dirHiddenByNoMedia(path: String): Boolean {
+                noMediaCache.clear()
+                return NoMediaUtils.isDirectoryHiddenByNoMedia(File(path).parentFile, noMediaCache)
             }
         },
         generations = object : GenerationStore {
@@ -173,7 +188,8 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val genBefore = try { MediaStore.getGeneration(appContext, MediaStore.VOLUME_EXTERNAL) } catch (_: Exception) { 0L }
         val vaultUris = database.vaultDao().getAllOriginalUris().toHashSet()
         val vaultPaths = database.vaultDao().getAllOriginalPaths().toHashSet()
-        val entities = mediaRepository.getImagesListForSync(readExif = false)
+        val showHiddenAlbums = settingsRepo.showHiddenAlbumsFlow.first()
+        val entities = mediaRepository.getImagesListForSync(readExif = false, showHiddenAlbums = showHiddenAlbums)
             .filter { !vaultUris.contains(it.uri.toString()) && !vaultPaths.contains(it.path) }
             .map {
                 CoreMediaEntity(
@@ -280,17 +296,17 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val knownDate: ((Long, String, Long, Long) -> Long?)? = if (exifPending) null else { id, path, modified, size ->
                     dbMap[id]?.takeIf { it.filePath == path && it.dateModified == modified && it.size == size }?.dateAdded
                 }
-                var deltaList = mediaRepository.getImagesListForSync(null, effectiveGen, knownDate)
+                var deltaList = mediaRepository.getImagesListForSync(null, effectiveGen, knownDate, showHiddenAlbums = showHiddenAlbums)
 
                 val allMediaStoreIds = mediaRepository.getAllMediaIds()
-                val trashedMediaIds = mediaRepository.getTrashedMediaIds()
+                val trashedMediaIds = mediaRepository.getTrashedMediaIds(showHiddenAlbums = showHiddenAlbums)
                 val deltaIds = deltaList.map { it.id }.toSet()
 
                 // Only a generation-limited query can miss rows; re-running a full query
                 // right after a full query (effectiveGen == null) just doubled the time.
                 if (effectiveGen != null && allMediaStoreIds.any { !dbMap.containsKey(it) && !deltaIds.contains(it) && !deadIds.contains(it) }) {
                     Log.w(TAG, "Detected database drift. Falling back to full MediaStore query.")
-                    deltaList = mediaRepository.getImagesListForSync(null, null, knownDate)
+                    deltaList = mediaRepository.getImagesListForSync(null, null, knownDate, showHiddenAlbums = showHiddenAlbums)
                 }
 
                 val toInsert = mutableListOf<CoreMediaEntity>()
@@ -304,17 +320,23 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     if (vaultUris.contains(media.uri.toString()) || vaultPaths.contains(media.path)) {
                         continue
                     }
+                    val isTrash = media.bucketName == "Trash"
                     if (media.path.isNotBlank()) {
-                        val file = File(media.path)
-                        if (!file.exists()) {
+                        if (!isTrash && !File(media.path).exists()) {
                             continue
                         }
-                        if (media.bucketName != "Trash" && !showHiddenAlbums && NoMediaUtils.isPathHiddenByNoMedia(media.path, noMediaCache)) {
-                            continue
+                        if (!showHiddenAlbums) {
+                            val hidden = if (isTrash) {
+                                NoMediaUtils.isDirectoryHiddenByNoMedia(File(media.path).parentFile, noMediaCache)
+                            } else {
+                                NoMediaUtils.isPathHiddenByNoMedia(media.path, noMediaCache)
+                            }
+                            if (hidden) continue
                         }
                     }
                     val dbItem = dbMap[media.id]
                     if (dbItem != null &&
+                        dbItem.uriString == media.uri.toString() &&
                         dbItem.dateModified == media.dateModified &&
                         dbItem.dateAdded == media.dateAdded &&
                         dbItem.size == media.size &&
@@ -347,44 +369,62 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     )
                 }
 
-                // Check trash status
+                // Reconcile trash status and keep Trash URIs/paths fresh (including OEM MEDIA_TYPE=0 rows)
                 val dbTrashIds = dbList.filter { it.bucketName == "Trash" }.map { it.id }.toSet()
                 val newlyTrashedIds = trashedMediaIds.filter { dbMap.containsKey(it) && !dbTrashIds.contains(it) }
+                val newlyTrashedIdSet = newlyTrashedIds.toHashSet()
                 if (newlyTrashedIds.isNotEmpty()) {
                     database.mediaDao().updateBucketByIdsChunked(newlyTrashedIds, "Trash")
+                    TrashRetentionTracker.recordTrashedIfAbsent(appContext, newlyTrashedIds)
                 }
-                val missingTrashIds = trashedMediaIds.filter { !dbMap.containsKey(it) && !deltaIds.contains(it) }
-                if (missingTrashIds.isNotEmpty()) {
-                    val trashedItems = mediaRepository.getImagesListForSync("Trash", null)
+                val toInsertIdSet = toInsert.mapTo(HashSet()) { it.id }
+                val newlyInsertedTrashIds = mutableListOf<Long>()
+                if (trashedMediaIds.isNotEmpty()) {
+                    val trashedItems = mediaRepository.getImagesListForSync("Trash", null, showHiddenAlbums = showHiddenAlbums)
                     for (media in trashedItems) {
                         if (vaultUris.contains(media.uri.toString()) || vaultPaths.contains(media.path)) {
                             continue
                         }
-                        if (media.path.isNotBlank() && !File(media.path).exists()) {
+                        if (!showHiddenAlbums && media.path.isNotBlank() &&
+                            NoMediaUtils.isDirectoryHiddenByNoMedia(File(media.path).parentFile, noMediaCache)
+                        ) {
                             continue
                         }
-                        if (!dbMap.containsKey(media.id)) {
+                        if (toInsertIdSet.contains(media.id)) continue
+                        val dbItem = dbMap[media.id]
+                        if (dbItem == null ||
+                            dbItem.bucketName != "Trash" ||
+                            dbItem.uriString != media.uri.toString() ||
+                            (media.path.isNotBlank() && dbItem.filePath != media.path)
+                        ) {
+                            if (dbItem == null || dbItem.bucketName != "Trash") {
+                                newlyInsertedTrashIds.add(media.id)
+                            }
                             toInsert.add(
                                 CoreMediaEntity(
                                     id = media.id,
                                     uriString = media.uri.toString(),
-                                    filePath = media.path,
+                                    filePath = media.path.ifBlank { dbItem?.filePath ?: "" },
                                     bucketName = "Trash",
-                                    dateAdded = media.dateAdded,
+                                    dateAdded = dbItem?.dateAdded ?: media.dateAdded,
                                     dateModified = media.dateModified,
-                                    size = media.size,
+                                    size = if (media.size > 0L) media.size else (dbItem?.size ?: 0L),
                                     name = media.name,
-                                    mimeType = null,
+                                    mimeType = dbItem?.mimeType,
                                     isVideo = media.isVideo,
-                                    durationMs = media.durationMs,
-                                    isIndexedOcr = false,
-                                    pHash = null,
-                                    latitude = null,
-                                    longitude = null,
-                                    fileHash = null
+                                    durationMs = media.durationMs ?: dbItem?.durationMs,
+                                    isIndexedOcr = dbItem?.isIndexedOcr ?: false,
+                                    pHash = dbItem?.pHash,
+                                    latitude = dbItem?.latitude,
+                                    longitude = dbItem?.longitude,
+                                    fileHash = dbItem?.fileHash
                                 )
                             )
+                            toInsertIdSet.add(media.id)
                         }
+                    }
+                    if (newlyInsertedTrashIds.isNotEmpty()) {
+                        TrashRetentionTracker.recordTrashedIfAbsent(appContext, newlyInsertedTrashIds)
                     }
                 }
 
@@ -394,25 +434,32 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val restoredByBucket = mutableMapOf<String, MutableList<Long>>()
                 for (dbItem in dbList) {
                     if (dbItem.bucketName == "Trash") {
-                        if (deadIds.contains(dbItem.id)) {
-                            // File no longer exists on disk -> permanently deleted
+                        val trashDirHidden = !showHiddenAlbums && dbItem.filePath.isNotBlank() &&
+                            NoMediaUtils.isDirectoryHiddenByNoMedia(File(dbItem.filePath).parentFile, noMediaCache)
+                        if (deadIds.contains(dbItem.id) || trashDirHidden) {
+                            // File no longer exists on disk or resides in a hidden/.nomedia dir
                             toDelete.add(dbItem.id)
                         } else if (trashedMediaIds.contains(dbItem.id)) {
-                            // Still confirmed in MediaStore trash and on disk -> retain in Room SSOT
+                            // Still confirmed in MediaStore trash and readable -> retain in Room SSOT
                             continue
                         } else if (allMediaStoreIds.contains(dbItem.id)) {
-                            // Restored in MediaStore! Restore to original parent bucket
+                            // Restored in MediaStore (active non-trashed)! Restore to original parent bucket
                             val parentName = if (dbItem.filePath.isNotBlank()) File(dbItem.filePath).parentFile?.name else null
                             val originalBucket = if (parentName != null && !parentName.startsWith(".")) parentName else "Camera"
                             restoredByBucket.getOrPut(originalBucket) { mutableListOf() }.add(dbItem.id)
                         } else {
-                            // Not in trash and not in active media -> permanently deleted/expired
+                            // Not in valid trash and not in active media -> permanently deleted/expired/ghost
                             toDelete.add(dbItem.id)
                         }
                         continue
                     }
 
-                    val isMissingFromMediaStore = !allMediaStoreIds.contains(dbItem.id)
+                    if (newlyTrashedIdSet.contains(dbItem.id)) {
+                        // Just moved to Trash above in this sync pass
+                        continue
+                    }
+
+                    val isMissingFromMediaStore = !allMediaStoreIds.contains(dbItem.id) && !trashedMediaIds.contains(dbItem.id)
                     val isHiddenVault = vaultUris.contains(dbItem.uriString) || vaultPaths.contains(dbItem.filePath)
                     val file = if (dbItem.filePath.isNotBlank()) File(dbItem.filePath) else null
                     val fileExists = file != null && file.exists()
@@ -435,12 +482,14 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
 
                 if (restoredByBucket.isNotEmpty()) {
                     database.mediaDao().updateBucketByIdsMap(restoredByBucket)
+                    TrashRetentionTracker.removeTrashed(appContext, restoredByBucket.values.flatten())
                 }
 
                 val uniqueToDelete = toDelete.distinct()
                 if (uniqueToDelete.isNotEmpty()) {
                     Log.d(TAG, "Deleting ${uniqueToDelete.size} items from Room SSOT.")
                     database.mediaDao().deleteByIdsChunked(uniqueToDelete)
+                    TrashRetentionTracker.removeTrashed(appContext, uniqueToDelete)
                 }
 
                 if (toInsert.isNotEmpty()) {
@@ -512,7 +561,8 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         }
 
         val ocrEnabled = settingsRepo.ocrIndexingEnabledFlow.first()
-        if (ocrEnabled && newPhotosCount > 0 &&
+        val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(appContext)
+        if (ocrEnabled && ocrEngine.isModelDownloaded() && newPhotosCount > 0 &&
             com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(database, aiConfig, galleryExcluded) > 0
         ) {
             val constraints = androidx.work.Constraints.Builder()

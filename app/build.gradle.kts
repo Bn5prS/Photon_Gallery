@@ -12,17 +12,22 @@ android {
     namespace = "com.inferno.gallery"
     compileSdk = 37
 
+    val abiOnly = providers.gradleProperty("abiOnly").orNull?.trim()?.takeIf { it.isNotEmpty() }
+    val enabledAbis = if (abiOnly != null) listOf(abiOnly) else listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+
     defaultConfig {
         applicationId = "com.inferno.gallery"
         minSdk = 31
         targetSdk = 37
-        versionCode = 17
-        versionName = "4.3.1"
+        versionCode = 18
+        versionName = "4.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        if (abiOnly == null) {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            }
         }
     }
 
@@ -30,8 +35,8 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
+            include(*enabledAbis.toTypedArray())
+            isUniversalApk = (abiOnly == null)
         }
     }
 
@@ -175,11 +180,7 @@ dependencies {
     implementation(libs.paging.runtime)
     implementation(libs.paging.compose)
 
-    // ── ML Kit (OCR & Face Detection) ──
-    implementation(libs.mlkit.text.recognition)
-    implementation(libs.mlkit.face.detection)
-
-    // ── ONNX Runtime ──
+    // ── ONNX Runtime (Smart Search, Face Detection/Recognition, OCR) ──
     implementation(libs.onnxruntime.android)
 
 

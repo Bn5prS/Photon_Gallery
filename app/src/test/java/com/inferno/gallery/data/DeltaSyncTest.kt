@@ -57,9 +57,14 @@ class DeltaSyncTest {
         }
     }
 
-    private class FakeFiles(val missing: Set<String> = emptySet(), val hidden: Set<String> = emptySet()) : DeltaFiles {
+    private class FakeFiles(
+        val missing: Set<String> = emptySet(),
+        val hidden: Set<String> = emptySet(),
+        val hiddenDirs: Set<String> = emptySet()
+    ) : DeltaFiles {
         override fun exists(path: String) = path !in missing
         override fun hiddenByNoMedia(path: String) = path in hidden
+        override fun dirHiddenByNoMedia(path: String) = path in hiddenDirs
     }
 
     private class Gen(var value: Long) : GenerationStore {
@@ -168,6 +173,28 @@ class DeltaSyncTest {
         ms.put(row(2, bucket = "Trash"), trashedTypeZero = true) // not in allIds(), only in trashedIds()
         syncer(FakeSource(ms), room, gen).run()
         assertEquals("Trash", room.rows[2L]?.bucketName)
+    }
+
+    @Test
+    fun trashedPhoto_inHiddenNomediaDir_isExcludedAndPruned_whenHiddenAlbumsOff() = runBlocking {
+        val (ms, room, gen) = synced(1)
+        val hiddenTrash = row(99, name = ".trashed-1-cache.jpg", bucket = "Trash")
+        room.rows[99L] = entity(hiddenTrash)
+        ms.put(hiddenTrash, trashedTypeZero = true)
+        val files = FakeFiles(hiddenDirs = setOf(hiddenTrash.path))
+        syncer(FakeSource(ms), room, gen, files = files, showHidden = false).run()
+        assertTrue("hidden-dir trash entry must be purged from Room", 99L !in room.rows)
+    }
+
+    @Test
+    fun trashedPhoto_uriHealedFromImagesToFile_updatesRoomRow() = runBlocking {
+        val (ms, room, gen) = synced(1)
+        val brokenTrash = row(50, name = ".trashed-1-IMG.jpg", bucket = "Trash")
+        room.rows[50L] = entity(brokenTrash)
+        val healedTrash = brokenTrash.copy(uriString = "content://media/external/file/50")
+        ms.put(healedTrash, trashedTypeZero = true)
+        syncer(FakeSource(ms), room, gen).run()
+        assertEquals("content://media/external/file/50", room.rows[50L]?.uriString)
     }
 
     @Test

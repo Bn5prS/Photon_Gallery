@@ -92,6 +92,26 @@ object AiIndexingSupport {
         )
     }
 
+    suspend fun getEligibleOcrLayoutBackfillMedia(
+        db: GalleryDatabase,
+        config: AiIndexingFolderConfig,
+        galleryExcluded: Set<String>
+    ): List<CoreMediaEntity> {
+        return db.mediaDao().getMediaEntitiesRaw(
+            AiIndexingQueryBuilder.buildOcrLayoutBackfillQuery(false, config, galleryExcluded).toSupportQuery()
+        )
+    }
+
+    suspend fun getEligibleOcrLayoutBackfillCount(
+        db: GalleryDatabase,
+        config: AiIndexingFolderConfig,
+        galleryExcluded: Set<String>
+    ): Int {
+        return db.mediaDao().getIntRaw(
+            AiIndexingQueryBuilder.buildOcrLayoutBackfillQuery(true, config, galleryExcluded).toSupportQuery()
+        )
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeEligibleTotalCount(
         db: GalleryDatabase,

@@ -229,4 +229,58 @@ class AiIndexingPolicyTest {
         // Future unknown folder defaults to ON in EXCLUDE_SELECTED
         assertTrue(convertedBackToExclude.allowsBucket("NewAppFolder", emptySet(), respectGalleryExcluded = false))
     }
+
+    @Test
+    fun faceQueriesIncludeEligibleVideosAfterPhotosWhileSmartAndOcrStayImageOnly() {
+        val config = AiIndexingFolderConfig()
+
+        val faceTotalQuery = AiIndexingQueryBuilder.buildEligibleTotalImagesCountQuery(
+            AiIndexingFeature.FACE_RECOGNITION,
+            config,
+            emptySet()
+        )
+        assertTrue(faceTotalQuery.sql.contains("cm.isVideo = 0"))
+        assertTrue(faceTotalQuery.sql.contains("cm.isVideo = 1"))
+        assertTrue(faceTotalQuery.sql.contains("900000"))
+
+        val faceUnindexedQuery = AiIndexingQueryBuilder.buildUnindexedFaceQuery(
+            countOnly = false,
+            config = config,
+            galleryExcluded = emptySet()
+        )
+        assertTrue(faceUnindexedQuery.sql.contains("ORDER BY cm.isVideo ASC, cm.dateAdded DESC"))
+        assertTrue(faceUnindexedQuery.sql.contains("900000"))
+
+        val faceCleanupQuery = AiIndexingQueryBuilder.buildExcludedMediaIdsForCleanupQuery(
+            AiIndexingFeature.FACE_RECOGNITION,
+            config,
+            emptySet()
+        )
+        assertFalse(faceCleanupQuery.sql.contains("cm.isVideo = 0"))
+
+        val smartTotalQuery = AiIndexingQueryBuilder.buildEligibleTotalImagesCountQuery(
+            AiIndexingFeature.SMART_SEARCH,
+            config,
+            emptySet()
+        )
+        assertTrue(smartTotalQuery.sql.contains("cm.isVideo = 0"))
+        assertFalse(smartTotalQuery.sql.contains("cm.isVideo = 1"))
+
+        val ocrUnindexedQuery = AiIndexingQueryBuilder.buildUnindexedOcrQuery(
+            countOnly = false,
+            config = config,
+            galleryExcluded = emptySet()
+        )
+        assertTrue(ocrUnindexedQuery.sql.contains("cm.isVideo = 0"))
+        assertFalse(ocrUnindexedQuery.sql.contains("cm.isVideo = 1"))
+
+        val ocrBackfillQuery = AiIndexingQueryBuilder.buildOcrLayoutBackfillQuery(
+            countOnly = false,
+            config = config,
+            galleryExcluded = emptySet()
+        )
+        assertTrue(ocrBackfillQuery.sql.contains("cm.is_indexed_ocr = 1"))
+        assertTrue(ocrBackfillQuery.sql.contains("SELECT mediaId FROM image_fts"))
+        assertTrue(ocrBackfillQuery.sql.contains("SELECT mediaId FROM ocr_layouts"))
+    }
 }

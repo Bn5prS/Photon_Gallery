@@ -47,6 +47,31 @@ class FaceCentroidSimilarityTest {
     }
 
     @Test
+    fun testLowConfidenceStandaloneDetectionNeedsSecondMatchToPromote() {
+        assertFalse(
+            FaceClusteringManager.shouldPromoteCluster(
+                alreadyPromoted = false,
+                allowImmediatePromotion = false,
+                distinctPhotos = 1
+            )
+        )
+        assertTrue(
+            FaceClusteringManager.shouldPromoteCluster(
+                alreadyPromoted = false,
+                allowImmediatePromotion = false,
+                distinctPhotos = 2
+            )
+        )
+        assertTrue(
+            FaceClusteringManager.shouldPromoteCluster(
+                alreadyPromoted = false,
+                allowImmediatePromotion = true,
+                distinctPhotos = 1
+            )
+        )
+    }
+
+    @Test
     fun testShouldSuggestMerge() {
         // Both single face unnamed: rejected (noise)
         assertFalse(

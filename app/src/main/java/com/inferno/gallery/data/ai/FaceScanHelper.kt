@@ -5,23 +5,22 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.Face
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetector
-import com.google.mlkit.vision.face.FaceDetectorOptions
-import com.google.mlkit.vision.face.FaceLandmark
+import com.inferno.gallery.data.db.FaceDao
 import com.inferno.gallery.data.db.FaceEntity
 import com.inferno.gallery.data.db.GalleryDatabase
 import com.inferno.gallery.data.db.MediaFaceStatusEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
@@ -29,6 +28,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Pure 2D bounding box independent of Android [Rect] stubs so tile geometry and NMS are JVM-testable.
@@ -75,28 +75,108 @@ data class RankedFaceBox(
     val score: Float
 )
 
+data class VideoFaceSample(
+    val embedding: FloatArray,
+    val qualityScore: Float
+)
+
 object FaceScanHelper {
     private const val TAG = "FaceScanHelper"
     const val MAX_THUMBNAIL_DIM = 2048
-    private const val MAX_YAW_DEG = 78f
-    private const val MAX_PITCH_DEG = 58f
+    const val MAX_VIDEO_DURATION_MS = AiIndexingQueryBuilder.MAX_FACE_VIDEO_DURATION_MS
+    const val VIDEO_FRAME_MAX_DIM = 960
+    const val VIDEO_SAME_IDENTITY_DEDUP_SIM = 0.53f
+    const val MAX_DISTINCT_FACES_PER_VIDEO = 8
+    private const val MAX_YAW_DEG = 68f
+    private const val MAX_PITCH_DEG = 55f
+    private const val TILE_SCORE_THRESHOLD = 0.68f
+    private const val STEEP_PROFILE_MIN_CONFIDENCE = 0.72f
+    private const val NEW_CLUSTER_PROMOTION_CONFIDENCE = 0.76f
 
     // Session cache so we don't repeatedly scan the same zero-face photo in ExifDetailsSheet
     val scannedSessionIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+    internal sealed class SampledDecodeOutcome {
+        data class Success(val bitmap: Bitmap) : SampledDecodeOutcome()
+        data object PermanentFailure : SampledDecodeOutcome()
+        data class TransientFailure(val reason: String) : SampledDecodeOutcome()
+    }
+
+    internal fun isTransientScanFailure(error: Throwable): Boolean = when (error) {
+        is CancellationException -> true
+        is SecurityException -> true
+        is FileNotFoundException -> false
+        is IOException -> true
+        is OutOfMemoryError -> true
+        else -> false
+    }
 
     private data class CandidateDetection(
         val box: FaceBox2D,
         val rect: Rect,
         val landmarks: DetectedFaceLandmarks,
         val qualityScore: Float,
-        val rankScore: Float
+        val rankScore: Float,
+        val detectionConfidence: Float
     )
 
-    fun createDetectorOptions(): FaceDetectorOptions = FaceDetectorOptions.Builder()
-        .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-        .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-        .setMinFaceSize(0.025f)
-        .build()
+    private class PreparedFaceObservation(
+        val normLeft: Float,
+        val normTop: Float,
+        val normRight: Float,
+        val normBottom: Float,
+        val qualityScore: Float,
+        val allowImmediatePromotion: Boolean,
+        val embedding: FloatArray,
+        val writeCrop: (File) -> Unit
+    )
+
+    /**
+     * Pure JVM-testable sparse keyframe schedule (`OPTION_CLOSEST_SYNC` timestamps in microseconds).
+     * Returns empty for videos exceeding [MAX_VIDEO_DURATION_MS] so movies/recordings are skipped.
+     */
+    fun computeVideoSampleTimestampsUs(
+        durationMs: Long,
+        maxDurationMs: Long = MAX_VIDEO_DURATION_MS
+    ): List<Long> {
+        if (durationMs > maxDurationMs) return emptyList()
+        if (durationMs <= 0L) return listOf(0L)
+        val fractions = when {
+            durationMs <= 5_000L -> doubleArrayOf(0.20, 0.65)
+            durationMs <= 30_000L -> doubleArrayOf(0.15, 0.50, 0.85)
+            durationMs <= 120_000L -> doubleArrayOf(0.12, 0.36, 0.62, 0.86)
+            else -> doubleArrayOf(0.10, 0.30, 0.50, 0.70, 0.88)
+        }
+        val maxSeekMs = (durationMs - 100L).coerceAtLeast(0L)
+        return fractions
+            .map { frac -> ((durationMs * frac).roundToLong().coerceIn(0L, maxSeekMs)) * 1000L }
+            .distinct()
+    }
+
+    /**
+     * Pure JVM-testable intra-video identity deduplicator: keeps only the highest-[qualityScore]
+     * observation per distinct person inside one video so multi-frame clips do not bloat clusters.
+     */
+    fun selectDistinctVideoFaceIndices(
+        samples: List<VideoFaceSample>,
+        sameIdentityThreshold: Float = VIDEO_SAME_IDENTITY_DEDUP_SIM,
+        maxFacesPerVideo: Int = MAX_DISTINCT_FACES_PER_VIDEO
+    ): List<Int> {
+        if (samples.isEmpty() || maxFacesPerVideo <= 0) return emptyList()
+        val ordered = samples.indices.sortedByDescending { samples[it].qualityScore }
+        val kept = ArrayList<Int>(min(maxFacesPerVideo, samples.size))
+        for (idx in ordered) {
+            if (kept.size >= maxFacesPerVideo) break
+            val emb = samples[idx].embedding
+            val duplicate = kept.any { keptIdx ->
+                FaceRecognitionEngine.cosineSimilarity(emb, samples[keptIdx].embedding) >= sameIdentityThreshold
+            }
+            if (!duplicate) {
+                kept.add(idx)
+            }
+        }
+        return kept
+    }
 
     /**
      * Rejects severely underexposed, blown-out, or featureless flat crops (e.g., dark shadows,
@@ -163,8 +243,8 @@ object FaceScanHelper {
 
     /**
      * Triggers overlapping high-resolution tile passes ONLY on multi-person scenes (`>= 2` faces)
-     * or wide shots with small distant faces (`< 14%` of max image dimension). Single-person
-     * portraits and 0-face photos pay zero extra detection cost.
+     * or wide shots with small/medium faces (`< 20%` of max image dimension). Closeup selfies
+     * and 0-face photos pay zero extra detection cost.
      */
     fun shouldRunTileScan(
         imageWidth: Int,
@@ -175,13 +255,13 @@ object FaceScanHelper {
         if (fullPassBoxes.isEmpty()) return false
         if (fullPassBoxes.size >= 2) return true
         val maxDim = max(imageWidth, imageHeight).toFloat()
-        return fullPassBoxes.any { max(it.width, it.height) < maxDim * 0.14f }
+        return fullPassBoxes.any { max(it.width, it.height) < maxDim * 0.20f }
     }
 
     /**
      * Generates 5 overlapping ~62%-span tiles (4 corners + center window) so every small face in a
      * group photo — including faces straddling the horizontal/vertical midlines — sits uncut inside
-     * at least one tile before ML Kit's internal detector downscaler runs.
+     * at least one tile before YuNet's input downscaler runs.
      */
     fun computeScanTiles(imageWidth: Int, imageHeight: Int): List<FaceBox2D> {
         if (imageWidth < 600 || imageHeight < 600) return emptyList()
@@ -235,41 +315,55 @@ object FaceScanHelper {
     }
 
     private fun extractCandidate(
-        face: Face,
+        face: DetectedFace,
         offsetX: Int,
         offsetY: Int,
         imageWidth: Int,
         imageHeight: Int,
         fromTile: Boolean
     ): CandidateDetection? {
-        val rawBox = face.boundingBox
-        val left = (rawBox.left + offsetX).coerceIn(0, imageWidth)
-        val top = (rawBox.top + offsetY).coerceIn(0, imageHeight)
-        val right = (rawBox.right + offsetX).coerceIn(0, imageWidth)
-        val bottom = (rawBox.bottom + offsetY).coerceIn(0, imageHeight)
+        val left = (face.box.left.roundToInt() + offsetX).coerceIn(0, imageWidth)
+        val top = (face.box.top.roundToInt() + offsetY).coerceIn(0, imageHeight)
+        val right = (face.box.right.roundToInt() + offsetX).coerceIn(0, imageWidth)
+        val bottom = (face.box.bottom.roundToInt() + offsetY).coerceIn(0, imageHeight)
         val w = right - left
         val h = bottom - top
         if (w < 28 || h < 28) return null
         val aspect = w.toFloat() / h.toFloat()
         if (aspect < 0.55f || aspect > 1.85f) return null
 
-        val yaw = face.headEulerAngleY
-        val pitch = face.headEulerAngleX
-        val roll = face.headEulerAngleZ
+        val yaw = face.yawDeg
+        val pitch = face.pitchDeg
+        val roll = face.rollDeg
         if (abs(yaw) > MAX_YAW_DEG || abs(pitch) > MAX_PITCH_DEG) return null
+        if (abs(yaw) > 42f && face.confidence < STEEP_PROFILE_MIN_CONFIDENCE) return null
 
-        fun pointOf(type: Int): FacePoint? = face.getLandmark(type)?.position?.let {
-            FacePoint(it.x + offsetX, it.y + offsetY)
+        fun offsetPoint(pt: FacePoint): FacePoint = FacePoint(pt.x + offsetX, pt.y + offsetY)
+
+        // YuNetFaceDetector already reports landmarks in viewer perspective
+        // (leftEye/mouthLeft on viewer's left, rightEye/mouthRight on viewer's right).
+        val imageLeftEye = offsetPoint(face.leftEye)
+        val imageRightEye = offsetPoint(face.rightEye)
+        val nose = offsetPoint(face.nose)
+        val imageLeftMouth = offsetPoint(face.mouthLeft)
+        val imageRightMouth = offsetPoint(face.mouthRight)
+
+        if (!areLandmarksGeometricallyValid(
+                left = left.toFloat(),
+                top = top.toFloat(),
+                right = right.toFloat(),
+                bottom = bottom.toFloat(),
+                leftEye = imageLeftEye,
+                rightEye = imageRightEye,
+                nose = nose,
+                mouthLeft = imageLeftMouth,
+                mouthRight = imageRightMouth,
+                yawDeg = yaw,
+                rollDeg = roll
+            )
+        ) {
+            return null
         }
-
-        // ML Kit reports landmarks in the subject's anatomical frame:
-        // subject's RIGHT eye / mouth corner sit on the viewer's LEFT side of the image,
-        // and subject's LEFT eye / mouth corner sit on the viewer's RIGHT side of the image.
-        val imageLeftEye = pointOf(FaceLandmark.RIGHT_EYE)
-        val imageRightEye = pointOf(FaceLandmark.LEFT_EYE)
-        val nose = pointOf(FaceLandmark.NOSE_BASE)
-        val imageLeftMouth = pointOf(FaceLandmark.MOUTH_RIGHT)
-        val imageRightMouth = pointOf(FaceLandmark.MOUTH_LEFT)
 
         val landmarks = DetectedFaceLandmarks(
             leftEye = imageLeftEye,
@@ -282,33 +376,19 @@ object FaceScanHelper {
             rollDeg = roll
         )
 
-        // Precision guard: reject landmarkless pareidolia detections (objects, shadows, walls).
-        // Real faces need >= 2 landmarks for similarity alignment; small faces need >= 3 + an eye.
-        if (landmarks.count < 2) return null
-        if (min(w, h) < 48 && (landmarks.count < 3 || (imageLeftEye == null && imageRightEye == null))) {
-            return null
-        }
-
-        // Anatomical guard on upright faces: eyes must sit above mouth (and nose between them)
-        if (abs(roll) < 35f) {
-            val eyeY = imageLeftEye?.y ?: imageRightEye?.y
-            val mouthY = imageLeftMouth?.y ?: imageRightMouth?.y
-            if (eyeY != null && mouthY != null && eyeY >= mouthY) return null
-            if (eyeY != null && nose != null && eyeY >= nose.y + 4f) return null
-            if (nose != null && mouthY != null && nose.y >= mouthY + 4f) return null
-        }
-
         val poseScore = 1f - (abs(yaw) / MAX_YAW_DEG * 0.55f + abs(pitch) / MAX_PITCH_DEG * 0.45f)
         val sizeBonus = (min(w, h).toFloat() / 90f).coerceIn(0f, 1f) * 0.15f
-        val qualityScore = (poseScore * 0.85f + sizeBonus).coerceIn(0.15f, 1.0f)
-        val rankScore = landmarks.count * 10f + qualityScore * 4f + (if (fromTile) 1.5f else 0f)
+        val confBonus = face.confidence.coerceIn(0f, 1f) * 0.10f
+        val qualityScore = (poseScore * 0.75f + sizeBonus + confBonus).coerceIn(0.15f, 1.0f)
+        val rankScore = face.confidence * 25f + qualityScore * 10f + (if (fromTile) 1.5f else 0f)
 
         return CandidateDetection(
             box = FaceBox2D(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()),
             rect = Rect(left, top, right, bottom),
             landmarks = landmarks,
             qualityScore = qualityScore,
-            rankScore = rankScore
+            rankScore = rankScore,
+            detectionConfidence = face.confidence
         )
     }
 
@@ -320,7 +400,9 @@ object FaceScanHelper {
         database: GalleryDatabase,
         engine: FaceRecognitionEngine,
         clusteringManager: FaceClusteringManager,
-        detector: FaceDetector? = null
+        detector: YuNetFaceDetector? = null,
+        isVideo: Boolean = false,
+        durationMs: Long? = null
     ): Int = withContext(Dispatchers.IO) {
         if (!FaceRecognitionEngine.isSupported() || !engine.isModelDownloaded()) {
             return@withContext 0
@@ -328,40 +410,81 @@ object FaceScanHelper {
         engine.loadModel()
 
         val faceDao = database.faceDao()
-        val ownDetector = detector == null
-        val activeDetector = detector ?: FaceDetection.getClient(createDetectorOptions())
-
-        val faceCropDir = getFaceCropDir(context)
-        val sampledBitmap = decodeSampledBitmap(context, filePath, uri, MAX_THUMBNAIL_DIM)
-        if (sampledBitmap == null || sampledBitmap.isRecycled || sampledBitmap.width < 24 || sampledBitmap.height < 24) {
-            faceDao.insertFaceStatus(
-                MediaFaceStatusEntity(
-                    mediaId = mediaId,
-                    faceCount = 0,
-                    scannedAt = System.currentTimeMillis()
-                )
-            )
-            if (sampledBitmap != null && !sampledBitmap.isRecycled) {
-                sampledBitmap.recycle()
-            }
-            if (ownDetector) {
-                runCatching { activeDetector.close() }
-            }
+        val activeDetector = detector ?: YuNetFaceDetector.getInstance(context)
+        if (!activeDetector.loadModel()) {
+            Log.w(TAG, "YuNet face detector failed to initialize. Skipping mediaId $mediaId without marking as scanned.")
             return@withContext 0
         }
 
-        try {
+        val faceCropDir = getFaceCropDir(context)
+        if (isVideo) {
+            scanSingleVideo(
+                context = context,
+                mediaId = mediaId,
+                filePath = filePath,
+                uri = uri,
+                durationMs = durationMs,
+                faceDao = faceDao,
+                faceCropDir = faceCropDir,
+                engine = engine,
+                clusteringManager = clusteringManager,
+                activeDetector = activeDetector
+            )
+        } else {
+            scanSingleImage(
+                context = context,
+                mediaId = mediaId,
+                filePath = filePath,
+                uri = uri,
+                faceDao = faceDao,
+                faceCropDir = faceCropDir,
+                engine = engine,
+                clusteringManager = clusteringManager,
+                activeDetector = activeDetector
+            )
+        }
+    }
+
+    private suspend fun scanSingleImage(
+        context: Context,
+        mediaId: Long,
+        filePath: String,
+        uri: Uri,
+        faceDao: FaceDao,
+        faceCropDir: File,
+        engine: FaceRecognitionEngine,
+        clusteringManager: FaceClusteringManager,
+        activeDetector: YuNetFaceDetector
+    ): Int {
+        val sampledBitmap = when (val decodeOutcome = decodeSampledBitmapWithOutcome(context, filePath, uri, MAX_THUMBNAIL_DIM)) {
+            is SampledDecodeOutcome.Success -> decodeOutcome.bitmap
+            SampledDecodeOutcome.PermanentFailure -> {
+                markMediaScannedEmpty(faceDao, mediaId)
+                return 0
+            }
+            is SampledDecodeOutcome.TransientFailure -> {
+                Log.w(TAG, "Transient decode failure for media $mediaId (${decodeOutcome.reason}); skipping without marking empty.")
+                return 0
+            }
+        }
+        if (sampledBitmap.isRecycled || sampledBitmap.width < 24 || sampledBitmap.height < 24) {
+            markMediaScannedEmpty(faceDao, mediaId)
+            if (!sampledBitmap.isRecycled) {
+                sampledBitmap.recycle()
+            }
+            return 0
+        }
+
+        return try {
             val imgW = sampledBitmap.width
             val imgH = sampledBitmap.height
             val rawCandidates = ArrayList<CandidateDetection>()
 
             // 1. Full-frame pass
-            val fullInput = InputImage.fromBitmap(sampledBitmap, 0)
-            val fullDetected = Tasks.await(activeDetector.process(fullInput))
+            val fullDetected = activeDetector.detect(sampledBitmap)
             val fullBoxes = ArrayList<FaceBox2D>(fullDetected.size)
             for (face in fullDetected) {
-                val b = face.boundingBox
-                fullBoxes += FaceBox2D(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+                fullBoxes += face.box
                 extractCandidate(face, 0, 0, imgW, imgH, fromTile = false)?.let { rawCandidates += it }
             }
 
@@ -383,7 +506,11 @@ object FaceScanHelper {
                     } ?: continue
 
                     try {
-                        val tileFaces = Tasks.await(activeDetector.process(InputImage.fromBitmap(tileBitmap, 0)))
+                        val tileFaces = activeDetector.detect(
+                            bitmap = tileBitmap,
+                            scoreThreshold = TILE_SCORE_THRESHOLD,
+                            enableCloseupFallback = false
+                        )
                         for (face in tileFaces) {
                             extractCandidate(face, tx, ty, imgW, imgH, fromTile = true)?.let {
                                 rawCandidates += it
@@ -402,181 +529,466 @@ object FaceScanHelper {
             ).map { rawCandidates[it.index] }
                 .sortedByDescending { it.qualityScore }
 
-            // Track existing FaceEntity rows on this mediaId so rescans upgrade embeddings and
-            // add newly found group faces without creating duplicates or losing manual tags.
-            val remainingExisting = faceDao.getFacesByMediaId(mediaId).toMutableList()
-            val usedPersonIdsInMedia = HashSet<Long>()
-            for (existing in remainingExisting) {
-                existing.personId?.let { usedPersonIdsInMedia.add(it) }
-            }
-
-            var savedFaceCount = 0
-            for ((faceIndex, det) in deduplicated.withIndex()) {
+            val observations = ArrayList<PreparedFaceObservation>(deduplicated.size)
+            for (det in deduplicated) {
                 if (sampledBitmap.isRecycled) break
                 val box = det.rect
-
                 val aligned112: Bitmap = FaceNormalizer.alignFacePoseAware(sampledBitmap, det.landmarks)
                     ?: continue
                 if (aligned112.isRecycled) continue
 
-                try {
-                    if (!isAlignedFaceCropUsable(aligned112)) continue
-                    val embedding = engine.extractEmbedding(aligned112) ?: continue
-
-                    val normBboxLeft = (box.left.toFloat() / imgW).coerceIn(0f, 1f)
-                    val normBboxTop = (box.top.toFloat() / imgH).coerceIn(0f, 1f)
-                    val normBboxRight = (box.right.toFloat() / imgW).coerceIn(0f, 1f)
-                    val normBboxBottom = (box.bottom.toFloat() / imgH).coerceIn(0f, 1f)
-                    val normCandidateBox = FaceBox2D(normBboxLeft, normBboxTop, normBboxRight, normBboxBottom)
-
-                    // Match against existing stored faces on this mediaId (if rescanning)
-                    val matchedExisting: FaceEntity? = remainingExisting
-                        .map { ex ->
-                            val exBox = FaceBox2D(ex.bboxLeft, ex.bboxTop, ex.bboxRight, ex.bboxBottom)
-                            ex to max(normCandidateBox.iou(exBox), normCandidateBox.ioMin(exBox) * 0.8f)
-                        }
-                        .filter { (_, overlap) -> overlap >= 0.40f }
-                        .maxByOrNull { it.second }
-                        ?.first
-
-                    if (matchedExisting != null) {
-                        remainingExisting.remove(matchedExisting)
+                val embedding = try {
+                    if (!isAlignedFaceCropUsable(aligned112)) null else engine.extractEmbedding(aligned112)
+                } finally {
+                    if (aligned112 !== sampledBitmap && !aligned112.isRecycled) {
+                        aligned112.recycle()
                     }
+                } ?: continue
 
-                    // Drop recurring false detections previously marked "Not a face"
-                    // (never touches detections already assigned to a person).
-                    if (matchedExisting?.personId == null && clusteringManager.isIgnoredFace(embedding)) {
-                        if (matchedExisting != null) {
-                            faceDao.deleteFaceById(matchedExisting.id)
-                        }
-                        continue
-                    }
-
-                    val existingCropValid = matchedExisting?.cropCachePath?.let { File(it).exists() } == true
-                    val cropFile = if (existingCropValid) {
-                        File(matchedExisting!!.cropCachePath!!)
-                    } else {
-                        val target = File(faceCropDir, "face_${mediaId}_${faceIndex}_${System.nanoTime() and 0xFFFF}.webp")
+                observations += PreparedFaceObservation(
+                    normLeft = (box.left.toFloat() / imgW).coerceIn(0f, 1f),
+                    normTop = (box.top.toFloat() / imgH).coerceIn(0f, 1f),
+                    normRight = (box.right.toFloat() / imgW).coerceIn(0f, 1f),
+                    normBottom = (box.bottom.toFloat() / imgH).coerceIn(0f, 1f),
+                    qualityScore = det.qualityScore,
+                    allowImmediatePromotion = det.detectionConfidence >= NEW_CLUSTER_PROMOTION_CONFIDENCE,
+                    embedding = embedding,
+                    writeCrop = { target ->
                         val avatarBitmap = extractNaturalPortraitCrop(sampledBitmap, box, 160)
                         try {
-                            FileOutputStream(target).use { out ->
-                                avatarBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, out)
-                            }
+                            writeWebpCrop(avatarBitmap, target)
                         } finally {
                             if (avatarBitmap !== sampledBitmap && !avatarBitmap.isRecycled) {
                                 avatarBitmap.recycle()
                             }
                         }
-                        target
                     }
-
-                    if (matchedExisting != null && matchedExisting.personId != null) {
-                        faceDao.updateFace(
-                            matchedExisting.copy(
-                                bboxLeft = normBboxLeft,
-                                bboxTop = normBboxTop,
-                                bboxRight = normBboxRight,
-                                bboxBottom = normBboxBottom,
-                                qualityScore = det.qualityScore,
-                                cropCachePath = cropFile.absolutePath,
-                                embedding = embedding
-                            )
-                        )
-                        usedPersonIdsInMedia.add(matchedExisting.personId)
-                    } else {
-                        if (matchedExisting != null) {
-                            faceDao.deleteFaceById(matchedExisting.id)
-                        }
-                        val assignedPersonId = clusteringManager.assignFaceToCluster(
-                            mediaId = mediaId,
-                            embedding = embedding,
-                            bboxLeft = normBboxLeft,
-                            bboxTop = normBboxTop,
-                            bboxRight = normBboxRight,
-                            bboxBottom = normBboxBottom,
-                            qualityScore = det.qualityScore,
-                            cropCachePath = cropFile.absolutePath,
-                            excludedPersonIds = usedPersonIdsInMedia
-                        )
-                        usedPersonIdsInMedia.add(assignedPersonId)
-                    }
-                    savedFaceCount++
-                } finally {
-                    if (aligned112 !== sampledBitmap && !aligned112.isRecycled) {
-                        aligned112.recycle()
-                    }
-                }
-            }
-
-            // Auto-prune unmatched stale detections that failed the stricter landmark/lighting guards
-            // ONLY when unassigned or belonging to an unnamed, non-favorited, non-hidden cluster.
-            // Named, favorited, and hidden people are never modified.
-            var retainedExistingCount = 0
-            var prunedAnyStale = false
-            for (stale in remainingExisting) {
-                val ownerId = stale.personId
-                val owner = if (ownerId != null) faceDao.getPersonById(ownerId) else null
-                val canPrune = ownerId == null || owner == null ||
-                    (owner.name.isNullOrBlank() && !owner.isFavorite && !owner.isHidden)
-                if (canPrune) {
-                    faceDao.deleteFaceById(stale.id)
-                    stale.cropCachePath?.takeIf { it.isNotBlank() && it != owner?.coverCropPath }?.let { path ->
-                        runCatching { File(path).takeIf { f -> f.exists() }?.delete() }
-                    }
-                    if (owner != null) {
-                        val remainingForOwner = faceDao.countDistinctMediaForPerson(owner.id)
-                        if (remainingForOwner == 0) {
-                            faceDao.deleteMergeSuggestionsForPerson(owner.id)
-                            faceDao.deletePerson(owner.id)
-                            owner.coverCropPath?.takeIf { it.isNotBlank() }?.let { path ->
-                                runCatching { File(path).takeIf { f -> f.exists() }?.delete() }
-                            }
-                        } else {
-                            faceDao.updatePersonFaceCount(owner.id, remainingForOwner)
-                        }
-                    }
-                    prunedAnyStale = true
-                } else {
-                    retainedExistingCount++
-                }
-            }
-            if (prunedAnyStale) {
-                clusteringManager.invalidateCache()
-            }
-
-            val totalFacesForMedia = savedFaceCount + retainedExistingCount
-            faceDao.insertFaceStatus(
-                MediaFaceStatusEntity(
-                    mediaId = mediaId,
-                    faceCount = totalFacesForMedia,
-                    scannedAt = System.currentTimeMillis()
                 )
+            }
+
+            persistMediaFaces(
+                mediaId = mediaId,
+                observations = observations,
+                faceDao = faceDao,
+                faceCropDir = faceCropDir,
+                clusteringManager = clusteringManager
             )
-            totalFacesForMedia
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
-            val isMlKitUnavailable = e is com.google.mlkit.common.MlKitException &&
-                e.errorCode == com.google.mlkit.common.MlKitException.UNAVAILABLE
-            if (isMlKitUnavailable) {
-                Log.w(TAG, "ML Kit Face module is still downloading or unavailable. Skipping mediaId $mediaId without marking as scanned.")
-                return@withContext 0
+            if (isTransientScanFailure(e)) {
+                Log.w(TAG, "Transient error scanning faces for media $mediaId: ${e.message}")
+            } else {
+                Log.w(TAG, "Error scanning faces for media $mediaId: ${e.message}")
+                markMediaScannedEmpty(faceDao, mediaId)
             }
-            Log.w(TAG, "Error scanning faces for media $mediaId: ${e.message}")
-            faceDao.insertFaceStatus(
-                MediaFaceStatusEntity(
-                    mediaId = mediaId,
-                    faceCount = 0,
-                    scannedAt = System.currentTimeMillis()
-                )
-            )
             0
         } finally {
             if (!sampledBitmap.isRecycled) {
                 sampledBitmap.recycle()
             }
-            if (ownDetector) {
-                runCatching { activeDetector.close() }
+        }
+    }
+
+    private suspend fun scanSingleVideo(
+        context: Context,
+        mediaId: Long,
+        filePath: String,
+        uri: Uri,
+        durationMs: Long?,
+        faceDao: FaceDao,
+        faceCropDir: File,
+        engine: FaceRecognitionEngine,
+        clusteringManager: FaceClusteringManager,
+        activeDetector: YuNetFaceDetector
+    ): Int {
+        if (durationMs != null && durationMs > MAX_VIDEO_DURATION_MS) {
+            markMediaScannedEmpty(faceDao, mediaId)
+            return 0
+        }
+
+        val retriever = MediaMetadataRetriever()
+        val capturedCrops = ArrayList<Bitmap>()
+        return try {
+            val opened = try {
+                if (filePath.isNotBlank() && File(filePath).canRead()) {
+                    retriever.setDataSource(filePath)
+                    true
+                } else {
+                    false
+                }
+            } catch (_: Throwable) {
+                false
+            } || try {
+                retriever.setDataSource(context, uri)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+
+            if (!opened) {
+                markMediaScannedEmpty(faceDao, mediaId)
+                return 0
+            }
+
+            val resolvedDurationMs = durationMs
+                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                ?: 0L
+            val timestampsUs = computeVideoSampleTimestampsUs(resolvedDurationMs)
+            if (timestampsUs.isEmpty()) {
+                markMediaScannedEmpty(faceDao, mediaId)
+                return 0
+            }
+
+            data class VideoCandidate(
+                val normLeft: Float,
+                val normTop: Float,
+                val normRight: Float,
+                val normBottom: Float,
+                val qualityScore: Float,
+                val embedding: FloatArray,
+                val avatarCrop: Bitmap
+            )
+
+            val allCandidates = ArrayList<VideoCandidate>()
+            for (tsUs in timestampsUs) {
+                val frame = extractVideoKeyframe(retriever, tsUs) ?: continue
+                try {
+                    if (frame.isRecycled || frame.width < 24 || frame.height < 24) continue
+                    val frameW = frame.width
+                    val frameH = frame.height
+                    val detected = activeDetector.detect(
+                        bitmap = frame,
+                        enableCloseupFallback = false
+                    )
+                    if (detected.isEmpty()) continue
+
+                    val frameCandidates = ArrayList<CandidateDetection>(detected.size)
+                    for (face in detected) {
+                        extractCandidate(face, 0, 0, frameW, frameH, fromTile = false)?.let {
+                            frameCandidates += it
+                        }
+                    }
+                    val dedupFrame = deduplicateRankedBoxes(
+                        frameCandidates.mapIndexed { idx, c -> RankedFaceBox(idx, c.box, c.rankScore) }
+                    ).map { frameCandidates[it.index] }
+
+                    for (det in dedupFrame) {
+                        val aligned112 = FaceNormalizer.alignFacePoseAware(frame, det.landmarks) ?: continue
+                        val embedding = try {
+                            if (aligned112.isRecycled || !isAlignedFaceCropUsable(aligned112)) null
+                            else engine.extractEmbedding(aligned112)
+                        } finally {
+                            if (aligned112 !== frame && !aligned112.isRecycled) {
+                                aligned112.recycle()
+                            }
+                        } ?: continue
+
+                        val box = det.rect
+                        val avatarCrop = extractNaturalPortraitCrop(frame, box, 160)
+                        capturedCrops += avatarCrop
+                        allCandidates += VideoCandidate(
+                            normLeft = (box.left.toFloat() / frameW).coerceIn(0f, 1f),
+                            normTop = (box.top.toFloat() / frameH).coerceIn(0f, 1f),
+                            normRight = (box.right.toFloat() / frameW).coerceIn(0f, 1f),
+                            normBottom = (box.bottom.toFloat() / frameH).coerceIn(0f, 1f),
+                            qualityScore = det.qualityScore,
+                            embedding = embedding,
+                            avatarCrop = avatarCrop
+                        )
+                    }
+                } finally {
+                    if (!frame.isRecycled) {
+                        frame.recycle()
+                    }
+                }
+            }
+
+            if (allCandidates.isEmpty()) {
+                return persistMediaFaces(
+                    mediaId = mediaId,
+                    observations = emptyList(),
+                    faceDao = faceDao,
+                    faceCropDir = faceCropDir,
+                    clusteringManager = clusteringManager
+                )
+            }
+
+            val keptIndices = selectDistinctVideoFaceIndices(
+                allCandidates.map { VideoFaceSample(it.embedding, it.qualityScore) }
+            )
+            val keptSet = keptIndices.toHashSet()
+            for (i in allCandidates.indices) {
+                if (i !in keptSet && !allCandidates[i].avatarCrop.isRecycled) {
+                    allCandidates[i].avatarCrop.recycle()
+                }
+            }
+
+            // Video detections never promote a 1-frame motion-blurred sighting into a standalone
+            // person cluster immediately; they join existing clusters or queue for corroboration.
+            val observations = keptIndices.map { idx ->
+                val c = allCandidates[idx]
+                PreparedFaceObservation(
+                    normLeft = c.normLeft,
+                    normTop = c.normTop,
+                    normRight = c.normRight,
+                    normBottom = c.normBottom,
+                    qualityScore = c.qualityScore,
+                    allowImmediatePromotion = false,
+                    embedding = c.embedding,
+                    writeCrop = { target -> writeWebpCrop(c.avatarCrop, target) }
+                )
+            }
+
+            persistMediaFaces(
+                mediaId = mediaId,
+                observations = observations,
+                faceDao = faceDao,
+                faceCropDir = faceCropDir,
+                clusteringManager = clusteringManager
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            if (isTransientScanFailure(e)) {
+                Log.w(TAG, "Transient error scanning video faces for media $mediaId: ${e.message}")
+            } else {
+                Log.w(TAG, "Error scanning video faces for media $mediaId: ${e.message}")
+                markMediaScannedEmpty(faceDao, mediaId)
+            }
+            0
+        } finally {
+            for (crop in capturedCrops) {
+                if (!crop.isRecycled) {
+                    crop.recycle()
+                }
+            }
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun extractVideoKeyframe(retriever: MediaMetadataRetriever, tsUs: Long): Bitmap? {
+        val rawFrame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(
+                tsUs,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                VIDEO_FRAME_MAX_DIM,
+                VIDEO_FRAME_MAX_DIM
+            )
+        } else {
+            retriever.getFrameAtTime(tsUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        } ?: return null
+
+        if (rawFrame.config != Bitmap.Config.HARDWARE) {
+            return rawFrame
+        }
+        return try {
+            rawFrame.copy(Bitmap.Config.ARGB_8888, false)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (!rawFrame.isRecycled) {
+                rawFrame.recycle()
             }
         }
+    }
+
+    private fun writeWebpCrop(avatarBitmap: Bitmap, target: File) {
+        FileOutputStream(target).use { out ->
+            avatarBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, out)
+        }
+    }
+
+    private suspend fun markMediaScannedEmpty(faceDao: FaceDao, mediaId: Long) {
+        faceDao.insertFaceStatus(
+            MediaFaceStatusEntity(
+                mediaId = mediaId,
+                faceCount = 0,
+                scannedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    private suspend fun persistMediaFaces(
+        mediaId: Long,
+        observations: List<PreparedFaceObservation>,
+        faceDao: FaceDao,
+        faceCropDir: File,
+        clusteringManager: FaceClusteringManager
+    ): Int {
+        // Track existing FaceEntity rows on this mediaId so rescans upgrade embeddings and
+        // add newly found group faces without creating duplicates or losing manual tags.
+        val remainingExisting = faceDao.getFacesByMediaId(mediaId).toMutableList()
+        val usedPersonIdsInMedia = HashSet<Long>()
+        for (existing in remainingExisting) {
+            existing.personId?.let { usedPersonIdsInMedia.add(it) }
+        }
+
+        var savedFaceCount = 0
+        for ((faceIndex, obs) in observations.withIndex()) {
+            val normCandidateBox = FaceBox2D(obs.normLeft, obs.normTop, obs.normRight, obs.normBottom)
+
+            // Match against existing stored faces on this mediaId (if rescanning)
+            val matchedExisting: FaceEntity? = remainingExisting
+                .map { ex ->
+                    val exBox = FaceBox2D(ex.bboxLeft, ex.bboxTop, ex.bboxRight, ex.bboxBottom)
+                    ex to max(normCandidateBox.iou(exBox), normCandidateBox.ioMin(exBox) * 0.8f)
+                }
+                .filter { (_, overlap) -> overlap >= 0.40f }
+                .maxByOrNull { it.second }
+                ?.first
+
+            if (matchedExisting != null) {
+                remainingExisting.remove(matchedExisting)
+            }
+
+            // Drop recurring false detections previously marked "Not a face"
+            // (never touches detections already assigned to a person).
+            if (matchedExisting?.personId == null && clusteringManager.isIgnoredFace(obs.embedding)) {
+                if (matchedExisting != null) {
+                    faceDao.deleteFaceById(matchedExisting.id)
+                }
+                continue
+            }
+
+            val existingCropValid = matchedExisting?.cropCachePath?.let { File(it).exists() } == true
+            val cropFile = if (existingCropValid) {
+                File(matchedExisting!!.cropCachePath!!)
+            } else {
+                val target = File(faceCropDir, "face_${mediaId}_${faceIndex}_${System.nanoTime() and 0xFFFF}.webp")
+                obs.writeCrop(target)
+                target
+            }
+
+            if (matchedExisting != null && matchedExisting.personId != null) {
+                faceDao.updateFace(
+                    matchedExisting.copy(
+                        bboxLeft = obs.normLeft,
+                        bboxTop = obs.normTop,
+                        bboxRight = obs.normRight,
+                        bboxBottom = obs.normBottom,
+                        qualityScore = obs.qualityScore,
+                        cropCachePath = cropFile.absolutePath,
+                        embedding = obs.embedding
+                    )
+                )
+                usedPersonIdsInMedia.add(matchedExisting.personId)
+            } else {
+                if (matchedExisting != null) {
+                    faceDao.deleteFaceById(matchedExisting.id)
+                }
+                val assignedPersonId = clusteringManager.assignFaceToCluster(
+                    mediaId = mediaId,
+                    embedding = obs.embedding,
+                    bboxLeft = obs.normLeft,
+                    bboxTop = obs.normTop,
+                    bboxRight = obs.normRight,
+                    bboxBottom = obs.normBottom,
+                    qualityScore = obs.qualityScore,
+                    cropCachePath = cropFile.absolutePath,
+                    excludedPersonIds = usedPersonIdsInMedia,
+                    allowImmediatePromotion = obs.allowImmediatePromotion
+                )
+                usedPersonIdsInMedia.add(assignedPersonId)
+            }
+            savedFaceCount++
+        }
+
+        // Auto-prune unmatched stale detections that failed the stricter landmark/lighting guards
+        // ONLY when unassigned or belonging to an unnamed, non-favorited, non-hidden cluster.
+        // Named, favorited, and hidden people are never modified.
+        var retainedExistingCount = 0
+        var prunedAnyStale = false
+        for (stale in remainingExisting) {
+            val ownerId = stale.personId
+            val owner = if (ownerId != null) faceDao.getPersonById(ownerId) else null
+            val canPrune = ownerId == null || owner == null ||
+                (owner.name.isNullOrBlank() && !owner.isFavorite && !owner.isHidden)
+            if (canPrune) {
+                faceDao.deleteFaceById(stale.id)
+                stale.cropCachePath?.takeIf { it.isNotBlank() && it != owner?.coverCropPath }?.let { path ->
+                    runCatching { File(path).takeIf { f -> f.exists() }?.delete() }
+                }
+                if (owner != null) {
+                    val remainingForOwner = faceDao.countDistinctMediaForPerson(owner.id)
+                    if (remainingForOwner == 0) {
+                        faceDao.deleteMergeSuggestionsForPerson(owner.id)
+                        faceDao.deletePerson(owner.id)
+                        owner.coverCropPath?.takeIf { it.isNotBlank() }?.let { path ->
+                            runCatching { File(path).takeIf { f -> f.exists() }?.delete() }
+                        }
+                    } else {
+                        faceDao.updatePersonFaceCount(owner.id, remainingForOwner)
+                    }
+                }
+                prunedAnyStale = true
+            } else {
+                retainedExistingCount++
+            }
+        }
+        if (prunedAnyStale) {
+            clusteringManager.invalidateCache()
+        }
+
+        val totalFacesForMedia = savedFaceCount + retainedExistingCount
+        faceDao.insertFaceStatus(
+            MediaFaceStatusEntity(
+                mediaId = mediaId,
+                faceCount = totalFacesForMedia,
+                scannedAt = System.currentTimeMillis()
+            )
+        )
+        return totalFacesForMedia
+    }
+
+    /**
+     * Pure JVM-testable facial landmark & proportion guard that rejects back-of-head silhouettes,
+     * pareidolia patterns, and collapsed landmark predictions before embedding extraction.
+     */
+    fun areLandmarksGeometricallyValid(
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        leftEye: FacePoint,
+        rightEye: FacePoint,
+        nose: FacePoint,
+        mouthLeft: FacePoint,
+        mouthRight: FacePoint,
+        yawDeg: Float,
+        rollDeg: Float
+    ): Boolean {
+        val w = (right - left).coerceAtLeast(1f)
+        val h = (bottom - top).coerceAtLeast(1f)
+        val padX = w * 0.16f
+        val padY = h * 0.16f
+
+        val pts = listOf(leftEye, rightEye, nose, mouthLeft, mouthRight)
+        val insideCount = pts.count { p ->
+            p.x in (left - padX)..(right + padX) && p.y in (top - padY)..(bottom + padY)
+        }
+        if (insideCount < 3) return false
+
+        val eyeDist = hypot((rightEye.x - leftEye.x).toDouble(), (rightEye.y - leftEye.y).toDouble()).toFloat()
+        val mouthWidth = hypot((mouthRight.x - mouthLeft.x).toDouble(), (mouthRight.y - mouthLeft.y).toDouble()).toFloat()
+        val eyeMidX = (leftEye.x + rightEye.x) * 0.5f
+        val eyeMidY = (leftEye.y + rightEye.y) * 0.5f
+        val mouthMidX = (mouthLeft.x + mouthRight.x) * 0.5f
+        val mouthMidY = (mouthLeft.y + mouthRight.y) * 0.5f
+        val eyeToMouth = hypot((mouthMidX - eyeMidX).toDouble(), (mouthMidY - eyeMidY).toDouble()).toFloat()
+
+        // Collapsed eye-to-mouth span indicates a non-face texture or featureless back of head
+        if (eyeToMouth < 0.13f * h || eyeToMouth > 0.86f * h) return false
+        if (abs(yawDeg) <= 35f && eyeDist < 0.11f * w) return false
+        if (mouthWidth > 0.92f * w) return false
+
+        // Anatomical order on upright faces: eyes above nose, nose above mouth
+        if (abs(rollDeg) < 35f) {
+            if (eyeMidY >= mouthMidY) return false
+            if (eyeMidY >= nose.y + 4f) return false
+            if (nose.y >= mouthMidY + 4f) return false
+        }
+        return true
     }
 
     fun cropFaceBoundingBox(source: Bitmap, box: Rect): Bitmap? {
@@ -709,7 +1121,12 @@ object FaceScanHelper {
         }
     }
 
-    fun decodeSampledBitmap(context: Context, filePath: String, uri: Uri, maxDimension: Int): Bitmap? {
+    private fun decodeSampledBitmapWithOutcome(
+        context: Context,
+        filePath: String,
+        uri: Uri,
+        maxDimension: Int
+    ): SampledDecodeOutcome {
         return try {
             val orientation = readExifOrientation(context, filePath, uri)
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -719,7 +1136,7 @@ object FaceScanHelper {
 
             val origWidth = options.outWidth
             val origHeight = options.outHeight
-            if (origWidth <= 0 || origHeight <= 0) return null
+            if (origWidth <= 0 || origHeight <= 0) return SampledDecodeOutcome.PermanentFailure
 
             var inSampleSize = 1
             val maxOriginal = max(origWidth, origHeight)
@@ -734,11 +1151,30 @@ object FaceScanHelper {
 
             val decoded = openInputStream(context, filePath, uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
-            } ?: return null
+            } ?: return SampledDecodeOutcome.PermanentFailure
 
-            applyExifOrientation(decoded, orientation)
+            SampledDecodeOutcome.Success(applyExifOrientation(decoded, orientation))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: SecurityException) {
+            SampledDecodeOutcome.TransientFailure(e.message ?: "SecurityException")
+        } catch (e: FileNotFoundException) {
+            Log.d(TAG, "File not found decoding $uri: ${e.message}")
+            SampledDecodeOutcome.PermanentFailure
+        } catch (e: IOException) {
+            SampledDecodeOutcome.TransientFailure(e.message ?: "IOException")
+        } catch (oom: OutOfMemoryError) {
+            SampledDecodeOutcome.TransientFailure(oom.message ?: "OutOfMemoryError")
         } catch (_: Exception) {
-            null
+            SampledDecodeOutcome.PermanentFailure
+        }
+    }
+
+    fun decodeSampledBitmap(context: Context, filePath: String, uri: Uri, maxDimension: Int): Bitmap? {
+        return when (val outcome = decodeSampledBitmapWithOutcome(context, filePath, uri, maxDimension)) {
+            is SampledDecodeOutcome.Success -> outcome.bitmap
+            SampledDecodeOutcome.PermanentFailure,
+            is SampledDecodeOutcome.TransientFailure -> null
         }
     }
 }

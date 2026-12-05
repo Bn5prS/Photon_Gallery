@@ -173,9 +173,17 @@ object AiIndexingQueryBuilder {
 
     // Guard against SQLite's 999 host-parameter limit on large bucket sets.
     private const val SQL_IN_CHUNK_SIZE = 400
+    const val MAX_FACE_VIDEO_DURATION_MS = 15L * 60L * 1000L
 
     private const val BASE_MEDIA_PREDICATE =
         "cm.isVideo = 0 " +
+            "AND cm.bucketName IS NOT NULL " +
+            "AND cm.bucketName != 'Trash' " +
+            "AND cm.uriString NOT IN (SELECT originalUri FROM vault_media) " +
+            "AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)"
+
+    private const val FACE_MEDIA_PREDICATE =
+        "(cm.isVideo = 0 OR (cm.isVideo = 1 AND (cm.durationMs IS NULL OR cm.durationMs <= $MAX_FACE_VIDEO_DURATION_MS))) " +
             "AND cm.bucketName IS NOT NULL " +
             "AND cm.bucketName != 'Trash' " +
             "AND cm.uriString NOT IN (SELECT originalUri FROM vault_media) " +
@@ -260,11 +268,16 @@ object AiIndexingQueryBuilder {
             galleryExcluded = galleryExcluded,
             respectGalleryExcluded = config.respectGalleryExcluded
         )
+        val mediaPredicate = if (feature == AiIndexingFeature.FACE_RECOGNITION) {
+            FACE_MEDIA_PREDICATE
+        } else {
+            BASE_MEDIA_PREDICATE
+        }
         return SqlQuerySpec(
             sql = """
                 SELECT COUNT(cm.id)
                 FROM core_media cm
-                WHERE $BASE_MEDIA_PREDICATE
+                WHERE $mediaPredicate
                   AND ${bucketFilter.sql}
             """.trimIndent(),
             args = bucketFilter.args
@@ -322,12 +335,13 @@ object AiIndexingQueryBuilder {
             respectGalleryExcluded = config.respectGalleryExcluded
         )
         val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.id"
-        val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
+        // Always scan crisp still photos before videos so high-quality centroids form first.
+        val orderClause = if (countOnly) "" else "\nORDER BY cm.isVideo ASC, cm.dateAdded DESC"
         return SqlQuerySpec(
             sql = """
                 $projection
                 FROM core_media cm
-                WHERE $BASE_MEDIA_PREDICATE
+                WHERE $FACE_MEDIA_PREDICATE
                   AND cm.id NOT IN (SELECT mediaId FROM media_face_status)
                   AND ${bucketFilter.sql}$orderClause
             """.trimIndent(),
@@ -360,6 +374,40 @@ object AiIndexingQueryBuilder {
         )
     }
 
+    /**
+     * Selects eligible photos that already have non-empty `image_fts` text (`is_indexed_ocr = 1`)
+     * but do not yet have persisted `ocr_layouts` boxes (e.g. upgraded from pre-v31 schema),
+     * skipping blank zero-text camera photos so backfill finishes quickly.
+     */
+    fun buildOcrLayoutBackfillQuery(
+        countOnly: Boolean,
+        config: AiIndexingFolderConfig,
+        galleryExcluded: Set<String>
+    ): SqlQuerySpec {
+        val bucketFilter = buildBucketInclusionCondition(
+            alias = "cm",
+            rule = config.ruleFor(AiIndexingFeature.OCR_TEXT),
+            galleryExcluded = galleryExcluded,
+            respectGalleryExcluded = config.respectGalleryExcluded
+        )
+        val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.*"
+        val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
+        return SqlQuerySpec(
+            sql = """
+                $projection
+                FROM core_media cm
+                WHERE $BASE_MEDIA_PREDICATE
+                  AND cm.is_indexed_ocr = 1
+                  AND CAST(cm.id AS TEXT) IN (
+                      SELECT mediaId FROM image_fts WHERE length(trim(extractedText)) > 0
+                  )
+                  AND cm.id NOT IN (SELECT mediaId FROM ocr_layouts)
+                  AND ${bucketFilter.sql}$orderClause
+            """.trimIndent(),
+            args = bucketFilter.args
+        )
+    }
+
     fun buildExcludedMediaIdsForCleanupQuery(
         feature: AiIndexingFeature,
         config: AiIndexingFolderConfig,
@@ -379,12 +427,12 @@ object AiIndexingQueryBuilder {
             AiIndexingFeature.OCR_TEXT ->
                 "(cm.is_indexed_ocr = 1 OR cm.id IN (SELECT mediaId FROM document_classifications) OR CAST(cm.id AS TEXT) IN (SELECT mediaId FROM image_fts))"
         }
+        val mediaTypeClause = if (feature == AiIndexingFeature.FACE_RECOGNITION) "" else "cm.isVideo = 0 AND "
         return SqlQuerySpec(
             sql = """
                 SELECT cm.id
                 FROM core_media cm
-                WHERE cm.isVideo = 0
-                  AND ${exclusion.sql}
+                WHERE ${mediaTypeClause}${exclusion.sql}
                   AND $indexedPredicate
             """.trimIndent(),
             args = exclusion.args

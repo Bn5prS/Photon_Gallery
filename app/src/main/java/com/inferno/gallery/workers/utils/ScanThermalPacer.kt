@@ -21,7 +21,8 @@ class ScanThermalPacer(
     private val context: Context,
     private val workerTag: String,
     private val batchSize: Int = 50,
-    private val cooldownMs: Long = 4000L
+    private val cooldownMs: Long = 4000L,
+    private val interItemYieldMs: Long = INTER_ITEM_YIELD_MS
 ) {
     companion object {
         private const val TAG = "ScanThermalPacer"
@@ -33,7 +34,7 @@ class ScanThermalPacer(
 
     /**
      * Called by workers after finishing each image.
-     * Enforces the 50-image cooldown and micro-yield.
+     * Enforces the batch cooldown and micro-yield.
      */
     suspend fun recordItemAndThrottle(isStopped: () -> Boolean) {
         if (isStopped()) return
@@ -41,8 +42,8 @@ class ScanThermalPacer(
         itemsInCurrentBatch++
         totalProcessedInSession++
 
-        // 1. Mandatory 50-image cooldown
-        if (itemsInCurrentBatch >= batchSize) {
+        // 1. Periodic cooldown
+        if (cooldownMs > 0L && itemsInCurrentBatch >= batchSize) {
             Log.i(
                 TAG,
                 "[$workerTag] Completed batch of $itemsInCurrentBatch images (Total processed: $totalProcessedInSession). " +
@@ -61,6 +62,8 @@ class ScanThermalPacer(
         }
 
         // 2. Inter-item micro yield to keep thread scheduler and UI smooth
-        delay(INTER_ITEM_YIELD_MS)
+        if (interItemYieldMs > 0L) {
+            delay(interItemYieldMs)
+        }
     }
 }

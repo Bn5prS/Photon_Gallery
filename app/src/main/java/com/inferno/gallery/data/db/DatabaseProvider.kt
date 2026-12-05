@@ -466,6 +466,32 @@ object DatabaseProvider {
                 }
             }
 
+            val MIGRATION_30_31 = object : androidx.room.migration.Migration(30, 31) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS ocr_layouts (
+                            mediaId INTEGER NOT NULL PRIMARY KEY,
+                            dateModified INTEGER NOT NULL,
+                            imageWidth INTEGER NOT NULL,
+                            imageHeight INTEGER NOT NULL,
+                            layoutBlob BLOB NOT NULL,
+                            updatedAtMs INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
+                        END;
+                        """.trimIndent()
+                    )
+                }
+            }
+
             val instance = Room.databaseBuilder(
                 context.applicationContext,
                 GalleryDatabase::class.java,
@@ -478,7 +504,8 @@ object DatabaseProvider {
                 MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
                 MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_22_24,
                 MIGRATION_24_25, MIGRATION_23_25, MIGRATION_22_25, MIGRATION_25_26,
-                MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30
+                MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
+                MIGRATION_30_31
             )
             .fallbackToDestructiveMigrationOnDowngrade(true)
             .fallbackToDestructiveMigration(true)
@@ -552,6 +579,28 @@ object DatabaseProvider {
                         END;
                         """.trimIndent()
                     )
+
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS ocr_layouts (
+                            mediaId INTEGER NOT NULL PRIMARY KEY,
+                            dateModified INTEGER NOT NULL,
+                            imageWidth INTEGER NOT NULL,
+                            imageHeight INTEGER NOT NULL,
+                            layoutBlob BLOB NOT NULL,
+                            updatedAtMs INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
+                        END;
+                        """.trimIndent()
+                    )
                 }
 
                 override fun onOpen(db: SupportSQLiteDatabase) {
@@ -622,6 +671,28 @@ object DatabaseProvider {
                         AFTER DELETE ON core_media
                         BEGIN
                             DELETE FROM document_classifications WHERE mediaId = old.id;
+                        END;
+                        """.trimIndent()
+                    )
+
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS ocr_layouts (
+                            mediaId INTEGER NOT NULL PRIMARY KEY,
+                            dateModified INTEGER NOT NULL,
+                            imageWidth INTEGER NOT NULL,
+                            imageHeight INTEGER NOT NULL,
+                            layoutBlob BLOB NOT NULL,
+                            updatedAtMs INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
                         END;
                         """.trimIndent()
                     )
@@ -769,6 +840,90 @@ object DatabaseProvider {
             rawDb.execSQL(
                 "DELETE FROM image_fts WHERE mediaId IN ($placeholders)",
                 chunk.map { it.toString() }.toTypedArray()
+            )
+        }
+    }
+
+    suspend fun hasFtsText(
+        db: GalleryDatabase,
+        mediaId: Long
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            db.openHelper.readableDatabase.query(
+                "SELECT 1 FROM image_fts WHERE mediaId = ? AND length(trim(extractedText)) > 0 LIMIT 1",
+                arrayOf(mediaId.toString())
+            ).use { cursor ->
+                cursor.moveToFirst()
+            }
+        }.getOrDefault(false)
+    }
+
+    data class OcrCacheLookup(
+        val cachedResult: com.inferno.gallery.data.ai.OcrResult?,
+        val isOcrIndexed: Boolean,
+        val hasSearchableText: Boolean
+    )
+
+    suspend fun lookupOcrCacheState(
+        db: GalleryDatabase,
+        mediaId: Long,
+        expectedDateModified: Long
+    ): OcrCacheLookup = withContext(Dispatchers.IO) {
+        val cached = getCachedOcrResult(db, mediaId, expectedDateModified)
+        if (cached != null) {
+            return@withContext OcrCacheLookup(
+                cachedResult = cached,
+                isOcrIndexed = true,
+                hasSearchableText = cached.lines.isNotEmpty()
+            )
+        }
+        val isIndexed = runCatching {
+            db.openHelper.readableDatabase.query(
+                "SELECT is_indexed_ocr FROM core_media WHERE id = ? LIMIT 1",
+                arrayOf(mediaId.toString())
+            ).use { cursor ->
+                cursor.moveToFirst() && cursor.getInt(0) != 0
+            }
+        }.getOrDefault(false)
+        val hasText = if (isIndexed) hasFtsText(db, mediaId) else false
+        OcrCacheLookup(
+            cachedResult = null,
+            isOcrIndexed = isIndexed,
+            hasSearchableText = hasText
+        )
+    }
+
+    suspend fun getCachedOcrResult(
+        db: GalleryDatabase,
+        mediaId: Long,
+        expectedDateModified: Long
+    ): com.inferno.gallery.data.ai.OcrResult? = withContext(Dispatchers.IO) {
+        val entity = runCatching { db.ocrLayoutDao().getLayout(mediaId) }.getOrNull()
+            ?: return@withContext null
+        if (entity.dateModified != expectedDateModified) return@withContext null
+        com.inferno.gallery.data.ai.OcrResultCodec.decodeResult(
+            imageWidth = entity.imageWidth,
+            imageHeight = entity.imageHeight,
+            blob = entity.layoutBlob
+        )
+    }
+
+    suspend fun saveCachedOcrResult(
+        db: GalleryDatabase,
+        mediaId: Long,
+        dateModified: Long,
+        result: com.inferno.gallery.data.ai.OcrResult
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            val blob = com.inferno.gallery.data.ai.OcrResultCodec.encodeLines(result.lines)
+            db.ocrLayoutDao().upsertLayout(
+                OcrLayoutEntity(
+                    mediaId = mediaId,
+                    dateModified = dateModified,
+                    imageWidth = result.imageWidth,
+                    imageHeight = result.imageHeight,
+                    layoutBlob = blob
+                )
             )
         }
     }

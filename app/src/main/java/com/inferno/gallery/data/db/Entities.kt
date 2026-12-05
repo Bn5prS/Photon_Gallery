@@ -133,3 +133,38 @@ data class DocumentClassificationEntity(
     val category: String
 )
 
+/**
+ * Persists serialized OCR line/word bounding geometry per indexed media item so fullscreen text
+ * selection and search-term highlight overlays open immediately without re-running PP-OCRv5.
+ */
+@Entity(tableName = "ocr_layouts")
+data class OcrLayoutEntity(
+    @PrimaryKey val mediaId: Long,
+    val dateModified: Long,
+    val imageWidth: Int,
+    val imageHeight: Int,
+    val layoutBlob: ByteArray,
+    val updatedAtMs: Long = System.currentTimeMillis()
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is OcrLayoutEntity) return false
+        return mediaId == other.mediaId &&
+            dateModified == other.dateModified &&
+            imageWidth == other.imageWidth &&
+            imageHeight == other.imageHeight &&
+            updatedAtMs == other.updatedAtMs &&
+            layoutBlob.contentEquals(other.layoutBlob)
+    }
+
+    override fun hashCode(): Int {
+        var result = mediaId.hashCode()
+        result = 31 * result + dateModified.hashCode()
+        result = 31 * result + imageWidth
+        result = 31 * result + imageHeight
+        result = 31 * result + layoutBlob.contentHashCode()
+        result = 31 * result + updatedAtMs.hashCode()
+        return result
+    }
+}
+
