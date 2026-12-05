@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="118" height="36" viewBox="0 0 118 36">
-  <rect width="118" height="36" rx="18" fill="#251E14" stroke="#3B3120" stroke-width="1.2"/>
-  <svg x="12" y="9" width="18" height="18" viewBox="0 0 24 24">
-    <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" fill="#FFB951"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="113" height="32" viewBox="0 0 113 32">
+  <rect width="113" height="32" rx="16" fill="#EDE0BF"/>
+  <svg x="11" y="8" width="16" height="16" viewBox="0 0 24 24">
+    <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" fill="none" stroke="#6B5116" stroke-width="1.8" stroke-linejoin="round"/>
   </svg>
-  <text x="38" y="22.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" font-weight="600" fill="#F5E0C2">133 Stars</text>
+  <text x="33" y="20" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="600" fill="#3B2B07">133 Stars</text>
 </svg>

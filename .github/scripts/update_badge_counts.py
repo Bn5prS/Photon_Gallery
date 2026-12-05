@@ -63,20 +63,20 @@ def fetch_stats():
 
 
 def update_badge(badge_id, label, icon_svg_path, dark_theme, light_theme):
-    w = int(38 + len(label) * 7.4 + 14)
-    h = 36
-    rx = 18
+    w = int(33 + len(label) * 7.4 + 14)
+    h = 32
+    rx = 16
     safe_label = escape(label)
     for mode, th in [("dark", dark_theme), ("light", light_theme)]:
         icon_str = icon_svg_path.format(color=th["icon"])
         svg = (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">\n'
-            f'  <rect width="{w}" height="{h}" rx="{rx}" fill="{th["bg"]}" stroke="{th["border"]}" stroke-width="1.2"/>\n'
-            f'  <svg x="12" y="9" width="18" height="18" viewBox="0 0 24 24">\n'
+            f'  <rect width="{w}" height="{h}" rx="{rx}" fill="{th["bg"]}"/>\n'
+            f'  <svg x="11" y="8" width="16" height="16" viewBox="0 0 24 24">\n'
             f"    {icon_str}\n"
             f"  </svg>\n"
-            f'  <text x="38" y="22.5" font-family="system-ui, -apple-system, \'Segoe UI\', Roboto, sans-serif" '
-            f'font-size="12.5" font-weight="600" fill="{th["text"]}">{safe_label}</text>\n'
+            f'  <text x="33" y="20" font-family="system-ui, -apple-system, \'Segoe UI\', Roboto, sans-serif" '
+            f'font-size="12" font-weight="600" fill="{th["text"]}">{safe_label}</text>\n'
             f"</svg>\n"
         )
         path = f"assets/readme/{mode}/{badge_id}.svg"
@@ -104,30 +104,30 @@ def main():
     stars_label, downloads_label, version_label = fetch_stats()
     print(f"Stats: {stars_label} | {downloads_label} | {version_label}")
 
-    star_icon = '<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" fill="{color}"/>'
-    dl_icon = '<path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z" fill="{color}"/>'
-    tag_icon = '<path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z" fill="{color}"/>'
+    star_icon = '<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" fill="none" stroke="{color}" stroke-width="1.8" stroke-linejoin="round"/>'
+    dl_icon = '<path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="{color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+    tag_icon = '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01" fill="none" stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
 
     update_badge(
         "badge-stars",
         stars_label,
         star_icon,
-        {"bg": "#251E14", "border": "#3B3120", "icon": "#FFB951", "text": "#F5E0C2"},
-        {"bg": "#FFF8F0", "border": "#F0DEC8", "icon": "#785900", "text": "#281A00"},
+        {"bg": "#EDE0BF", "icon": "#6B5116", "text": "#3B2B07"},
+        {"bg": "#FAF0D7", "icon": "#785B18", "text": "#3D2D08"},
     )
     update_badge(
         "badge-downloads",
         downloads_label,
         dl_icon,
-        {"bg": "#14221B", "border": "#20382D", "icon": "#8BF8CA", "text": "#CBEBDD"},
-        {"bg": "#F0FAF5", "border": "#C6E7D7", "icon": "#006C4C", "text": "#002114"},
+        {"bg": "#CBEADF", "icon": "#185C45", "text": "#0B3B2B"},
+        {"bg": "#E0F3EB", "icon": "#186048", "text": "#0B3B2B"},
     )
     update_badge(
         "badge-version",
         version_label,
         tag_icon,
-        {"bg": "#142024", "border": "#1F353C", "icon": "#80D5E4", "text": "#C4E8EE"},
-        {"bg": "#F0F9FB", "border": "#C3E5EC", "icon": "#006874", "text": "#001F24"},
+        {"bg": "#D0E3FA", "icon": "#1E4E7F", "text": "#103154"},
+        {"bg": "#E1EEFC", "icon": "#1F5387", "text": "#103154"},
     )
 
     sync_readme_alts(
