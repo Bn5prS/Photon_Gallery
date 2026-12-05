@@ -146,16 +146,45 @@ fun PrivateSpaceScreen(
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     val isSelectionMode = selectedIds.isNotEmpty()
 
-    // PIN State
+    // PIN & Auth State
     var isPinConfigured by remember { mutableStateOf(viewModel.vaultAuthManager.isPinConfigured(context)) }
     var enteredPin by remember { mutableStateOf("") }
     var setupStage by remember { mutableStateOf(PinSetupStage.ENTER_NEW_PIN) }
     var firstEnteredPin by remember { mutableStateOf("") }
     var isChangingPinMode by remember { mutableStateOf(false) }
+    var pinErrorMessage by remember { mutableStateOf<String?>(null) }
+    var lockoutSeconds by remember { mutableIntStateOf(viewModel.vaultAuthManager.getRemainingLockoutSeconds(context)) }
+    var hasPromptedBiometric by remember { mutableStateOf(false) }
+    var isPickingMedia by remember { mutableStateOf(false) }
+    var pendingDeleteIds by remember { mutableStateOf<List<Long>?>(null) }
+
+    val canUseBiometrics = remember(context) {
+        viewModel.vaultAuthManager.canAuthenticateWithBiometrics(context)
+    }
 
     val shakeOffset = remember { Animatable(0f) }
     var showOptionsMenu by remember { mutableStateOf(false) }
     var viewingItem by remember { mutableStateOf<VaultMediaEntity?>(null) }
+
+    val hideMediaPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        isPickingMedia = false
+        if (uris.isNotEmpty()) {
+            viewModel.hideMedia(uris, lockAfter = false)
+        }
+    }
+
+    val isLockedOut = lockoutSeconds > 0
+    LaunchedEffect(isLockedOut) {
+        if (isLockedOut) {
+            while (lockoutSeconds > 0) {
+                delay(500L)
+                lockoutSeconds = viewModel.vaultAuthManager.getRemainingLockoutSeconds(context)
+            }
+            pinErrorMessage = null
+        }
+    }
 
     fun checkAllFilesAccess(): Boolean {
         return android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
@@ -184,17 +213,47 @@ fun PrivateSpaceScreen(
         }
     }
 
-    // ── Session Invalidation on Exit / Background / Disposal ────────────────
+    // ── Session Invalidation & Auto-Biometric Prompt ────────────────────────
     val lifecycleOwner = LocalLifecycleOwner.current
+    fun triggerVaultBiometricsIfReady() {
+        if (!isUnlocked && isPinConfigured && !isChangingPinMode && canUseBiometrics &&
+            activity != null && !hasPromptedBiometric &&
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            hasPromptedBiometric = true
+            viewModel.vaultAuthManager.authenticateWithBiometrics(
+                activity = activity,
+                negativeButtonText = resources.getString(R.string.action_cancel),
+                onSuccess = {
+                    enteredPin = ""
+                    pinErrorMessage = null
+                },
+                onNegativeButton = {},
+                onFailure = {}
+            )
+        }
+    }
+
+    LaunchedEffect(isUnlocked, isPinConfigured, isChangingPinMode, canUseBiometrics) {
+        if (!isUnlocked) {
+            triggerVaultBiometricsIfReady()
+        } else {
+            hasPromptedBiometric = false
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasAllFilesAccess = checkAllFilesAccess()
-            } else if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) {
+                triggerVaultBiometricsIfReady()
+            } else if ((event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) && !isPickingMedia) {
                 viewingItem = null
                 viewModel.lockVault()
                 selectedIds = emptySet()
                 enteredPin = ""
+                pinErrorMessage = null
+                hasPromptedBiometric = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -217,7 +276,70 @@ fun PrivateSpaceScreen(
             setupStage = PinSetupStage.ENTER_NEW_PIN
             firstEnteredPin = ""
             enteredPin = ""
+            pinErrorMessage = null
         }
+    }
+
+    // ── Permanent Delete Confirmation Dialog ─────────────────────────────────
+    pendingDeleteIds?.let { idsToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteIds = null },
+            shape = ShapeExtraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            icon = {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text(
+                    text = if (idsToDelete.size == 1) stringResource(R.string.vault_delete_confirm_title_one)
+                    else stringResource(R.string.vault_delete_confirm_title_many, idsToDelete.size),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.vault_delete_confirm_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteIds = null
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (viewingItem != null && idsToDelete.contains(viewingItem?.id) && vaultItems.size <= idsToDelete.size) {
+                            viewingItem = null
+                        }
+                        viewModel.deleteFromVault(idsToDelete)
+                        selectedIds = selectedIds - idsToDelete.toSet()
+                        Toast.makeText(context, resources.getString(R.string.toast_vault_deleted), Toast.LENGTH_SHORT).show()
+                    },
+                    shape = ShapeFull,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete_forever),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteIds = null },
+                    shape = ShapeFull
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     Box(
@@ -229,65 +351,52 @@ fun PrivateSpaceScreen(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             topBar = {
-                // ── Floating Action Scrim Toolbar ────────────────────────
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left: Back button
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.height(48.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        FilledTonalIconButton(
+                            onClick = {
+                                if (isSelectionMode) {
+                                    selectedIds = emptySet()
+                                } else if (!isUnlocked && isChangingPinMode) {
+                                    isChangingPinMode = false
+                                    setupStage = PinSetupStage.ENTER_NEW_PIN
+                                    firstEnteredPin = ""
+                                    enteredPin = ""
+                                    pinErrorMessage = null
+                                } else {
+                                    viewingItem = null
+                                    viewModel.lockVault()
+                                    selectedIds = emptySet()
+                                    enteredPin = ""
+                                    onNavigateBack()
+                                }
+                            },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    if (isSelectionMode) {
-                                        selectedIds = emptySet()
-                                    } else if (!isUnlocked && isChangingPinMode) {
-                                        isChangingPinMode = false
-                                        setupStage = PinSetupStage.ENTER_NEW_PIN
-                                        firstEnteredPin = ""
-                                        enteredPin = ""
-                                    } else {
-                                        viewingItem = null
-                                        viewModel.lockVault()
-                                        selectedIds = emptySet()
-                                        enteredPin = ""
-                                        onNavigateBack()
-                                    }
-                                },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = Color.Transparent,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                )
-                            ) {
-                                Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.cd_back))
-                            }
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
+                                contentDescription = stringResource(R.string.cd_back),
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                    }
 
-                    // Right: Title & Actions Pill
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.height(48.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 14.dp, end = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        if (isUnlocked) {
                             AnimatedContent(
                                 targetState = isSelectionMode to selectedIds.size,
                                 transitionSpec = {
@@ -296,107 +405,173 @@ fun PrivateSpaceScreen(
                                 },
                                 label = "vaultTitle"
                             ) { (selecting, count) ->
-                                Text(
-                                    text = if (selecting) stringResource(R.string.selected_count, count) else stringResource(R.string.vault_title),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-
-                            if (isUnlocked && isSelectionMode && vaultItems.isNotEmpty()) {
-                                val allSelected = selectedIds.size == vaultItems.size
-                                Surface(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedIds = if (allSelected) {
-                                            emptySet()
-                                        } else {
-                                            vaultItems.map { it.id }.toSet()
-                                        }
-                                    },
-                                    shape = ShapeFull,
-                                    color = if (allSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    },
-                                    contentColor = if (allSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    },
-                                    modifier = Modifier.padding(end = 4.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_select_all),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(17.dp)
-                                        )
+                                Column {
+                                    Text(
+                                        text = if (selecting) stringResource(R.string.selected_count, count) else stringResource(R.string.vault_title),
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!selecting) {
                                         Text(
-                                            text = stringResource(
-                                                if (allSelected) R.string.action_deselect_all else R.string.action_select_all
-                                            ),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            text = if (vaultItems.isEmpty()) stringResource(R.string.vault_protected_subtitle)
+                                            else if (vaultItems.size == 1) stringResource(R.string.vault_items_count_one)
+                                            else stringResource(R.string.vault_items_count_many, vaultItems.size),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1
-                                        )
-                                    }
-                                }
-                            } else if (isUnlocked && !isSelectionMode) {
-                                Box {
-                                    FilledTonalIconButton(
-                                        onClick = { showOptionsMenu = true },
-                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    ) {
-                                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_more_vert), contentDescription = stringResource(R.string.action_options), modifier = Modifier.size(18.dp))
-                                    }
-
-                                    DropdownMenu(
-                                        expanded = showOptionsMenu,
-                                        onDismissRequest = { showOptionsMenu = false },
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        shape = ShapeLarge
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.vault_lock_now), fontWeight = FontWeight.Medium) },
-                                            leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_lock), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                                            onClick = {
-                                                showOptionsMenu = false
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                viewingItem = null
-                                                viewModel.lockVault()
-                                                enteredPin = ""
-                                                selectedIds = emptySet()
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.vault_change_pin), fontWeight = FontWeight.Medium) },
-                                            leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_key), contentDescription = null) },
-                                            onClick = {
-                                                showOptionsMenu = false
-                                                viewModel.vaultAuthManager.lock()
-                                                selectedIds = emptySet()
-                                                isChangingPinMode = true
-                                                isPinConfigured = true
-                                                setupStage = PinSetupStage.VERIFY_CURRENT_PIN
-                                                enteredPin = ""
-                                                firstEnteredPin = ""
-                                            }
                                         )
                                     }
                                 }
                             }
                         }
                     }
+
+                    if (isUnlocked && isSelectionMode && vaultItems.isNotEmpty()) {
+                        val allSelected = selectedIds.size == vaultItems.size
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedIds = if (allSelected) emptySet() else vaultItems.map { it.id }.toSet()
+                            },
+                            shape = ShapeFull,
+                            color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = if (allSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_select_all),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    } else if (isUnlocked && !isSelectionMode) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // 1-tap quick lock button
+                            FilledTonalIconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewingItem = null
+                                    viewModel.lockVault()
+                                    enteredPin = ""
+                                    pinErrorMessage = null
+                                    selectedIds = emptySet()
+                                    hasPromptedBiometric = true
+                                },
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_lock),
+                                    contentDescription = stringResource(R.string.vault_lock_now),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            Box {
+                                FilledTonalIconButton(
+                                    onClick = { showOptionsMenu = true },
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
+                                        contentDescription = stringResource(R.string.action_options),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+
+                                DropdownMenu(
+                                    expanded = showOptionsMenu,
+                                    onDismissRequest = { showOptionsMenu = false },
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(18.dp)
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.vault_change_pin), fontWeight = FontWeight.Medium) },
+                                        leadingIcon = {
+                                            Icon(
+                                                ImageVector.vectorResource(R.drawable.ic_ms_key),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        onClick = {
+                                            showOptionsMenu = false
+                                            viewModel.vaultAuthManager.lock()
+                                            selectedIds = emptySet()
+                                            isChangingPinMode = true
+                                            isPinConfigured = true
+                                            setupStage = PinSetupStage.VERIFY_CURRENT_PIN
+                                            enteredPin = ""
+                                            firstEnteredPin = ""
+                                            pinErrorMessage = null
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            floatingActionButton = {
+                AnimatedVisibility(
+                    visible = isUnlocked && !isSelectionMode && vaultItems.isNotEmpty(),
+                    enter = fadeIn(MotionTokens.gentleSpring()) + scaleIn(MotionTokens.gentleSpring(), initialScale = 0.85f),
+                    exit = fadeOut(MotionTokens.fastEffectsSpec()) + scaleOut(MotionTokens.fastEffectsSpec(), targetScale = 0.85f)
+                ) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isPickingMedia = true
+                            hideMediaPickerLauncher.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        icon = {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_add),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.vault_hide_action),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                            )
+                        }
+                    )
                 }
             },
             bottomBar = {
@@ -437,12 +612,11 @@ fun PrivateSpaceScreen(
                                 icon = ImageVector.vectorResource(R.drawable.ic_ms_delete),
                                 contentDescription = stringResource(R.string.action_delete),
                                 label = stringResource(R.string.action_delete),
-                                tint = com.inferno.gallery.ui.theme.LocalHarmonizedColors.current.error,
+                                tint = MaterialTheme.colorScheme.error,
+                                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.deleteFromVault(selectedIds.toList())
-                                    selectedIds = emptySet()
-                                    Toast.makeText(context, resources.getString(R.string.toast_vault_deleted), Toast.LENGTH_SHORT).show()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    pendingDeleteIds = selectedIds.toList()
                                 },
                                 tileShape = com.inferno.gallery.ui.components.LayeredToolPillDefaults.segmentShape(1, 2),
                                 modifier = Modifier.weight(1f)
@@ -465,7 +639,7 @@ fun PrivateSpaceScreen(
                     label = "vaultContent"
                 ) { unlocked ->
                     if (!unlocked) {
-                        // ── Locked State: PIN Setup or Unlock Keypad ──────────
+                        // ── Locked State: Shared Calm SecurityPinKeypad ────────
                         val isSetup = !isPinConfigured || (isChangingPinMode && setupStage != PinSetupStage.VERIFY_CURRENT_PIN)
 
                         val headerTitle = when {
@@ -478,46 +652,59 @@ fun PrivateSpaceScreen(
                         }
 
                         val headerSubtitle = when {
+                            !isSetup && lockoutSeconds > 0 -> stringResource(R.string.vault_lockout_wait, lockoutSeconds)
+                            pinErrorMessage != null -> pinErrorMessage!!
                             isChangingPinMode && setupStage == PinSetupStage.VERIFY_CURRENT_PIN -> stringResource(R.string.vault_verify_current_pin_sub)
                             isSetup && setupStage == PinSetupStage.ENTER_NEW_PIN -> stringResource(R.string.vault_enter_master_pin_sub)
                             isSetup && setupStage == PinSetupStage.CONFIRM_NEW_PIN -> stringResource(R.string.applock_reenter_sub)
-                            else -> stringResource(R.string.applock_prompt_pin_biometric)
+                            canUseBiometrics -> stringResource(R.string.applock_prompt_pin_biometric)
+                            else -> stringResource(R.string.applock_prompt_pin_only)
                         }
 
-                        ExpressiveVaultKeypad(
-                            title = headerTitle,
-                            subtitle = headerSubtitle,
-                            isSetup = isSetup,
-                            setupStage = setupStage,
-                            enteredPin = enteredPin,
-                            showBiometricKey = !isSetup && !isChangingPinMode,
-                            shakeOffset = shakeOffset.value,
-                            onDigitPress = { digit ->
-                                if (enteredPin.length < 4) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val newPin = enteredPin + digit
-                                    enteredPin = newPin
+                        val stepLabelText = if (isSetup) {
+                            stringResource(
+                                if (setupStage == PinSetupStage.ENTER_NEW_PIN) R.string.vault_step_1_create else R.string.vault_step_2_confirm
+                            )
+                        } else null
 
-                                    if (newPin.length == 4) {
-                                        if (isSetup) {
-                                            // Handle PIN Setup Flow
-                                            if (setupStage == PinSetupStage.ENTER_NEW_PIN) {
-                                                firstEnteredPin = newPin
-                                                setupStage = PinSetupStage.CONFIRM_NEW_PIN
-                                                enteredPin = ""
-                                            } else {
-                                                // Confirming PIN
-                                                if (newPin == firstEnteredPin) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            com.inferno.gallery.ui.components.SecurityPinKeypad(
+                                title = headerTitle,
+                                subtitle = headerSubtitle,
+                                isErrorSubtitle = pinErrorMessage != null || (!isSetup && lockoutSeconds > 0),
+                                stepLabel = stepLabelText,
+                                securityNote = if (isSetup && !isChangingPinMode) stringResource(R.string.vault_backup_security_note) else null,
+                                enteredPin = enteredPin,
+                                showBiometricKey = !isSetup && !isChangingPinMode && canUseBiometrics,
+                                shakeOffset = shakeOffset.value,
+                                onDigitPress = { digit ->
+                                    if (!isSetup && lockoutSeconds > 0) return@SecurityPinKeypad
+                                    if (enteredPin.length < 4) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        pinErrorMessage = null
+                                        val newPin = enteredPin + digit
+                                        enteredPin = newPin
+
+                                        if (newPin.length == 4) {
+                                            if (isSetup) {
+                                                if (setupStage == PinSetupStage.ENTER_NEW_PIN) {
+                                                    firstEnteredPin = newPin
+                                                    setupStage = PinSetupStage.CONFIRM_NEW_PIN
+                                                    enteredPin = ""
+                                                } else if (newPin == firstEnteredPin) {
                                                     viewModel.vaultAuthManager.savePin(context, newPin)
                                                     isPinConfigured = true
                                                     isChangingPinMode = false
                                                     setupStage = PinSetupStage.ENTER_NEW_PIN
                                                     firstEnteredPin = ""
+                                                    pinErrorMessage = null
                                                     viewModel.vaultAuthManager.unlock()
                                                     enteredPin = ""
                                                     Toast.makeText(context, resources.getString(R.string.toast_pin_success), Toast.LENGTH_SHORT).show()
                                                 } else {
-                                                    // Mismatch shake
                                                     coroutineScope.launch {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         shakeOffset.animateTo(20f, spring(stiffness = Spring.StiffnessHigh))
@@ -527,73 +714,75 @@ fun PrivateSpaceScreen(
                                                         setupStage = PinSetupStage.ENTER_NEW_PIN
                                                         firstEnteredPin = ""
                                                         enteredPin = ""
-                                                        Toast.makeText(context, resources.getString(R.string.toast_pin_mismatch), Toast.LENGTH_SHORT).show()
+                                                        pinErrorMessage = resources.getString(R.string.toast_pin_mismatch)
                                                     }
-                                                }
-                                            }
-                                        } else {
-                                            val lockoutSec = viewModel.vaultAuthManager.getRemainingLockoutSeconds(context)
-                                            if (lockoutSec > 0) {
-                                                enteredPin = ""
-                                                Toast.makeText(context, resources.getString(R.string.vault_lockout_try_again, lockoutSec), Toast.LENGTH_SHORT).show()
-                                            } else if (viewModel.vaultAuthManager.verifyPin(context, newPin)) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                if (isChangingPinMode && setupStage == PinSetupStage.VERIFY_CURRENT_PIN) {
-                                                    setupStage = PinSetupStage.ENTER_NEW_PIN
-                                                    firstEnteredPin = ""
-                                                    enteredPin = ""
-                                                } else {
-                                                    viewModel.vaultAuthManager.unlock()
-                                                    enteredPin = ""
                                                 }
                                             } else {
-                                                // Incorrect PIN shake
-                                                coroutineScope.launch {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    shakeOffset.animateTo(20f, spring(stiffness = Spring.StiffnessHigh))
-                                                    shakeOffset.animateTo(-20f, spring(stiffness = Spring.StiffnessHigh))
-                                                    shakeOffset.animateTo(10f, spring(stiffness = Spring.StiffnessHigh))
-                                                    shakeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessHigh))
+                                                val lockoutSec = viewModel.vaultAuthManager.getRemainingLockoutSeconds(context)
+                                                if (lockoutSec > 0) {
+                                                    lockoutSeconds = lockoutSec
                                                     enteredPin = ""
-                                                    val newLockout = viewModel.vaultAuthManager.getRemainingLockoutSeconds(context)
-                                                    val msg = if (newLockout > 0) {
-                                                        resources.getString(R.string.vault_lockout_wait, newLockout)
+                                                } else if (viewModel.vaultAuthManager.verifyPin(context, newPin)) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    pinErrorMessage = null
+                                                    if (isChangingPinMode && setupStage == PinSetupStage.VERIFY_CURRENT_PIN) {
+                                                        setupStage = PinSetupStage.ENTER_NEW_PIN
+                                                        firstEnteredPin = ""
+                                                        enteredPin = ""
                                                     } else {
-                                                        resources.getString(R.string.toast_pin_incorrect)
+                                                        viewModel.vaultAuthManager.unlock()
+                                                        enteredPin = ""
                                                     }
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    coroutineScope.launch {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        shakeOffset.animateTo(20f, spring(stiffness = Spring.StiffnessHigh))
+                                                        shakeOffset.animateTo(-20f, spring(stiffness = Spring.StiffnessHigh))
+                                                        shakeOffset.animateTo(10f, spring(stiffness = Spring.StiffnessHigh))
+                                                        shakeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessHigh))
+                                                        enteredPin = ""
+                                                        val newLockout = viewModel.vaultAuthManager.getRemainingLockoutSeconds(context)
+                                                        if (newLockout > 0) {
+                                                            lockoutSeconds = newLockout
+                                                        } else {
+                                                            pinErrorMessage = resources.getString(R.string.toast_pin_incorrect)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
                                     }
+                                },
+                                onBackspace = {
+                                    if (enteredPin.isNotEmpty()) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        enteredPin = enteredPin.dropLast(1)
+                                    }
+                                },
+                                onBiometricPress = {
+                                    activity?.let {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.vaultAuthManager.authenticateWithBiometrics(
+                                            activity = it,
+                                            negativeButtonText = resources.getString(R.string.action_cancel),
+                                            onSuccess = {
+                                                enteredPin = ""
+                                                pinErrorMessage = null
+                                            },
+                                            onNegativeButton = {},
+                                            onFailure = {}
+                                        )
+                                    }
                                 }
-                            },
-                            onBackspace = {
-                                if (enteredPin.isNotEmpty()) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    enteredPin = enteredPin.dropLast(1)
-                                }
-                            },
-                            onBiometricPress = {
-                                activity?.let {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.vaultAuthManager.authenticateWithBiometrics(
-                                        activity = it,
-                                        negativeButtonText = resources.getString(R.string.action_cancel),
-                                        onSuccess = { enteredPin = "" },
-                                        onNegativeButton = {},
-                                        onFailure = {}
-                                    )
-                                }
-                            }
-                        )
+                            )
+                        }
                     } else if (vaultItems.isEmpty()) {
-                        // ── Unified Expressive Empty State ────────────────────
+                        // ── Empty Vault State with Direct "+ Hide photos" CTA ────
                         Column(modifier = Modifier.fillMaxSize()) {
                             if (!hasAllFilesAccess) {
                                 VaultPersistenceBanner(
                                     onEnableClick = openAllFilesPermission,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                                 )
                             }
                             Box(
@@ -603,15 +792,40 @@ fun PrivateSpaceScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 PhotonEmptyState(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
+                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_lock),
                                     title = stringResource(R.string.vault_empty_title),
                                     subtitle = stringResource(R.string.vault_empty_instruction),
-                                    shape = ExpressiveShapes.Clover8Leaf
+                                    shape = RoundedCornerShape(24.dp),
+                                    action = {
+                                        Button(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                isPickingMedia = true
+                                                hideMediaPickerLauncher.launch(
+                                                    androidx.activity.result.PickVisualMediaRequest(
+                                                        ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                                                    )
+                                                )
+                                            },
+                                            shape = ShapeFull
+                                        ) {
+                                            Icon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_add),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(R.string.vault_hide_photos_cta),
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                                            )
+                                        }
+                                    }
                                 )
                             }
                         }
                     } else {
-                        // ── Encrypted Media Grid (Pinch-Zoom + Date Grouping + Drag-Select) ──
+                        // ── Encrypted Media Grid (Edge-to-Edge 2dp + Pinch-Zoom + Drag-Select) ──
                         val vaultGridEntries = remember<List<VaultGridEntry>>(vaultItems, viewMode, timelineGroupBy) {
                             if (viewMode == ViewMode.Immersive) {
                                 vaultItems.map { VaultGridEntry.Media(it) }
@@ -635,7 +849,8 @@ fun PrivateSpaceScreen(
                         val pinchScaleScope = rememberCoroutineScope()
                         val targetThumbPx = remember(gridCellsCount) { thumbnailTargetPx(gridCellsCount) }
                         val cellShape = remember(thumbnailCornerRadius) {
-                            if (thumbnailCornerRadius > 0f) RoundedCornerShape(thumbnailCornerRadius.dp) else ShapeSmall
+                            if (thumbnailCornerRadius > 0f) RoundedCornerShape(thumbnailCornerRadius.dp)
+                            else androidx.compose.ui.graphics.RectangleShape
                         }
                         val bannerHeaderOffset = if (!hasAllFilesAccess) 1 else 0
 
@@ -825,6 +1040,33 @@ fun PrivateSpaceScreen(
                                     }
                                 }
                             }
+
+                            val vaultTodayLabel = stringResource(R.string.today)
+                            val vaultYesterdayLabel = stringResource(R.string.yesterday)
+                            com.inferno.gallery.ui.components.ExpressiveScrollBar(
+                                gridState = lazyGridState,
+                                totalItemsCount = vaultGridEntries.size + bannerHeaderOffset,
+                                labelProvider = { index ->
+                                    val entry = vaultGridEntries.getOrNull((index - bannerHeaderOffset).coerceAtLeast(0))
+                                    val raw = when (entry) {
+                                        is VaultGridEntry.Header -> entry.title
+                                        is VaultGridEntry.Media -> {
+                                            val dateSeconds = entry.entity.dateAdded.takeIf { it > 0L }
+                                                ?: (entry.entity.dateHidden / 1000L)
+                                            GalleryViewModel.formatGroupHeader(dateSeconds, timelineGroupBy)
+                                        }
+                                        null -> null
+                                    }
+                                    when (raw) {
+                                        "Today" -> vaultTodayLabel
+                                        "Yesterday" -> vaultYesterdayLabel
+                                        else -> raw
+                                    }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(top = 6.dp, bottom = 80.dp)
+                            )
                         }
                     }
                 }
@@ -843,8 +1085,7 @@ fun PrivateSpaceScreen(
                     viewModel.unhideMedia(listOf(target.id))
                 },
                 onDelete = { target ->
-                    if (vaultItems.size <= 1) viewingItem = null
-                    viewModel.deleteFromVault(listOf(target.id))
+                    pendingDeleteIds = listOf(target.id)
                 }
             )
         }
@@ -1294,7 +1535,6 @@ private fun VaultMediaViewerDialog(
                         FilledTonalIconButton(
                             enabled = !isActionBusy,
                             onClick = {
-                                pendingActionItemId = currentItem.id
                                 onDelete(currentItem)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -1307,265 +1547,6 @@ private fun VaultMediaViewerDialog(
                     }
                 }
             }
-        }
-    }
-}
-
-// ── Expressive Vault Keypad ───────────────────────────────────────────────────
-
-@Composable
-private fun ExpressiveVaultKeypad(
-    title: String,
-    subtitle: String,
-    isSetup: Boolean,
-    setupStage: PinSetupStage,
-    enteredPin: String,
-    showBiometricKey: Boolean,
-    shakeOffset: Float,
-    onDigitPress: (String) -> Unit,
-    onBackspace: () -> Unit,
-    onBiometricPress: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        // CookieShape header icon container
-        Surface(
-            shape = ExpressiveShapes.Cookie12Sided,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(88.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            softWrap = false
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            softWrap = true
-        )
-
-        if (isSetup) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Surface(
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-            ) {
-                Text(
-                    text = stringResource(
-                        if (setupStage == PinSetupStage.ENTER_NEW_PIN) R.string.vault_step_1_create else R.string.vault_step_2_confirm
-                    ),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Surface(
-                shape = ShapeLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-            ) {
-                Text(
-                    text = stringResource(R.string.vault_backup_security_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(26.dp))
-
-        // PIN Indicator Dots with spring animation & shake
-        Row(
-            modifier = Modifier
-                .offset(x = shakeOffset.dp)
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(4) { index ->
-                val isFilled = index < enteredPin.length
-                val dotScale by animateFloatAsState(
-                    targetValue = if (isFilled) 1.25f else 1f,
-                    animationSpec = MotionTokens.bouncySpring(),
-                    label = "pinDotScale"
-                )
-
-                Surface(
-                    shape = CircleShape,
-                    color = if (isFilled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(
-                        width = 1.5.dp,
-                        color = if (isFilled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier
-                        .size(16.dp)
-                        .scale(dotScale)
-                ) {}
-            }
-        }
-
-        Spacer(modifier = Modifier.height(30.dp))
-
-        // 3x4 numeric keypad grid with ShapeLargeIncreased items
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                KeypadButton(digit = "1", letters = "", onClick = { onDigitPress("1") })
-                KeypadButton(digit = "2", letters = "ABC", onClick = { onDigitPress("2") })
-                KeypadButton(digit = "3", letters = "DEF", onClick = { onDigitPress("3") })
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                KeypadButton(digit = "4", letters = "GHI", onClick = { onDigitPress("4") })
-                KeypadButton(digit = "5", letters = "JKL", onClick = { onDigitPress("5") })
-                KeypadButton(digit = "6", letters = "MNO", onClick = { onDigitPress("6") })
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                KeypadButton(digit = "7", letters = "PQRS", onClick = { onDigitPress("7") })
-                KeypadButton(digit = "8", letters = "TUV", onClick = { onDigitPress("8") })
-                KeypadButton(digit = "9", letters = "WXYZ", onClick = { onDigitPress("9") })
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                if (showBiometricKey) {
-                    KeypadActionButton(
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_fingerprint),
-                        contentDescription = stringResource(R.string.applock_biometric_title),
-                        onClick = onBiometricPress
-                    )
-                } else {
-                    Box(modifier = Modifier.size(72.dp))
-                }
-
-                KeypadButton(digit = "0", letters = "+", onClick = { onDigitPress("0") })
-
-                KeypadActionButton(
-                    icon = ImageVector.vectorResource(R.drawable.ic_ms_backspace),
-                    contentDescription = stringResource(R.string.cd_backspace),
-                    onClick = onBackspace
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeypadButton(
-    digit: String,
-    letters: String = "",
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    Surface(
-        shape = ShapeLargeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 0.dp,
-        modifier = Modifier
-            .size(72.dp)
-            .scale(if (isPressed) 0.92f else 1f)
-            .clip(ShapeLargeIncreased)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = digit,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                softWrap = false
-            )
-            if (letters.isNotEmpty()) {
-                Text(
-                    text = letters,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-
-    }
-}
-@Composable
-private fun KeypadActionButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    Surface(
-        shape = ShapeLargeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.primary,
-        shadowElevation = 0.dp,
-        modifier = Modifier
-            .size(72.dp)
-            .scale(if (isPressed) 0.92f else 1f)
-            .clip(ShapeLargeIncreased)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(26.dp)
-            )
         }
     }
 }
@@ -1605,9 +1586,16 @@ fun VaultPinVerifyDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.vault_enter_pin_dialog_title), fontWeight = FontWeight.Bold) },
+        shape = ShapeExtraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                stringResource(R.string.vault_enter_pin_dialog_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = stringResource(R.string.vault_enter_pin_dialog_msg),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1622,6 +1610,7 @@ fun VaultPinVerifyDialog(
                         }
                     },
                     singleLine = true,
+                    shape = ShapeLarge,
                     label = { Text(stringResource(R.string.vault_4_digit_pin_label)) },
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -1632,20 +1621,22 @@ fun VaultPinVerifyDialog(
                         onDone = { attemptVerify() }
                     ),
                     isError = errorMsg != null,
-                    supportingText = errorMsg?.let { msg -> { Text(msg) } }
+                    supportingText = errorMsg?.let { msg -> { Text(msg) } },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
             Button(
                 enabled = pin.length == 4,
+                shape = ShapeFull,
                 onClick = attemptVerify
             ) {
-                Text(stringResource(R.string.action_verify))
+                Text(stringResource(R.string.action_verify), fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shape = ShapeFull) {
                 Text(stringResource(R.string.action_cancel))
             }
         }
@@ -1658,50 +1649,52 @@ private fun VaultPersistenceBanner(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = ShapeExtraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(38.dp)
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_folder),
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.vault_persist_banner_title),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = stringResource(R.string.vault_persist_banner_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            FilledTonalButton(
+            TextButton(
                 onClick = onEnableClick,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 shape = ShapeFull
             ) {
-                Text(stringResource(R.string.action_enable), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                Text(
+                    stringResource(R.string.action_enable),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }

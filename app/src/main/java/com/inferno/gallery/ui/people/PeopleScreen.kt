@@ -11,26 +11,25 @@ import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,50 +38,52 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearWavyProgressIndicator
-import com.inferno.gallery.ui.theme.WavyProgressTokens
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,7 +97,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -113,18 +115,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.inferno.gallery.R
 import com.inferno.gallery.data.db.PersonEntity
+import com.inferno.gallery.ui.components.ExpressiveFilledIconButton
 import com.inferno.gallery.ui.theme.IconSizeTokens
-import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeEdgeTop
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeMedium
 import com.inferno.gallery.ui.theme.SpacingTokens
+import com.inferno.gallery.ui.theme.WavyProgressTokens
 import com.inferno.gallery.ui.utils.pressScale
 
 import java.io.File
@@ -264,7 +262,7 @@ fun PeopleScreen(
 
     if (collisionPair != null) {
         val (source, target) = collisionPair!!
-        val targetName = target.name ?: stringResource(R.string.search_filter_person_numbered, target.id)
+        val targetName = target.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed)
         SamePersonCollisionDialog(
             existingPersonName = targetName,
             onDismissRequest = { collisionPair = null },
@@ -288,8 +286,8 @@ fun PeopleScreen(
         } else {
             Pair(p2, p1)
         }
-        val sourceName = source.name ?: stringResource(R.string.search_filter_person_numbered, source.id)
-        val targetName = target.name ?: stringResource(R.string.search_filter_person_numbered, target.id)
+        val sourceName = source.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed)
+        val targetName = target.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed)
         MergePersonDialog(
             sourceName = sourceName,
             targetName = targetName,
@@ -313,7 +311,7 @@ fun PeopleScreen(
             ?: list.maxByOrNull { it.faceCount }
             ?: list[0]
         val sources = list.filter { it.id != target.id }
-        val targetName = target.name ?: stringResource(R.string.search_filter_person_numbered, target.id)
+        val targetName = target.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed)
 
         BatchMergePersonDialog(
             selectedCount = list.size,
@@ -359,7 +357,7 @@ fun PeopleScreen(
         val count = idsSnapshot.size
         AlertDialog(
             onDismissRequest = { showNotFaceConfirmDialog = false },
-            shape = ShapeExtraLarge,
+            shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text(
@@ -368,7 +366,7 @@ fun PeopleScreen(
                     } else {
                         stringResource(R.string.people_not_a_face_confirm_title_many, count)
                     },
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium)
                 )
             },
             text = {
@@ -400,7 +398,10 @@ fun PeopleScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.people_not_a_face_confirm_action))
+                    Text(
+                        text = stringResource(R.string.people_not_a_face_confirm_action),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    )
                 }
             },
             dismissButton = {
@@ -408,7 +409,11 @@ fun PeopleScreen(
                     onClick = { showNotFaceConfirmDialog = false },
                     shape = ShapeFull
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         )
@@ -418,18 +423,18 @@ fun PeopleScreen(
         val currentIgnoredCount = ignoredFacesCount
         AlertDialog(
             onDismissRequest = { showResetIgnoredDialog = false },
-            shape = ShapeExtraLarge,
+            shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text(
                     text = stringResource(R.string.people_reset_ignored_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium)
                 )
             },
             text = {
                 Text(
                     text = stringResource(R.string.people_reset_ignored_body, currentIgnoredCount),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -447,7 +452,10 @@ fun PeopleScreen(
                     },
                     shape = ShapeFull
                 ) {
-                    Text(stringResource(R.string.people_reset_ignored_confirm))
+                    Text(
+                        text = stringResource(R.string.people_reset_ignored_confirm),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    )
                 }
             },
             dismissButton = {
@@ -455,7 +463,11 @@ fun PeopleScreen(
                     onClick = { showResetIgnoredDialog = false },
                     shape = ShapeFull
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         )
@@ -466,27 +478,50 @@ fun PeopleScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            CenterAlignedTopAppBar(
+            TopAppBar(
                 title = {
-                    Text(
-                        text = when {
-                            isSelectionMode && selectedIds.isEmpty() -> stringResource(R.string.people_select_title)
-                            isSelectionMode -> stringResource(R.string.selected_count, selectedIds.size)
-                            else -> stringResource(R.string.people_title)
-                        },
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column {
+                        Text(
+                            text = when {
+                                isSelectionMode && selectedIds.isEmpty() -> stringResource(R.string.people_select_title)
+                                isSelectionMode -> stringResource(R.string.selected_count, selectedIds.size)
+                                else -> stringResource(R.string.people_title)
+                            },
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!isSelectionMode && displayPeople.isNotEmpty()) {
+                            Text(
+                                text = if (displayPeople.size == 1) {
+                                    stringResource(R.string.people_count_one)
+                                } else {
+                                    stringResource(R.string.people_count_many, displayPeople.size)
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveFilledIconButton(
                         onClick = {
                             if (isSelectionMode) {
                                 viewModel.clearSelection()
                             } else {
                                 onBack()
                             }
-                        }
+                        },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(
@@ -495,7 +530,6 @@ fun PeopleScreen(
                             contentDescription = stringResource(
                                 if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back
                             ),
-                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(IconSizeTokens.L)
                         )
                     }
@@ -504,7 +538,7 @@ fun PeopleScreen(
                     if (isSelectionMode) {
                         if (displayPeople.isNotEmpty()) {
                             val allSelected = displayPeople.all { selectedIds.contains(it.id) }
-                            Surface(
+                            TextButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     if (allSelected) {
@@ -514,47 +548,36 @@ fun PeopleScreen(
                                     }
                                 },
                                 shape = ShapeFull,
-                                color = if (allSelected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = if (allSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(end = 8.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_select_all),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(
-                                            if (allSelected) R.string.action_deselect_all else R.string.action_select_all
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1
-                                    )
-                                }
+                                Text(
+                                    text = stringResource(
+                                        if (allSelected) R.string.action_deselect_all else R.string.action_select_all
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    maxLines = 1
+                                )
                             }
                         }
                     } else {
                         var showMenu by remember { mutableStateOf(false) }
                         if (pendingSuggestions.isNotEmpty()) {
-                            Box {
-                                IconButton(
+                            Box(modifier = Modifier.padding(end = 4.dp)) {
+                                ExpressiveFilledIconButton(
                                     onClick = {
                                         viewModel.setMergeCardDismissed(!isMergeCardDismissedByUser)
-                                    }
+                                    },
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        contentColor = if (!isMergeCardDismissedByUser) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_face),
                                         contentDescription = stringResource(
                                             if (isMergeCardDismissedByUser) R.string.people_cd_show_suggestions else R.string.people_cd_hide_suggestions
                                         ),
-                                        tint = if (!isMergeCardDismissedByUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(IconSizeTokens.L)
                                     )
                                 }
@@ -563,14 +586,15 @@ fun PeopleScreen(
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .offset(x = (-4).dp, y = 4.dp)
+                                        .offset(x = (-2).dp, y = 2.dp)
                                 ) {
                                     Text(
                                         text = "${pendingSuggestions.size}",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontSize = 10.sp,
                                             lineHeight = 12.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
                                         ),
                                         modifier = Modifier.padding(horizontal = 4.dp)
                                     )
@@ -578,21 +602,33 @@ fun PeopleScreen(
                             }
                         }
                         Box {
-                            IconButton(onClick = { showMenu = true }) {
+                            ExpressiveFilledIconButton(
+                                onClick = { showMenu = true },
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            ) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
                                     contentDescription = stringResource(R.string.cd_more_options),
-                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(IconSizeTokens.L)
                                 )
                             }
                             DropdownMenu(
                                 expanded = showMenu,
-                                onDismissRequest = { showMenu = false }
+                                onDismissRequest = { showMenu = false },
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 if (displayPeople.isNotEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.people_select_action)) },
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.people_select_action),
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        },
                                         onClick = {
                                             showMenu = false
                                             viewModel.enterSelectionMode()
@@ -601,7 +637,8 @@ fun PeopleScreen(
                                             Icon(
                                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
                                                 contentDescription = null,
-                                                modifier = Modifier.size(20.dp)
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     )
@@ -610,11 +647,12 @@ fun PeopleScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                if (isMergeCardDismissedByUser) {
+                                                text = if (isMergeCardDismissedByUser) {
                                                     stringResource(R.string.people_menu_show_suggestions, pendingSuggestions.size)
                                                 } else {
                                                     stringResource(R.string.people_menu_hide_suggestions)
-                                                }
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium
                                             )
                                         },
                                         onClick = {
@@ -625,14 +663,18 @@ fun PeopleScreen(
                                             Icon(
                                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_face),
                                                 contentDescription = null,
-                                                modifier = Modifier.size(20.dp)
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     )
                                 }
                                 DropdownMenuItem(
                                     text = {
-                                        Text(stringResource(R.string.people_find_more_matches))
+                                        Text(
+                                            text = stringResource(R.string.people_find_more_matches),
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
                                     },
                                     enabled = !isFindingMoreMatches,
                                     onClick = {
@@ -650,18 +692,20 @@ fun PeopleScreen(
                                         Icon(
                                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_merge),
                                             contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 )
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            if (minPhotosThreshold > 1) {
+                                            text = if (minPhotosThreshold > 1) {
                                                 stringResource(R.string.people_filter_count_active, minPhotosThreshold)
                                             } else {
                                                 stringResource(R.string.people_filter_count)
-                                            }
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium
                                         )
                                     },
                                     onClick = {
@@ -672,12 +716,18 @@ fun PeopleScreen(
                                         Icon(
                                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
                                             contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.people_hide_show_faces)) },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.people_hide_show_faces),
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    },
                                     onClick = {
                                         showMenu = false
                                         showHideShowSheet = true
@@ -686,14 +736,18 @@ fun PeopleScreen(
                                         Icon(
                                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_visibility),
                                             contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 )
                                 if (ignoredFacesCount > 0) {
                                     DropdownMenuItem(
                                         text = {
-                                            Text(stringResource(R.string.people_reset_ignored_menu, ignoredFacesCount))
+                                            Text(
+                                                text = stringResource(R.string.people_reset_ignored_menu, ignoredFacesCount),
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
                                         },
                                         onClick = {
                                             showMenu = false
@@ -703,7 +757,8 @@ fun PeopleScreen(
                                             Icon(
                                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
                                                 contentDescription = null,
-                                                modifier = Modifier.size(20.dp)
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     )
@@ -723,7 +778,7 @@ fun PeopleScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Search Bar
+            // Borderless Filled Tonal Search Pill
             if (displayPeople.isNotEmpty() || searchQuery.isNotBlank()) {
                 OutlinedTextField(
                     value = searchQuery,
@@ -732,7 +787,7 @@ fun PeopleScreen(
                         Text(
                             text = stringResource(R.string.people_search_by_name_hint),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                         )
                     },
                     leadingIcon = {
@@ -740,7 +795,7 @@ fun PeopleScreen(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(IconSizeTokens.M)
+                            modifier = Modifier.size(18.dp)
                         )
                     },
                     trailingIcon = {
@@ -750,7 +805,7 @@ fun PeopleScreen(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
                                     contentDescription = stringResource(R.string.cd_clear_search),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(IconSizeTokens.M)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -759,12 +814,12 @@ fun PeopleScreen(
                     shape = ShapeFull,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = SpacingTokens.L, vertical = SpacingTokens.S),
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        unfocusedBorderColor = Color.Transparent
                     )
                 )
             }
@@ -912,7 +967,7 @@ fun PeopleScreen(
                         if (isScanningActive) {
                             Text(
                                 text = stringResource(R.string.people_scanning_title),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
@@ -959,7 +1014,7 @@ fun PeopleScreen(
                         } else {
                             Text(
                                 text = stringResource(R.string.people_scan_scheduled_title),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
@@ -1031,7 +1086,7 @@ fun PeopleScreen(
 
                             Text(
                                 text = stringResource(R.string.people_no_threshold_title, minPhotosThreshold),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
@@ -1087,7 +1142,7 @@ fun PeopleScreen(
 
                                 Text(
                                     text = stringResource(R.string.people_downloading_model_title),
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center
                                 )
@@ -1141,7 +1196,7 @@ fun PeopleScreen(
 
                                 Text(
                                     text = stringResource(R.string.people_model_required_title),
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center
                                 )
@@ -1218,7 +1273,7 @@ fun PeopleScreen(
 
                             Text(
                                 text = stringResource(R.string.people_empty_title),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
@@ -1289,18 +1344,21 @@ fun PeopleScreen(
                         )
                 ) {
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-                    val (gridHorizPadDp, gridHorizGapDp) = computePersonGridSpacingDp(gridCols)
+                    val (edgePadF, colGapF) = computePersonGridSpacingDp(gridCols)
+                    val edgePad = edgePadF.dp
+                    val colGap = colGapF.dp
+                    val rowGap = if (gridCols <= 3) 18.dp else 14.dp
                     LazyVerticalGrid(
                         state = gridState,
                         columns = GridCells.Fixed(gridCols),
                         contentPadding = PaddingValues(
-                            start = gridHorizPadDp.dp,
-                            end = gridHorizPadDp.dp,
-                            top = SpacingTokens.L,
-                            bottom = if (isSelectionMode) 104.dp else SpacingTokens.L
+                            start = edgePad,
+                            end = edgePad,
+                            top = 12.dp,
+                            bottom = if (isSelectionMode) 104.dp else 24.dp
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(gridHorizGapDp.dp),
-                        verticalArrangement = Arrangement.spacedBy(SpacingTokens.L),
+                        horizontalArrangement = Arrangement.spacedBy(colGap),
+                        verticalArrangement = Arrangement.spacedBy(rowGap),
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -1342,6 +1400,9 @@ fun PeopleScreen(
                     com.inferno.gallery.ui.components.ExpressiveScrollBar(
                         gridState = gridState,
                         totalItemsCount = displayPeople.size,
+                        labelProvider = { index ->
+                            displayPeople.getOrNull(index)?.name?.takeIf { it.isNotBlank() }
+                        },
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(vertical = SpacingTokens.S)
@@ -1357,8 +1418,8 @@ fun PeopleScreen(
     }
     AnimatedVisibility(
         visible = isSelectionMode && selectedPeopleList.isNotEmpty(),
-        enter = slideInVertically(MotionTokens.gentleSpring()) { it } + fadeIn(MotionTokens.gentleSpring()),
-        exit = slideOutVertically(MotionTokens.gentleSpring()) { it } + fadeOut(MotionTokens.gentleSpring()),
+        enter = slideInVertically(tween(200)) { it } + fadeIn(tween(160)),
+        exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp)
@@ -1368,9 +1429,9 @@ fun PeopleScreen(
 
         Surface(
             shape = ShapeFull,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            tonalElevation = 6.dp,
-            shadowElevation = 4.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+            shadowElevation = 2.dp,
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
@@ -1472,7 +1533,7 @@ private fun PeopleSelectionDockAction(
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
             color = tint,
             maxLines = 1,
             softWrap = false,
@@ -1493,146 +1554,185 @@ private fun PersonGridCard(
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val (boxSize, avatarSize) = when (gridCols) {
-        2 -> Pair(116.dp, 104.dp)
-        3 -> Pair(88.dp, 80.dp)
-        4 -> Pair(72.dp, 64.dp)
-        else -> Pair(60.dp, 52.dp)
-    }
+    val selectedScale by animateFloatAsState(
+        targetValue = if (isSelected) 0.94f else 1f,
+        animationSpec = tween(durationMillis = 160),
+        label = "personCardScale"
+    )
 
     Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .fillMaxWidth()
-            .pressScale(pressedScale = 0.95f, interactionSource = interactionSource)
-            .clip(ShapeLarge)
+            .graphicsLayer {
+                scaleX = selectedScale
+                scaleY = selectedScale
+            }
+            .pressScale(pressedScale = 0.96f, interactionSource = interactionSource)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
                 onLongClick = onLongClick
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
+            )
     ) {
         Box(
-            modifier = Modifier.size(boxSize),
-            contentAlignment = Alignment.Center
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
         ) {
             Surface(
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = if (isSelected) 6.dp else 2.dp,
-                modifier = Modifier.size(avatarSize)
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = if (isSelected) BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary) else null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
             ) {
-                val coverFile = person.coverCropPath?.let { File(it) }
-                if (coverFile != null && coverFile.exists()) {
-                    AsyncImage(
-                        model = coverFile,
-                        contentDescription = person.name ?: stringResource(R.string.person_fallback),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!person.name.isNullOrBlank()) {
-                            Text(
-                                text = person.name.take(1).uppercase(),
-                                style = if (gridCols <= 2) MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold)
-                                       else if (gridCols == 3) MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
-                                       else MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(if (gridCols <= 2) IconSizeTokens.XXL else if (gridCols == 3) IconSizeTokens.XL else IconSizeTokens.L)
-                            )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val coverFile = person.coverCropPath?.let { File(it) }
+                    if (coverFile != null && coverFile.exists()) {
+                        AsyncImage(
+                            model = coverFile,
+                            contentDescription = person.name ?: stringResource(R.string.person_fallback),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!person.name.isNullOrBlank()) {
+                                Text(
+                                    text = person.name.take(1).uppercase(),
+                                    style = if (gridCols <= 3) MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Medium)
+                                    else MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(if (gridCols <= 3) IconSizeTokens.XL else IconSizeTokens.L)
+                                )
+                            }
                         }
                     }
-                }
-            }
 
-            // Selection checkmark badge
-            if (isSelected) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .align(Alignment.TopEnd)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                            contentDescription = stringResource(R.string.cd_selected),
-                            modifier = Modifier.size(IconSizeTokens.S)
+                    // Subtle neutral dim when selected
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.24f))
                         )
                     }
                 }
             }
 
-            // Favorite star badge
-            if (person.isFavorite && !isSelected) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+            // Bottom-end favorite star badge nestled on the circle rim
+            if (person.isFavorite && !isSelectionMode) {
+                Box(
                     modifier = Modifier
-                        .size(24.dp)
                         .align(Alignment.BottomEnd)
+                        .padding(if (gridCols <= 3) 2.dp else 0.dp)
+                        .size(if (gridCols <= 3) 24.dp else 20.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_star_filled),
+                        contentDescription = stringResource(R.string.cd_favorite),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(if (gridCols <= 3) 13.dp else 11.dp)
+                    )
+                }
+            }
+
+            // Top-end selection check / ring in selection mode
+            if (isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(if (gridCols <= 3) 2.dp else 0.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+                        )
+                        .border(
+                            width = 1.5.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.outline,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_star_filled),
-                            contentDescription = stringResource(R.string.cd_favorite),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
+                            contentDescription = stringResource(R.string.cd_selected),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
             }
         }
 
-        if (person.name != null) {
+        Spacer(modifier = Modifier.height(if (gridCols <= 3) 8.dp else 6.dp))
+
+        if (!person.name.isNullOrBlank()) {
             Text(
                 text = person.name,
-                style = if (gridCols <= 3) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-                        else MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = if (gridCols <= 3) 13.5.sp else 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
             )
         } else {
             Surface(
                 shape = ShapeFull,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                onClick = onAddName,
-                modifier = Modifier.padding(horizontal = if (gridCols <= 3) SpacingTokens.XS else 2.dp)
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(ShapeFull)
+                    .clickable {
+                        if (isSelectionMode) onClick() else onAddName()
+                    }
             ) {
                 Text(
-                    text = stringResource(R.string.people_add_name),
-                    style = if (gridCols <= 3) MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-                           else MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
+                    text = stringResource(R.string.people_name_short),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (gridCols <= 3) 11.5.sp else 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = if (gridCols <= 3) SpacingTokens.S else 6.dp, vertical = 2.dp)
+                    modifier = Modifier.padding(
+                        horizontal = if (gridCols <= 3) 10.dp else 8.dp,
+                        vertical = if (gridCols <= 3) 3.dp else 2.dp
+                    )
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(2.dp))
 
         PersonPhotoCountText(
             count = person.faceCount,
@@ -1740,6 +1840,7 @@ private fun FilterCountSheet(
     onDismissRequest: () -> Unit,
     onApplyThreshold: (Int) -> Unit
 ) {
+    val presets = listOf(1, 2, 3, 5, 10)
     var tempThreshold by remember { mutableIntStateOf(currentThreshold) }
     val matchedCount = remember(allPeople, tempThreshold) {
         allPeople.count {
@@ -1755,26 +1856,28 @@ private fun FilterCountSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        shape = ShapeEdgeTop,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = SpacingTokens.L)
-                .padding(bottom = SpacingTokens.XXL),
-            verticalArrangement = Arrangement.spacedBy(SpacingTokens.L)
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.people_filter_sheet_title),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -1783,92 +1886,76 @@ private fun FilterCountSheet(
                         } else {
                             stringResource(R.string.people_filter_showing_matched, matchedCount, hiddenCount)
                         },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(onClick = onDismissRequest) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                        contentDescription = stringResource(R.string.cd_close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Information note: Named & Favorites always preserved
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = ShapeMedium,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(SpacingTokens.M),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_info),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(IconSizeTokens.S)
-                    )
-                    Text(
-                        text = stringResource(R.string.people_filter_named_hint),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-
-            // Stepper / Slider Title
-            Text(
-                text = stringResource(R.string.people_filter_min_photos, tempThreshold),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            // Slider
-            Slider(
-                value = tempThreshold.toFloat(),
-                onValueChange = { tempThreshold = it.toInt().coerceIn(1, 25) },
-                valueRange = 1f..25f,
-                steps = 23,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Quick preset chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-            ) {
-                listOf(1, 2, 3, 5, 8, 9, 10, 15, 20).forEach { preset ->
-                    FilterChip(
-                        selected = tempThreshold == preset,
-                        onClick = { tempThreshold = preset },
-                        label = {
-                            Text(
-                                if (preset == 1) {
-                                    stringResource(R.string.people_filter_preset_all)
-                                } else {
-                                    stringResource(R.string.people_filter_preset_n, preset)
-                                }
-                            )
-                        },
-                        shape = ShapeFull
+                FilledTonalIconButton(
+                    onClick = onDismissRequest,
+                    modifier = Modifier.size(36.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
+                        contentDescription = stringResource(R.string.cd_close),
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            // Apply button
+            // Single crisp M3E preset selector row (replaces redundant 20-dot slider + info box + clipped chips)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                presets.forEach { preset ->
+                    val selected = tempThreshold == preset
+                    Surface(
+                        onClick = { tempThreshold = preset },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (preset == 1) {
+                                    stringResource(R.string.people_filter_preset_all)
+                                } else {
+                                    stringResource(R.string.people_filter_preset_n, preset)
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.people_filter_named_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             Button(
                 onClick = {
                     onApplyThreshold(tempThreshold)
                     onDismissRequest()
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
                 shape = ShapeFull,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -1881,7 +1968,10 @@ private fun FilterCountSheet(
                     } else {
                         stringResource(R.string.people_filter_apply_n, tempThreshold, matchedCount)
                     },
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum"
+                    )
                 )
             }
         }

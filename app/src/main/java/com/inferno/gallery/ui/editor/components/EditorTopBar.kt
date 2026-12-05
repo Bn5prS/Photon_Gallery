@@ -6,12 +6,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,9 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.inferno.gallery.R
 
@@ -50,9 +56,9 @@ import com.inferno.gallery.R
  *
  * Contains:
  * - Cancel 'X' icon button on the left
- * - Undo and Redo icon buttons (enabled/disabled states)
- * - Prominent "Save" pill button with "Save as copy" option (visible when changes exist)
- * - More options '⋮' icon button for overflow menu
+ * - Connected Undo and Redo icon buttons (enabled/disabled states)
+ * - Hold-to-compare Original toggle button when modifications exist
+ * - Single-line split "Save" / "Save as copy" button + Overflow menu
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -66,6 +72,8 @@ fun EditorTopBar(
     onSave: () -> Unit = {},
     onSaveAsCopy: () -> Unit = {},
     onMoreOptions: () -> Unit,
+    isComparingOriginal: Boolean = false,
+    onComparingChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showSaveMenu by remember { mutableStateOf(false) }
@@ -75,19 +83,19 @@ fun EditorTopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .height(56.dp)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left side: Close / Cancel + grouped Undo / Redo pill
+        // Left side: Close / Cancel + grouped Undo / Redo pill + Compare when modified
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             IconButton(
                 onClick = onCancel,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
@@ -95,7 +103,7 @@ fun EditorTopBar(
                     painter = painterResource(id = R.drawable.ic_ms_thin_close),
                     contentDescription = stringResource(id = R.string.action_cancel),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
 
@@ -107,10 +115,10 @@ fun EditorTopBar(
                 Surface(
                     onClick = onUndo,
                     enabled = canUndo,
-                    shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp),
+                    shape = RoundedCornerShape(topStart = 19.dp, bottomStart = 19.dp, topEnd = 6.dp, bottomEnd = 6.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
-                        .size(width = 42.dp, height = 40.dp)
+                        .size(width = 38.dp, height = 38.dp)
                         .alpha(if (canUndo) 1.0f else 0.38f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -118,7 +126,7 @@ fun EditorTopBar(
                             painter = painterResource(id = R.drawable.ic_ms_thin_undo),
                             contentDescription = stringResource(R.string.editor_action_undo),
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -126,10 +134,10 @@ fun EditorTopBar(
                 Surface(
                     onClick = onRedo,
                     enabled = canRedo,
-                    shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp),
+                    shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 19.dp, bottomEnd = 19.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
-                        .size(width = 42.dp, height = 40.dp)
+                        .size(width = 38.dp, height = 38.dp)
                         .alpha(if (canRedo) 1.0f else 0.38f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -137,7 +145,47 @@ fun EditorTopBar(
                             painter = painterResource(id = R.drawable.ic_ms_thin_redo),
                             contentDescription = stringResource(R.string.editor_action_redo),
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+
+            if (hasModifications && onComparingChange != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isComparingOriginal) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    onComparingChange(true)
+                                    try {
+                                        waitForUpOrCancellation()
+                                    } finally {
+                                        onComparingChange(false)
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_ms_thin_compare),
+                            contentDescription = stringResource(R.string.editor_action_original),
+                            tint = if (isComparingOriginal) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -149,7 +197,7 @@ fun EditorTopBar(
         // Right side: M3 Expressive SplitButton for Save / Save as Copy + More options
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AnimatedVisibility(
                 visible = hasModifications,
@@ -163,13 +211,16 @@ fun EditorTopBar(
                         leadingButton = {
                             SplitButtonDefaults.LeadingButton(
                                 onClick = onSave,
-                                contentPadding = PaddingValues(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                                contentPadding = PaddingValues(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.editor_action_save),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.SemiBold
-                                    )
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip
                                 )
                             }
                         },
@@ -255,7 +306,7 @@ fun EditorTopBar(
             IconButton(
                 onClick = onMoreOptions,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
@@ -263,7 +314,7 @@ fun EditorTopBar(
                     painter = painterResource(id = R.drawable.ic_ms_thin_more_vert),
                     contentDescription = stringResource(R.string.cd_more_options),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }

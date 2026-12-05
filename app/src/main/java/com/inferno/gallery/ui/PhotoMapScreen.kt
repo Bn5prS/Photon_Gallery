@@ -13,6 +13,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
@@ -160,8 +163,16 @@ fun PhotoMapScreen(
         clusterPhotos(geotaggedMedia, clusterRadiusDeg = 0.01) // ~1km radius
     }
 
-    val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    val onTertiaryColor = MaterialTheme.colorScheme.onTertiary
+    val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+    val surfaceLowColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val surfaceLowArgb = surfaceLowColor.toArgb()
+    val onSurfaceArgb = MaterialTheme.colorScheme.onSurface.toArgb()
+    val outlineVarColor = MaterialTheme.colorScheme.outlineVariant
+    val outlineVarArgb = outlineVarColor.toArgb()
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryArgb = primaryColor.toArgb()
+    val primaryContainerArgb = MaterialTheme.colorScheme.primaryContainer.toArgb()
+    val onPrimaryContainerArgb = MaterialTheme.colorScheme.onPrimaryContainer.toArgb()
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (geotaggedMedia.isEmpty() && isScanning) {
@@ -188,8 +199,9 @@ fun PhotoMapScreen(
             var searchQuery by remember { mutableStateOf("") }
             var isSearchActive by remember { mutableStateOf(false) }
 
-            // Map style state (0=default, 1=topo, 2=dark)
-            var mapStyle by remember { mutableIntStateOf(0) }
+            // Theme-aware default map style (0=Standard, 1=Terrain, 2=Dark)
+            val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+            var mapStyle by remember(isDarkSurface) { mutableIntStateOf(if (isDarkSurface) 2 else 0) }
             val darkTileSource = remember {
                 org.osmdroid.tileprovider.tilesource.XYTileSource(
                     "CartoDB_Dark", 0, 19, 256, ".png",
@@ -343,8 +355,7 @@ fun PhotoMapScreen(
                 }
             }
 
-            // Focused marker update (circular photo marker)
-            val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
+            // Focused marker update (circular photo marker with primary ring)
             LaunchedEffect(loadedBitmapState, firstVisibleImage, mapView) {
                 val item = firstVisibleImage
                 val map = mapView
@@ -358,12 +369,16 @@ fun PhotoMapScreen(
                         val markerBitmap = if (bitmap != null) {
                             createCircularMarkerBitmap(
                                 bitmap = bitmap,
-                                sizePx = (64 * density).toInt()
+                                sizePx = (64 * density).toInt(),
+                                ringColor = primaryArgb,
+                                ringWidthPx = 2.5f * density
                             )
                         } else {
                             createDefaultMarkerBitmap(
                                 sizePx = (44 * density).toInt(),
-                                fillColor = primaryContainerColor
+                                fillColor = primaryContainerArgb,
+                                ringColor = primaryArgb,
+                                ringWidthPx = 2f * density
                             )
                         }
 
@@ -456,7 +471,7 @@ fun PhotoMapScreen(
             BottomSheetScaffold(
                 scaffoldState = scaffoldState,
                 sheetPeekHeight = 88.dp,
-                sheetContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 sheetContentColor = MaterialTheme.colorScheme.onSurface,
                 sheetShape = ShapeEdgeTop,
                 sheetDragHandle = {
@@ -474,79 +489,101 @@ fun PhotoMapScreen(
                     }
                 },
                 sheetContent = {
-                    // Sheet header
+                    // Dynamic Sheet Header (Selected place name or places count + items count)
+                    val namedPlacesCount = remember(placesClusters) {
+                        placesClusters.count { !it.bucketName.startsWith("Location (") }
+                    }.let { if (it > 0) it else placesClusters.size }
+                    val sheetTitle = selectedPlace ?: when (namedPlacesCount) {
+                        0 -> stringResource(R.string.places_title)
+                        1 -> stringResource(R.string.map_place_count_one)
+                        else -> stringResource(R.string.map_place_count_many, namedPlacesCount)
+                    }
+                    val itemsSummaryText = if (filteredMedia.size == 1) {
+                        stringResource(R.string.places_items_count_one)
+                    } else {
+                        stringResource(R.string.places_items_count_many, numberFormat.format(filteredMedia.size))
+                    }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = stringResource(R.string.places_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = sheetTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
                         )
-                        Surface(
-                            shape = com.inferno.gallery.ui.theme.ShapeFull,
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            val placesCount = placesClusters.size
-                            val photosLabel = stringResource(
-                                if (filteredMedia.size == 1) R.string.photo_count_single else R.string.photo_count_multiple,
-                                filteredMedia.size
-                            )
-                            val placesLabel = when (placesCount) {
-                                0 -> ""
-                                1 -> stringResource(R.string.map_place_count_one)
-                                else -> stringResource(R.string.map_place_count_many, placesCount)
-                            }
-                            Text(
-                                text = if (placesCount > 0) stringResource(R.string.map_photos_places_summary, photosLabel, placesLabel) else photosLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                        Text(
+                            text = itemsSummaryText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
-                    // Place filter chips
+                    // Tonal place filter chips
                     if (placesClusters.isNotEmpty()) {
                         androidx.compose.foundation.lazy.LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            modifier = Modifier.padding(bottom = 12.dp)
                         ) {
                             item {
-                                androidx.compose.material3.FilterChip(
-                                    selected = selectedPlace == null,
+                                val isAll = selectedPlace == null
+                                Surface(
                                     onClick = { selectedPlace = null },
-                                    label = { Text(stringResource(R.string.map_chip_all, geotaggedMedia.size), style = MaterialTheme.typography.labelMedium) },
-                                    shape = com.inferno.gallery.ui.theme.ShapeFull
-                                )
+                                    shape = com.inferno.gallery.ui.theme.ShapeFull,
+                                    color = if (isAll) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = if (isAll) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.map_chip_all_dot, numberFormat.format(geotaggedMedia.size)),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
                             }
                             items(placesClusters.size) { index ->
                                 val place = placesClusters[index]
-                                // Skip coordinate-only place names
                                 if (!place.bucketName.startsWith("Location (")) {
-                                    androidx.compose.material3.FilterChip(
-                                        selected = selectedPlace == place.bucketName,
+                                    val isPicked = selectedPlace == place.bucketName
+                                    Surface(
                                         onClick = {
-                                            selectedPlace = if (selectedPlace == place.bucketName) null else place.bucketName
+                                            selectedPlace = if (isPicked) null else place.bucketName
                                         },
-                                        label = { Text("${place.bucketName} (${place.itemCount})", style = MaterialTheme.typography.labelMedium) },
-                                        shape = com.inferno.gallery.ui.theme.ShapeFull
-                                    )
+                                        shape = com.inferno.gallery.ui.theme.ShapeFull,
+                                        color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (isPicked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    ) {
+                                        Text(
+                                            text = "${place.bucketName} · ${numberFormat.format(place.itemCount)}",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.Medium,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // Photo grid
+                    // Edge-to-edge 2dp photo grid matching main Photos timeline
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
                         state = gridState,
-                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                     ) {
                         items(
@@ -566,31 +603,38 @@ fun PhotoMapScreen(
                             val listItem = groupedMedia[index]
                             when (listItem) {
                                 is GalleryListItem.Header -> {
-                                    // Date + Place header
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 14.dp),
+                                            .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = listItem.title,
                                             style = com.inferno.gallery.ui.theme.TimelineDateHeaderStyle,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        // Find the place for the first item in this date group
-                                        val nextItemIndex = groupedMedia.indexOf(listItem) + 1
-                                        val firstItemInGroup = if (nextItemIndex in groupedMedia.indices) {
-                                            (groupedMedia[nextItemIndex] as? GalleryListItem.Item)?.galleryItem
-                                        } else null
+                                        val firstItemInGroup = groupedMedia.getOrNull(index + 1)
+                                            .let { (it as? GalleryListItem.Item)?.galleryItem }
                                         val placeName = firstItemInGroup?.let { placeNameByMediaId[it.id.toLong()] }
                                         if (placeName != null && !placeName.startsWith("Location (")) {
-                                            Text(
-                                                text = "📍 $placeName",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_location_on),
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = placeName,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -598,15 +642,15 @@ fun PhotoMapScreen(
                                     val item = listItem.galleryItem
                                     val isHighlighted = item.id == focusedItemFromMarker?.id
                                     Surface(
-                                        shape = com.inferno.gallery.ui.theme.ShapeMedium,
+                                        shape = RectangleShape,
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         modifier = Modifier
                                             .aspectRatio(1f)
-                                            .clip(com.inferno.gallery.ui.theme.ShapeMedium)
                                             .then(
                                                 if (isHighlighted) Modifier.border(
-                                                    2.dp, MaterialTheme.colorScheme.primaryContainer,
-                                                    com.inferno.gallery.ui.theme.ShapeMedium
+                                                    2.dp,
+                                                    MaterialTheme.colorScheme.primary,
+                                                    RectangleShape
                                                 ) else Modifier
                                             )
                                             .haptickClickable {
@@ -637,7 +681,7 @@ fun PhotoMapScreen(
                     AndroidView(
                         factory = { ctx ->
                             MapView(ctx).apply {
-                                setTileSource(TileSourceFactory.MAPNIK)
+                                setTileSource(if (isDarkSurface) darkTileSource else TileSourceFactory.MAPNIK)
                                 setMultiTouchControls(true)
                                 controller.setZoom(15.0)
                                 zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
@@ -665,12 +709,16 @@ fun PhotoMapScreen(
                                     val singleBitmap = if (bitmap != null) {
                                         createCircularMarkerBitmap(
                                             bitmap = bitmap,
-                                            sizePx = (42 * density).toInt()
+                                            sizePx = (42 * density).toInt(),
+                                            ringColor = surfaceLowArgb,
+                                            ringWidthPx = 2f * density
                                         )
                                     } else {
                                         createDefaultMarkerBitmap(
                                             sizePx = (36 * density).toInt(),
-                                            fillColor = tertiaryColor.toArgb()
+                                            fillColor = primaryContainerArgb,
+                                            ringColor = surfaceLowArgb,
+                                            ringWidthPx = 2f * density
                                         )
                                     }
                                     marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
@@ -685,8 +733,12 @@ fun PhotoMapScreen(
                                         count = count,
                                         sizePx = sizePx,
                                         density = density,
-                                        badgeColor = tertiaryColor.toArgb(),
-                                        badgeTextColor = onTertiaryColor.toArgb(),
+                                        badgeColor = primaryContainerArgb,
+                                        badgeTextColor = onPrimaryContainerArgb,
+                                        ringColor = surfaceLowArgb,
+                                        pillBgColor = surfaceLowArgb,
+                                        pillBorderColor = outlineVarArgb,
+                                        pillTextColor = onSurfaceArgb,
                                         labelText = placeName
                                     )
                                     marker.setAnchor(Marker.ANCHOR_CENTER, anchorY)
@@ -751,48 +803,54 @@ fun PhotoMapScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // ── Translucent Top Bar with Search ──
+                    // ── Clean Floating Top Controls (Back + Search + Map Style Pill) ──
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-                                    )
-                                )
-                            )
                             .statusBarsPadding()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilledTonalIconButton(
+                        val chipBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+
+                        Surface(
                             onClick = onBackClick,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            )
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = chipBorder,
+                            modifier = Modifier.size(42.dp)
                         ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.action_back))
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
+                                    contentDescription = stringResource(R.string.action_back),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
 
-                        // Search bar
+                        // Search pill
                         Surface(
+                            onClick = { isSearchActive = true },
                             shape = com.inferno.gallery.ui.theme.ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                            modifier = Modifier.weight(1f).height(40.dp)
-                                .clickable { isSearchActive = true }
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = chipBorder,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 14.dp)
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp)
                             ) {
                                 Icon(
                                     ImageVector.vectorResource(R.drawable.ic_ms_search),
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(17.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(Modifier.width(8.dp))
@@ -809,82 +867,20 @@ fun PhotoMapScreen(
                                     if (searchQuery.isNotEmpty()) {
                                         IconButton(
                                             onClick = { searchQuery = ""; isSearchActive = false },
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(22.dp)
                                         ) {
                                             Icon(
                                                 ImageVector.vectorResource(R.drawable.ic_ms_close),
                                                 contentDescription = stringResource(R.string.action_clear),
-                                                modifier = Modifier.size(16.dp),
+                                                modifier = Modifier.size(15.dp),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
                                 } else {
                                     Text(
-                                        stringResource(R.string.map_search_hint),
+                                        text = stringResource(R.string.map_search_hint),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // ── Preview Card (shown when focused item exists) ──
-                    val previewItem = focusedItemFromMarker ?: firstVisibleImage
-                    if (previewItem != null) {
-                        val previewPlace = placeNameByMediaId[previewItem.id.toLong()]
-                            ?.takeIf { !it.startsWith("Location (") }
-                        Surface(
-                            shape = com.inferno.gallery.ui.theme.ShapeMedium,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                            tonalElevation = 2.dp,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(start = 12.dp, end = 72.dp, bottom = 12.dp)
-                                .fillMaxWidth()
-                                .clickable {
-                                    galleryViewModel.setInitialDetailItem(previewItem, "geotagged")
-                                    onPhotoClick(previewItem.id, "geotagged", null)
-                                }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(10.dp)
-                            ) {
-                                Surface(
-                                    shape = com.inferno.gallery.ui.theme.ShapeMedium,
-                                    modifier = Modifier.size(52.dp)
-                                ) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(previewItem.resolvedUri)
-                                            .size(128)
-                                            .memoryCachePolicy(CachePolicy.ENABLED)
-                                            .crossfade(true)
-                                            .build(),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = previewItem.name,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                    )
-                                    val dateStr = formatGroupHeader(
-                                        previewItem.dateAdded,
-                                        stringResource(R.string.today),
-                                        stringResource(R.string.yesterday)
-                                    )
-                                    Text(
-                                        text = if (previewPlace != null) "📍 $previewPlace · $dateStr" else dateStr,
-                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -892,60 +888,180 @@ fun PhotoMapScreen(
                                 }
                             }
                         }
+
+                        // Map style toggle pill moved cleanly to top-right
+                        Surface(
+                            onClick = { mapStyle = (mapStyle + 1) % 3 },
+                            shape = com.inferno.gallery.ui.theme.ShapeFull,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            border = chipBorder,
+                            modifier = Modifier.height(42.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(
+                                        when (mapStyle) {
+                                            1 -> R.drawable.ic_ms_terrain
+                                            2 -> R.drawable.ic_ms_dark_mode
+                                            else -> R.drawable.ic_ms_map
+                                        }
+                                    ),
+                                    contentDescription = stringResource(R.string.cd_map_style),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = stringResource(
+                                        when (mapStyle) {
+                                            1 -> R.string.map_style_topo_short
+                                            2 -> R.string.map_style_dark
+                                            else -> R.string.map_style_standard_short
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+                                )
+                            }
+                        }
                     }
 
-                    // ── FAB Column (map style + re-center) ──
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 12.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Map style toggle
-                        SmallFloatingActionButton(
-                            onClick = { mapStyle = (mapStyle + 1) % 3 },
-                            shape = com.inferno.gallery.ui.theme.ShapeMedium,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                            contentColor = MaterialTheme.colorScheme.onSurface
+                    // ── Uncrowded Bottom Map Overlay (Preview Pill + Single Recenter Button) ──
+                    val previewItem = focusedItemFromMarker ?: firstVisibleImage
+                    val isSheetExpanded = scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded
+                    if (!isSheetExpanded) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                ImageVector.vectorResource(
-                                    when (mapStyle) {
-                                        1 -> R.drawable.ic_ms_terrain
-                                        2 -> R.drawable.ic_ms_dark_mode
-                                        else -> R.drawable.ic_ms_map
-                                    }
-                                ),
-                                contentDescription = stringResource(R.string.cd_map_style),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Re-center FAB
-                        FloatingActionButton(
-                            onClick = {
-                                mapView?.let { map ->
-                                    if (displayClusters.isNotEmpty()) {
-                                        val points = displayClusters.map { it.center }
-                                        val padding = 0.02
-                                        map.zoomToBoundingBox(
-                                            BoundingBox(
-                                                points.maxOf { it.latitude } + padding,
-                                                points.maxOf { it.longitude } + padding,
-                                                points.minOf { it.latitude } - padding,
-                                                points.minOf { it.longitude } - padding
-                                            ),
-                                            true, 80
+                            if (previewItem != null) {
+                                val previewPlace = placeNameByMediaId[previewItem.id.toLong()]
+                                    ?.takeIf { !it.startsWith("Location (") }
+                                val dateStr = formatGroupHeader(
+                                    previewItem.dateAdded,
+                                    stringResource(R.string.today),
+                                    stringResource(R.string.yesterday)
+                                )
+                                Surface(
+                                    onClick = {
+                                        galleryViewModel.setInitialDetailItem(previewItem, "geotagged")
+                                        onPhotoClick(previewItem.id, "geotagged", null)
+                                    },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .padding(end = 12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 12.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.size(44.dp)
+                                        ) {
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(context)
+                                                    .data(previewItem.resolvedUri)
+                                                    .size(128)
+                                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                                    .crossfade(true)
+                                                    .build(),
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                                            Text(
+                                                text = previewPlace ?: dateStr,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                if (previewPlace != null) {
+                                                    Icon(
+                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_location_on),
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Text(
+                                                        text = dateStr,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = previewItem.name,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
-                            },
-                            shape = com.inferno.gallery.ui.theme.ShapeFull,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(52.dp)
-                        ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_my_location), contentDescription = stringResource(R.string.cd_recenter), modifier = Modifier.size(24.dp))
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+
+                            Surface(
+                                onClick = {
+                                    mapView?.let { map ->
+                                        if (displayClusters.isNotEmpty()) {
+                                            val points = displayClusters.map { it.center }
+                                            val padding = 0.02
+                                            map.zoomToBoundingBox(
+                                                BoundingBox(
+                                                    points.maxOf { it.latitude } + padding,
+                                                    points.maxOf { it.longitude } + padding,
+                                                    points.minOf { it.latitude } - padding,
+                                                    points.minOf { it.longitude } - padding
+                                                ),
+                                                true, 80
+                                            )
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_my_location),
+                                        contentDescription = stringResource(R.string.cd_recenter),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -973,12 +1089,22 @@ private fun drawCircularPhoto(canvas: Canvas, bitmap: Bitmap, cx: Float, cy: Flo
 
 private fun createCircularMarkerBitmap(
     bitmap: Bitmap,
-    sizePx: Int
+    sizePx: Int,
+    ringColor: Int? = null,
+    ringWidthPx: Float = 0f
 ): Bitmap {
     val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(output)
     val r = sizePx / 2f
-    drawCircularPhoto(canvas, bitmap, r, r, r)
+    val innerR = (r - ringWidthPx).coerceAtLeast(1f)
+    if (ringColor != null && ringWidthPx > 0f) {
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ringColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(r, r, r, ringPaint)
+    }
+    drawCircularPhoto(canvas, bitmap, r, r, innerR)
     return output
 }
 
@@ -989,6 +1115,10 @@ private fun createClusterMarkerBitmap(
     density: Float,
     badgeColor: Int,
     badgeTextColor: Int,
+    ringColor: Int,
+    pillBgColor: Int,
+    pillBorderColor: Int,
+    pillTextColor: Int,
     labelText: String? = null
 ): Pair<Bitmap, Float> {
     val badgeHeight = 20f * density
@@ -1002,10 +1132,10 @@ private fun createClusterMarkerBitmap(
     val badgeWidth = maxOf(badgeHeight, badgeTextPaint.measureText(countStr) + 10f * density)
 
     val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
+        color = pillTextColor
         textSize = 11f * density
         textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL)
     }
     val labelPillHeight = if (labelText != null) 20f * density else 0f
     val labelGap = if (labelText != null) 4f * density else 0f
@@ -1023,9 +1153,12 @@ private fun createClusterMarkerBitmap(
     val cx = totalWidth / 2f
     val cy = topPad + sizePx / 2f
     val radius = sizePx / 2f
+    val ringWidth = 2f * density
 
     if (bitmap != null) {
-        drawCircularPhoto(canvas, bitmap, cx, cy, radius)
+        val ringFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ringColor; style = Paint.Style.FILL }
+        canvas.drawCircle(cx, cy, radius, ringFill)
+        drawCircularPhoto(canvas, bitmap, cx, cy, (radius - ringWidth).coerceAtLeast(1f))
         val angleRad = Math.toRadians(-45.0)
         val badgeCx = (cx + radius * cos(angleRad).toFloat()).coerceAtMost(totalWidth - badgeWidth / 2f - 1f)
         val badgeCy = (cy + radius * sin(angleRad).toFloat()).coerceAtLeast(badgeHeight / 2f + 1f)
@@ -1060,8 +1193,14 @@ private fun createClusterMarkerBitmap(
             cx + labelPillWidth / 2f,
             pillTop + labelPillHeight
         )
-        val labelBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xAA000000.toInt(); style = Paint.Style.FILL }
+        val labelBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillBgColor; style = Paint.Style.FILL }
         canvas.drawRoundRect(pillRect, labelPillHeight / 2f, labelPillHeight / 2f, labelBg)
+        val labelStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pillBorderColor
+            style = Paint.Style.STROKE
+            strokeWidth = 1f * density
+        }
+        canvas.drawRoundRect(pillRect, labelPillHeight / 2f, labelPillHeight / 2f, labelStroke)
         val labelTextY = pillRect.centerY() - (labelPaint.ascent() + labelPaint.descent()) / 2f
         canvas.drawText(labelText, cx, labelTextY, labelPaint)
     }
@@ -1071,13 +1210,19 @@ private fun createClusterMarkerBitmap(
 
 private fun createDefaultMarkerBitmap(
     sizePx: Int,
-    fillColor: Int
+    fillColor: Int,
+    ringColor: Int? = null,
+    ringWidthPx: Float = 0f
 ): Bitmap {
     val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(output)
     val r = sizePx / 2f
+    if (ringColor != null && ringWidthPx > 0f) {
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ringColor; style = Paint.Style.FILL }
+        canvas.drawCircle(r, r, r, ringPaint)
+    }
     val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor; style = Paint.Style.FILL }
-    canvas.drawCircle(r, r, r, fillPaint)
+    canvas.drawCircle(r, r, (r - ringWidthPx).coerceAtLeast(1f), fillPaint)
     return output
 }
 

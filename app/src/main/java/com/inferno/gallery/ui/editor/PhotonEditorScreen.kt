@@ -239,6 +239,19 @@ fun PhotonEditorScreen(
     }
 
     val imageBitmap = remember(originalBitmap) { originalBitmap?.asImageBitmap() }
+    val previewThumbnailBitmap = remember(originalBitmap) {
+        originalBitmap?.let { bmp ->
+            val maxSide = maxOf(bmp.width, bmp.height)
+            if (maxSide <= 240 || bmp.width <= 0 || bmp.height <= 0) {
+                bmp
+            } else {
+                val scale = 240f / maxSide.toFloat()
+                val targetW = (bmp.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (bmp.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(bmp, targetW, targetH, true)
+            }
+        }
+    }
 
     // ── 2. History & Editor State Management ──────────────────────────────
     var historyState by remember {
@@ -281,6 +294,8 @@ fun PhotonEditorScreen(
     var penStrokeWidth by remember { mutableFloatStateOf(MarkupPalette.DEFAULT_PEN_WIDTH) }
     var highlighterStrokeWidth by remember { mutableFloatStateOf(MarkupPalette.DEFAULT_HIGHLIGHTER_WIDTH) }
     var redactStrokeWidth by remember { mutableFloatStateOf(MarkupPalette.DEFAULT_REDACT_WIDTH) }
+    var arrowStrokeWidth by remember { mutableFloatStateOf(MarkupPalette.DEFAULT_ARROW_WIDTH) }
+    var eraserRadius by remember { mutableFloatStateOf(MarkupPalette.DEFAULT_ERASER_RADIUS) }
     var redactMode by remember { mutableStateOf(RedactMode.MOSAIC) }
     var selectedMarkupTextId by remember { mutableStateOf<Long?>(null) }
     var editingTextItem by remember { mutableStateOf<MarkupText?>(null) }
@@ -388,9 +403,11 @@ fun PhotonEditorScreen(
     }
 
     PhotonStudioTheme {
+    val wellColor = MaterialTheme.colorScheme.background
+    val trayColor = MaterialTheme.colorScheme.surfaceContainerLow
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color.Black,
+        containerColor = wellColor,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             EditorTopBar(
@@ -416,7 +433,14 @@ fun PhotonEditorScreen(
                 hasModifications = hasModifications,
                 onSave = { handleSave(true) },
                 onSaveAsCopy = { handleSave(false) },
-                onMoreOptions = { showOverflowMenu = true }
+                onMoreOptions = { showOverflowMenu = true },
+                isComparingOriginal = isComparingOriginal,
+                onComparingChange = { comparing ->
+                    if (comparing && !isComparingOriginal) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    isComparingOriginal = comparing
+                }
             )
         },
         bottomBar = {
@@ -630,8 +654,10 @@ fun PhotonEditorScreen(
                                     MarkupTool.PEN -> penStrokeWidth
                                     MarkupTool.HIGHLIGHTER -> highlighterStrokeWidth
                                     MarkupTool.REDACT -> redactStrokeWidth
+                                    MarkupTool.ARROW -> arrowStrokeWidth
                                     else -> penStrokeWidth
                                 },
+                                eraserRadius = eraserRadius,
                                 redactMode = redactMode,
                                 sourceBitmap = originalBitmap,
                                 selectedTextId = selectedMarkupTextId,
@@ -749,7 +775,7 @@ fun PhotonEditorScreen(
                                 addRect(Rect(0f, 0f, w, h))
                                 addRect(Rect(l, t, r, b))
                             }
-                            drawPath(maskPath, color = Color.Black)
+                            drawPath(maskPath, color = wellColor)
                         }
                     }
 
@@ -834,64 +860,12 @@ fun PhotonEditorScreen(
                 }
             }
 
-            // Floating View Original / Compare button aligned directly beneath the 3-dot menu
-            if (originalBitmap != null && imageBitmap != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 4.dp, end = 8.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                shape = CircleShape
-                            ),
-                        shape = CircleShape,
-                        color = if (isComparingOriginal) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
-                        },
-                        tonalElevation = 4.dp,
-                        shadowElevation = 2.dp
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .pointerInput(Unit) {
-                                    awaitEachGesture {
-                                        awaitFirstDown(requireUnconsumed = false)
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        isComparingOriginal = true
-                                        waitForUpOrCancellation()
-                                        isComparingOriginal = false
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_ms_thin_compare),
-                                contentDescription = stringResource(R.string.editor_action_original),
-                                tint = if (isComparingOriginal) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
         }
 
             // ── BOTTOM STUDIOS CONTAINER ──────────────────────────────────
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color.Black
+                color = trayColor
             ) {
                 val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                 AnimatedContent(
@@ -904,7 +878,7 @@ fun PhotonEditorScreen(
                     when (activeTab) {
                     EditorTab.AUTO -> {
                         AutoStudio(
-                            previewBitmap = originalBitmap,
+                            previewBitmap = previewThumbnailBitmap,
                             onApplyTuneValues = { tune ->
                                 commitSnapshot(currentSnapshot.copy(tuneValues = tune))
                             }
@@ -968,6 +942,10 @@ fun PhotonEditorScreen(
                             onHighlighterStrokeWidthChange = { highlighterStrokeWidth = it },
                             redactStrokeWidth = redactStrokeWidth,
                             onRedactStrokeWidthChange = { redactStrokeWidth = it },
+                            arrowStrokeWidth = arrowStrokeWidth,
+                            onArrowStrokeWidthChange = { arrowStrokeWidth = it },
+                            eraserRadius = eraserRadius,
+                            onEraserRadiusChange = { eraserRadius = it },
                             redactMode = redactMode,
                             onRedactModeChange = { redactMode = it },
                             selectedTextId = selectedMarkupTextId,
@@ -986,7 +964,7 @@ fun PhotonEditorScreen(
 
                     EditorTab.FILTERS -> {
                         FiltersStudio(
-                            previewBitmap = originalBitmap,
+                            previewBitmap = previewThumbnailBitmap,
                             selectedFilter = currentSnapshot.filterPreset,
                             filterStrength = currentSnapshot.filterStrength,
                             onSelectFilter = { preset ->

@@ -1,7 +1,6 @@
 package com.inferno.gallery.ui.editor.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,15 +28,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.editor.model.EditorTab
 
 /**
- * Google Photos-inspired Pitch-Black (#000000) studio dock for photo editing.
+ * Material 3 Expressive darkroom dock for photo editing.
  *
- * Tabs sit directly on pure #000000 with an outlined pill border for the active studio tab,
- * paired with a standalone #282228 dark charcoal circular Tool Search button on the right.
+ * Uses borderless tonal pills over surfaceContainerLow paired with a detached circular Tool Search button.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -50,7 +49,7 @@ fun EditorBottomTabs(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Black)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
@@ -68,17 +67,16 @@ fun EditorBottomTabs(
                 items(EditorTab.entries) { tab ->
                     val isSelected = tab == selectedTab
                     val containerColor by animateColorAsState(
-                        targetValue = if (isSelected) Color.Black else Color.Transparent,
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                         label = "editorTabBg"
                     )
-                    val borderColor by animateColorAsState(
-                        targetValue = if (isSelected) MaterialTheme.colorScheme.outline else Color.Transparent,
-                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                        label = "editorTabBorder"
-                    )
                     val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) Color(0xFFF2EFF2) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                         label = "editorTabFg"
                     )
@@ -86,8 +84,7 @@ fun EditorBottomTabs(
                     Surface(
                         onClick = { onSelectTab(tab) },
                         shape = CircleShape,
-                        color = containerColor,
-                        border = if (isSelected) BorderStroke(1.dp, borderColor) else null
+                        color = containerColor
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -111,9 +108,12 @@ fun EditorBottomTabs(
                             Text(
                                 text = tabLabel,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                 ),
-                                color = contentColor
+                                color = contentColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
                             )
                         }
                     }
@@ -124,14 +124,14 @@ fun EditorBottomTabs(
             IconButton(
                 onClick = onOpenSearch,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_search),
                     contentDescription = stringResource(R.string.editor_cd_tool_search),
-                    tint = Color(0xFFF2EFF2),
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp)
                 )
             }

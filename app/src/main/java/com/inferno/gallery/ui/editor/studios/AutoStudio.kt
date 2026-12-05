@@ -38,8 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
@@ -267,6 +267,23 @@ fun AutoStudio(
 ) {
     var selectedType by rememberSaveable { mutableStateOf(initialSelected) }
     val view = LocalView.current
+    val scaledImageBitmap = remember(previewBitmap) {
+        previewBitmap?.let { bmp ->
+            val maxSide = maxOf(bmp.width, bmp.height)
+            val scaled = if (maxSide <= 220 || bmp.width <= 0 || bmp.height <= 0) {
+                bmp
+            } else {
+                val scale = 220f / maxSide.toFloat()
+                Bitmap.createScaledBitmap(
+                    bmp,
+                    (bmp.width * scale).toInt().coerceAtLeast(1),
+                    (bmp.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            }
+            scaled.asImageBitmap()
+        }
+    }
 
     // Background calculation of image-adaptive suggestions
     val suggestions by produceState(
@@ -283,12 +300,12 @@ fun AutoStudio(
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Carousel of Suggestion Cards
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -296,7 +313,7 @@ fun AutoStudio(
                 val isSelected = selectedType == suggestion.type
                 AutoSuggestionCard(
                     suggestion = suggestion,
-                    previewBitmap = previewBitmap,
+                    previewImageBitmap = scaledImageBitmap,
                     isSelected = isSelected,
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -357,7 +374,7 @@ fun AutoStudio(
 @Composable
 private fun AutoSuggestionCard(
     suggestion: AutoSuggestion,
-    previewBitmap: Bitmap?,
+    previewImageBitmap: ImageBitmap?,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -368,7 +385,7 @@ private fun AutoSuggestionCard(
 
     Column(
         modifier = modifier
-            .width(82.dp)
+            .width(74.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -376,7 +393,7 @@ private fun AutoSuggestionCard(
         // Squircle Thumbnail Container
         Box(
             modifier = Modifier
-                .size(82.dp)
+                .size(72.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .then(
                     if (isSelected) {
@@ -385,17 +402,14 @@ private fun AutoSuggestionCard(
                             RoundedCornerShape(18.dp)
                         )
                     } else {
-                        Modifier.border(
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                            RoundedCornerShape(18.dp)
-                        )
+                        Modifier
                     }
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (previewBitmap != null) {
+            if (previewImageBitmap != null) {
                 Image(
-                    bitmap = previewBitmap.asImageBitmap(),
+                    bitmap = previewImageBitmap,
                     contentDescription = suggestion.type.localizedTitle(),
                     contentScale = ContentScale.Crop,
                     colorFilter = ColorFilter.colorMatrix(matrix),

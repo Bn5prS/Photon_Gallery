@@ -13,21 +13,29 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import com.inferno.gallery.ui.theme.WavyProgressTokens
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,25 +59,43 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import androidx.graphics.shapes.toPath
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.MotionTokens
@@ -322,6 +349,7 @@ fun UpdateDialog() {
                 modifier = if (isUpdateAvailable) {
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(max = 620.dp)
                         .padding(6.dp)
                 } else {
                     Modifier
@@ -365,7 +393,7 @@ fun UpdateDialog() {
                         val changelogItems = remember(sections) { sections.flatMap { it.items } }
                         val hasChangelog = changelogItems.isNotEmpty()
 
-                        // Top Segment: Title, version transition, size badge & GitHub release link
+                        // Top Segment: Split editorial release metadata + 1A layered tonal device artwork
                         Surface(
                             shape = RoundedCornerShape(
                                 topStart = 22.dp,
@@ -374,86 +402,112 @@ fun UpdateDialog() {
                                 bottomEnd = 10.dp
                             ),
                             color = innerTileColor,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clipToBounds()
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .height(IntrinsicSize.Min)
+                                    .defaultMinSize(minHeight = 152.dp)
                             ) {
                                 Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    modifier = Modifier
+                                        .weight(0.54f)
+                                        .align(Alignment.CenterVertically)
+                                        .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.update_dialog_available),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(
-                                            text = info.currentVersion,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = "→",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = info.latestVersion,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (info.apkSizeBytes > 0) {
                                         Surface(
                                             shape = ShapeFull,
                                             color = MaterialTheme.colorScheme.primaryContainer,
                                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                         ) {
                                             Text(
-                                                text = Formatter.formatShortFileSize(context, info.apkSizeBytes),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                text = info.latestVersion,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = FontFamily.Monospace
+                                                ),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                             )
                                         }
-                                    }
-                                    if (info.releasePageUrl.isNotBlank()) {
-                                        Surface(
-                                            onClick = { uriHandler.openUri(info.releasePageUrl) },
-                                            shape = ShapeFull,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .pressScale()
-                                        ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier.fillMaxSize()
+                                        if (info.apkSizeBytes > 0) {
+                                            Surface(
+                                                shape = ShapeFull,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                                                )
                                             ) {
-                                                Icon(
-                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_open_in_new),
-                                                    contentDescription = stringResource(R.string.update_dialog_open_release_cd),
-                                                    modifier = Modifier.size(16.dp)
+                                                Text(
+                                                    text = Formatter.formatShortFileSize(context, info.apkSizeBytes),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                                 )
                                             }
                                         }
                                     }
+
+                                    Text(
+                                        text = stringResource(R.string.update_dialog_available),
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontSize = 18.sp,
+                                            lineHeight = 22.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${info.currentVersion} → ${info.latestVersion}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (info.releasePageUrl.isNotBlank()) {
+                                            Surface(
+                                                onClick = { uriHandler.openUri(info.releasePageUrl) },
+                                                shape = ShapeFull,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .pressScale()
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.fillMaxSize()
+                                                ) {
+                                                    Icon(
+                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_open_in_new),
+                                                        contentDescription = stringResource(R.string.update_dialog_open_release_cd),
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
+
+                                UpdateAvailableHeroArtwork(
+                                    isLightTheme = isLightTheme,
+                                    modifier = Modifier
+                                        .weight(0.46f)
+                                        .fillMaxHeight()
+                                )
                             }
                         }
 
@@ -462,13 +516,13 @@ fun UpdateDialog() {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = innerTileColor,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 280.dp)
-                                        .verticalScroll(rememberScrollState())
                                         .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -477,23 +531,30 @@ fun UpdateDialog() {
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    changelogItems.forEach { item ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Text(
-                                                text = "•",
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Text(
-                                                text = item,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.weight(1f)
-                                            )
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 260.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(changelogItems) { item ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.Top
+                                            ) {
+                                                Text(
+                                                    text = "•",
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = item,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -827,5 +888,267 @@ fun UpdateDialog() {
                 }
             }
         }
+    }
+}
+
+/**
+ * Right-anchored Material 3 Expressive artwork (Design 1A) for [UpdateState.UpdateAvailable]:
+ * two solid tonal contour layers behind an angled device preview and a scalloped upgrade seal.
+ */
+@Composable
+private fun UpdateAvailableHeroArtwork(
+    isLightTheme: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val contourOuterColor = if (isLightTheme) {
+        colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+    } else {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
+    }
+    val contourInnerColor = colorScheme.primaryContainer.copy(alpha = if (isLightTheme) 0.56f else 0.52f)
+    val chassisFillColor = colorScheme.surfaceContainerLowest
+    val chassisBorderColor = colorScheme.outlineVariant.copy(alpha = if (isLightTheme) 0.45f else 0.34f)
+    val screenFillColor = if (isLightTheme) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerHighest
+    val speakerColor = colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
+    val heroPhotoBg = colorScheme.primaryContainer
+    val heroSunColor = lerp(colorScheme.tertiary, Color(0xFFE4C58F), 0.55f)
+    val heroMountainColor = colorScheme.primary.copy(alpha = 0.86f)
+    val subTileLeftColor = colorScheme.surfaceContainerHigh
+    val subTileLeftAccent = colorScheme.tertiary.copy(alpha = 0.72f)
+    val subTileRightColor = colorScheme.tertiaryContainer
+    val subTileRightAccent = colorScheme.tertiary.copy(alpha = 0.78f)
+    val badgeFillColor = colorScheme.primary
+    val badgeIconColor = colorScheme.onPrimary
+
+    val rawCookiePath = remember { MaterialShapes.Cookie9Sided.toPath() }
+
+    Canvas(modifier = modifier.clipToBounds()) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        // 1A Layered tonal contour steps (solid fills, zero strokes/rings)
+        val contour1 = Path().apply {
+            moveTo(w * 0.06f, h)
+            cubicTo(w * 0.22f, h * 0.58f, w * 0.52f, h * 0.34f, w * 0.86f, h * 0.12f)
+            lineTo(w, h * 0.04f)
+            lineTo(w, h)
+            close()
+        }
+        drawPath(path = contour1, color = contourOuterColor)
+
+        val contour2 = Path().apply {
+            moveTo(w * 0.30f, h)
+            cubicTo(w * 0.46f, h * 0.66f, w * 0.70f, h * 0.46f, w, h * 0.28f)
+            lineTo(w, h)
+            close()
+        }
+        drawPath(path = contour2, color = contourInnerColor)
+
+        // Angled phone chassis framing miniature Photon bento preview
+        val phoneW = (w * 0.56f).coerceIn(72.dp.toPx(), 92.dp.toPx())
+        val phoneH = phoneW * 1.66f
+        val phoneX = w * 0.25f
+        val phoneY = h * 0.18f
+
+        rotate(degrees = 8f, pivot = Offset(phoneX, phoneY)) {
+            val outerCorner = CornerRadius(16.dp.toPx())
+
+            // Ambient elevation shadow layers
+            drawRoundRect(
+                color = Color.Black.copy(alpha = if (isLightTheme) 0.07f else 0.18f),
+                topLeft = Offset(phoneX + 1.dp.toPx(), phoneY + 7.dp.toPx()),
+                size = Size(phoneW + 2.dp.toPx(), phoneH + 2.dp.toPx()),
+                cornerRadius = outerCorner
+            )
+            drawRoundRect(
+                color = Color.Black.copy(alpha = if (isLightTheme) 0.11f else 0.26f),
+                topLeft = Offset(phoneX + 1.dp.toPx(), phoneY + 4.dp.toPx()),
+                size = Size(phoneW, phoneH),
+                cornerRadius = outerCorner
+            )
+
+            // Outer bezel + crisp hairline rim
+            drawRoundRect(
+                color = chassisFillColor,
+                topLeft = Offset(phoneX, phoneY),
+                size = Size(phoneW, phoneH),
+                cornerRadius = outerCorner
+            )
+            drawRoundRect(
+                color = chassisBorderColor,
+                topLeft = Offset(phoneX, phoneY),
+                size = Size(phoneW, phoneH),
+                cornerRadius = outerCorner,
+                style = Stroke(width = 1.3.dp.toPx())
+            )
+
+            // Inner display surface
+            val bezel = 4.5.dp.toPx()
+            val screenX = phoneX + bezel
+            val screenY = phoneY + bezel
+            val screenW = phoneW - bezel * 2f
+            val screenH = phoneH - bezel * 2f
+            drawRoundRect(
+                color = screenFillColor,
+                topLeft = Offset(screenX, screenY),
+                size = Size(screenW, screenH),
+                cornerRadius = CornerRadius(12.dp.toPx())
+            )
+
+            // Top speaker pill
+            val pillW = phoneW * 0.32f
+            val pillH = 3.2.dp.toPx()
+            drawRoundRect(
+                color = speakerColor,
+                topLeft = Offset(phoneX + (phoneW - pillW) * 0.5f, screenY + 4.5.dp.toPx()),
+                size = Size(pillW, pillH),
+                cornerRadius = CornerRadius(pillH * 0.5f)
+            )
+
+            // Featured hero photo tile inside phone screen
+            val contentPad = 5.dp.toPx()
+            val photoX = screenX + contentPad
+            val photoY = screenY + 13.dp.toPx()
+            val photoW = screenW - contentPad * 2f
+            val photoH = phoneW * 0.44f
+            val photoRadius = 8.dp.toPx()
+            val heroClip = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = photoX,
+                        top = photoY,
+                        right = photoX + photoW,
+                        bottom = photoY + photoH,
+                        cornerRadius = CornerRadius(photoRadius)
+                    )
+                )
+            }
+
+            clipPath(heroClip) {
+                drawRect(
+                    color = heroPhotoBg,
+                    topLeft = Offset(photoX, photoY),
+                    size = Size(photoW, photoH)
+                )
+                drawCircle(
+                    color = heroSunColor,
+                    radius = photoH * 0.155f,
+                    center = Offset(photoX + photoW * 0.75f, photoY + photoH * 0.30f)
+                )
+                val peaks = Path().apply {
+                    moveTo(photoX, photoY + photoH)
+                    lineTo(photoX + photoW * 0.28f, photoY + photoH * 0.50f)
+                    lineTo(photoX + photoW * 0.52f, photoY + photoH * 0.78f)
+                    lineTo(photoX + photoW * 0.72f, photoY + photoH * 0.56f)
+                    lineTo(photoX + photoW, photoY + photoH)
+                    close()
+                }
+                drawPath(path = peaks, color = heroMountainColor)
+            }
+
+            // Bottom 2-column thumbnail bento tiles
+            val tileGap = 3.5.dp.toPx()
+            val tileY = photoY + photoH + tileGap
+            val tileSize = (photoW - tileGap) * 0.5f
+            val tileCorner = 6.dp.toPx()
+
+            drawRoundRect(
+                color = subTileLeftColor,
+                topLeft = Offset(photoX, tileY),
+                size = Size(tileSize, tileSize),
+                cornerRadius = CornerRadius(tileCorner)
+            )
+            drawCircle(
+                color = subTileLeftAccent,
+                radius = tileSize * 0.21f,
+                center = Offset(photoX + tileSize * 0.5f, tileY + tileSize * 0.44f)
+            )
+
+            val rightTileX = photoX + tileSize + tileGap
+            val rightTileClip = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = rightTileX,
+                        top = tileY,
+                        right = rightTileX + tileSize,
+                        bottom = tileY + tileSize,
+                        cornerRadius = CornerRadius(tileCorner)
+                    )
+                )
+            }
+            clipPath(rightTileClip) {
+                drawRect(
+                    color = subTileRightColor,
+                    topLeft = Offset(rightTileX, tileY),
+                    size = Size(tileSize, tileSize)
+                )
+                val hill = Path().apply {
+                    moveTo(rightTileX + tileSize * 0.10f, tileY + tileSize)
+                    cubicTo(
+                        rightTileX + tileSize * 0.28f, tileY + tileSize * 0.48f,
+                        rightTileX + tileSize * 0.72f, tileY + tileSize * 0.48f,
+                        rightTileX + tileSize * 0.90f, tileY + tileSize
+                    )
+                    close()
+                }
+                drawPath(path = hill, color = subTileRightAccent)
+            }
+        }
+
+        // Scalloped Material 3 Expressive Cookie9Sided upgrade seal drawn directly in Canvas
+        // (avoids onSizeChanged re-layout feedback loops inside IntrinsicSize.Min Rows).
+        val badgePx = 44.dp.toPx()
+        val badgeX = (w * 0.25f - badgePx * 0.54f).coerceAtLeast(0f)
+        val badgeY = (h * 0.18f - badgePx * 0.28f).coerceAtLeast(4.dp.toPx())
+        val bounds = android.graphics.RectF()
+        val scaledAndroidPath = android.graphics.Path(rawCookiePath)
+        scaledAndroidPath.computeBounds(bounds, true)
+        val matrix = android.graphics.Matrix().apply {
+            postTranslate(-bounds.left, -bounds.top)
+            val sx = if (bounds.width() > 0f) badgePx / bounds.width() else 1f
+            val sy = if (bounds.height() > 0f) badgePx / bounds.height() else 1f
+            postScale(sx, sy)
+            postTranslate(badgeX, badgeY)
+        }
+        scaledAndroidPath.transform(matrix)
+
+        val shadowAndroidPath = android.graphics.Path(scaledAndroidPath)
+        shadowAndroidPath.offset(0f, 3.dp.toPx())
+        drawPath(
+            path = shadowAndroidPath.asComposePath(),
+            color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.30f)
+        )
+        drawPath(
+            path = scaledAndroidPath.asComposePath(),
+            color = badgeFillColor
+        )
+
+        val iconSize = 20.dp.toPx()
+        val iconLeft = badgeX + (badgePx - iconSize) * 0.5f
+        val iconTop = badgeY + (badgePx - iconSize) * 0.5f
+        val cx = iconLeft + iconSize * 0.5f
+        val topY = iconTop + iconSize * 0.16f
+        val bottomY = iconTop + iconSize * 0.84f
+        val wing = iconSize * 0.27f
+        val arrowStroke = Stroke(
+            width = 2.4.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        drawLine(
+            color = badgeIconColor,
+            start = Offset(cx, bottomY),
+            end = Offset(cx, topY),
+            strokeWidth = arrowStroke.width,
+            cap = StrokeCap.Round
+        )
+        val chevron = Path().apply {
+            moveTo(cx - wing, topY + wing)
+            lineTo(cx, topY)
+            lineTo(cx + wing, topY + wing)
+        }
+        drawPath(path = chevron, color = badgeIconColor, style = arrowStroke)
     }
 }

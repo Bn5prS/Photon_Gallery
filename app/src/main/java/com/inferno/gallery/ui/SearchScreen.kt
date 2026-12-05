@@ -326,6 +326,9 @@ fun SearchScreen(
                         keyboardController?.hide()
                         viewModel.submitSearch(recent)
                     },
+                    onRemoveRecentSearch = { recent ->
+                        viewModel.removeRecentSearch(recent)
+                    },
                     onOpenSmartSearchSettings = onOpenSmartSearchSettings,
                     onStartIndexing = { viewModel.startSmartSearchIndexing() },
                     viewModel = viewModel
@@ -384,6 +387,7 @@ private fun EmptySearchState(
     smartSearchStatus: SmartSearchStatus,
     onPersonClick: (Long) -> Unit,
     onRecentSearchClick: (String) -> Unit,
+    onRemoveRecentSearch: (String) -> Unit,
     onOpenSmartSearchSettings: () -> Unit,
     onStartIndexing: () -> Unit,
     viewModel: GalleryViewModel
@@ -393,8 +397,8 @@ private fun EmptySearchState(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (!smartSearchStatus.modelDownloaded && !smartSearchStatus.isModelDownloading) {
             if (!isSearchAiBannerDismissed) {
@@ -417,26 +421,20 @@ private fun EmptySearchState(
             }
         }
 
+        // ── People (Squircle portraits matching redesigned People screen) ────
         if (topPeople.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.people_title),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+            item(key = "people_header") {
+                Text(
+                    text = stringResource(R.string.people_title),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                )
             }
-            item {
+            item(key = "people_row") {
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     items(topPeople, key = { it.id }) { person ->
@@ -451,23 +449,21 @@ private fun EmptySearchState(
                     }
                 }
             }
-            item {
-                Spacer(modifier = Modifier.height(6.dp))
-            }
         }
 
+        // ── Recent Searches (M3E Segmented List + Per-Item Remove) ───────────
         if (recentSearches.isNotEmpty()) {
-            item {
+            item(key = "recent_header") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                        .padding(start = 4.dp, top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = stringResource(R.string.search_recent_title),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     TextButton(
@@ -476,33 +472,43 @@ private fun EmptySearchState(
                             viewModel.clearRecentSearches()
                         },
                         shape = ShapeFull,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.action_clear_all),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
             }
-            item {
-                Surface(
-                    shape = ShapeExtraLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth()
+            item(key = "recent_segmented_list") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        recentSearches.forEachIndexed { index, recentQuery ->
+                    recentSearches.forEachIndexed { index, recentQuery ->
+                        val rowShape = when {
+                            recentSearches.size == 1 -> androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                            index == 0 -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+                            index == recentSearches.lastIndex -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                            else -> androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+                        }
+                        Surface(
+                            shape = rowShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(rowShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onRecentSearchClick(recentQuery)
+                                }
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onRecentSearchClick(recentQuery)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -514,7 +520,7 @@ private fun EmptySearchState(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
                                     text = recentQuery,
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -525,21 +531,29 @@ private fun EmptySearchState(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.updateSearchQuery(recentQuery)
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_north_west),
                                         contentDescription = stringResource(R.string.cd_insert_query),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
-                            }
-                            if (index < recentSearches.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                                )
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onRemoveRecentSearch(recentQuery)
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
+                                        contentDescription = stringResource(R.string.cd_remove_recent),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -548,7 +562,7 @@ private fun EmptySearchState(
         }
 
         if (recentSearches.isEmpty() && topPeople.isEmpty()) {
-            item {
+            item(key = "search_empty_fallback") {
                 PhotonEmptyState(
                     icon = ImageVector.vectorResource(R.drawable.ic_ms_search),
                     title = stringResource(R.string.search_empty_title),
@@ -869,6 +883,7 @@ private fun SearchResultsList(
     val isSelectionMode by viewModel.isSelectionMode.collectAsState()
     val selectedUris by viewModel.selectedUris.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
+    val isSearchAiBannerDismissed by viewModel.isSearchAiBannerDismissed.collectAsState()
     val favoriteIconVector = ImageVector.vectorResource(R.drawable.ic_ms_favorite_filled)
 
     var selectedFilter by remember(query, activeFilterCount) { mutableStateOf("ALL") }
@@ -997,12 +1012,15 @@ private fun SearchResultsList(
         else -> if (totalMatches == 1) stringResource(R.string.search_result_one) else stringResource(R.string.search_result_many, totalMatches)
     }
 
+    val showMixedMatchBadges = categories.size > 2
+
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
         state = lazyGridState,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 96.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // Quiet single-line result count (no heavy banner card)
@@ -1147,7 +1165,7 @@ private fun SearchResultsList(
                             isSelected = isSelected,
                             favoriteIconVector = favoriteIconVector,
                             isFavorite = isFav,
-                            showMatchBadge = item.matchType != null,
+                            showMatchBadge = showMixedMatchBadges || item.matchType in setOf("OCR", "SEMANTIC", "LOCATION"),
                             useContainerTransform = true,
                             onBoundsChanged = onCellBoundsChanged
                         )
@@ -1253,15 +1271,20 @@ private fun SearchResultsList(
                 }
 
                 // Helpful coverage note when only partial / unindexed semantic coverage exists
-                if (!smartSearchStatus.modelDownloaded || smartSearchStatus.isIndexing ||
-                    (smartSearchStatus.totalCount > 0 && smartSearchStatus.indexedCount < smartSearchStatus.totalCount && smartResults.isEmpty())
-                ) {
+                val showSemanticStatus = when {
+                    smartSearchStatus.isModelDownloading || smartSearchStatus.isIndexing -> true
+                    !smartSearchStatus.modelDownloaded -> !isSearchAiBannerDismissed
+                    else -> smartSearchStatus.totalCount > 0 &&
+                        smartSearchStatus.indexedCount < smartSearchStatus.totalCount &&
+                        smartResults.isEmpty()
+                }
+                if (showSemanticStatus) {
                     item(span = { GridItemSpan(4) }) {
                         SemanticStatusBanner(
                             status = smartSearchStatus,
                             onOpenSettings = onOpenSmartSearchSettings,
                             onStartIndexing = onStartIndexing,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         )
                     }
                 }
@@ -1469,6 +1492,14 @@ private fun SearchResultsList(
             }
         }
     }
+
+    com.inferno.gallery.ui.components.ExpressiveScrollBar(
+        gridState = lazyGridState,
+        modifier = Modifier
+            .align(Alignment.CenterEnd)
+            .padding(top = 4.dp, bottom = 96.dp)
+    )
+    }
 }
 
 @Composable
@@ -1479,12 +1510,12 @@ private fun AlbumSearchCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = ShapeLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 0.dp,
         modifier = modifier
-            .width(140.dp)
-            .height(110.dp)
+            .width(136.dp)
+            .height(94.dp)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (album.coverUri != android.net.Uri.EMPTY) {
@@ -1505,12 +1536,11 @@ private fun AlbumSearchCard(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
 
-            // Scrim overlay at the bottom for readability
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1519,7 +1549,7 @@ private fun AlbumSearchCard(
                         Brush.verticalGradient(
                             colors = listOf(
                                 androidx.compose.ui.graphics.Color.Transparent,
-                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.75f)
+                                androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f)
                             )
                         )
                     )
@@ -1528,15 +1558,16 @@ private fun AlbumSearchCard(
                 Column {
                     Text(
                         text = album.bucketName,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = androidx.compose.ui.graphics.Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (album.itemCount == 1) stringResource(R.string.media_count_single, 1) else stringResource(R.string.media_count_multiple, album.itemCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.85f),
+                        text = if (album.itemCount == 1) stringResource(R.string.media_count_single, 1)
+                        else stringResource(R.string.media_count_multiple, album.itemCount),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
                         maxLines = 1
                     )
                 }
@@ -1551,20 +1582,15 @@ private fun PersonSearchCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Surface(
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier
             .width(84.dp)
-            .clip(ShapeMedium)
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp)
+            .height(100.dp)
     ) {
-        Surface(
-            modifier = Modifier.size(64.dp),
-            shape = ShapeFull,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primaryContainer)
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             val cropPath = person.coverCropPath
             if (!cropPath.isNullOrBlank() && File(cropPath).exists()) {
                 AsyncImage(
@@ -1584,30 +1610,54 @@ private fun PersonSearchCard(
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                androidx.compose.ui.graphics.Color.Transparent,
+                                androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.sp
+                        ),
+                        color = androidx.compose.ui.graphics.Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 4.dp)
+                    )
+                    Text(
+                        text = "${person.faceCount}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f),
+                        maxLines = 1
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = person.name ?: stringResource(R.string.people_unnamed),
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (person.name != null) FontWeight.SemiBold else FontWeight.Normal
-            ),
-            color = if (person.name != null) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        com.inferno.gallery.ui.people.PersonPhotoCountText(
-            count = person.faceCount,
-            baseFontSizeSp = 11f
-        )
     }
 }
 

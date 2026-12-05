@@ -412,7 +412,9 @@ private fun CropCarouselView(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.editor_action_cancel),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -454,7 +456,9 @@ private fun CropCarouselView(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.editor_action_done),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -478,31 +482,15 @@ private fun CropToolTile(
 ) {
     Column(
         modifier = modifier
-            .width(72.dp)
+            .width(70.dp)
             .clickable(enabled = isEnabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = if (!isEnabled) {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            } else if (isActive) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
-
         Box(
             modifier = Modifier
-                .size(width = 72.dp, height = 52.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .size(width = 70.dp, height = 52.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(
                     if (!isEnabled) {
                         MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.38f)
@@ -524,7 +512,7 @@ private fun CropToolTile(
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(22.dp)
             )
 
             // Active dot in corner
@@ -533,12 +521,31 @@ private fun CropToolTile(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 6.dp, bottom = 6.dp)
-                        .size(6.dp)
+                        .size(5.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
                 )
             }
         }
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = if (!isEnabled) {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            } else if (isActive) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

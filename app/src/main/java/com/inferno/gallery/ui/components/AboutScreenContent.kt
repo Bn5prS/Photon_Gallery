@@ -2,12 +2,6 @@ package com.inferno.gallery.ui.components
 
 import androidx.compose.ui.res.stringResource
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,13 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -91,20 +81,10 @@ fun AboutScreenContent(
     val haptic = LocalHapticFeedback.current
 
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val infiniteTransition = rememberInfiniteTransition(label = "AboutCausticTransition")
-    val waveTime by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * kotlin.math.PI.toFloat()),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "AboutCausticWave"
-    )
     val innerTileColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.74f)
+        MaterialTheme.colorScheme.surfaceContainerHighest
     } else {
-        lerp(Color.White, MaterialTheme.colorScheme.surfaceContainer, 0.16f).copy(alpha = 0.84f)
+        lerp(Color.White, MaterialTheme.colorScheme.surfaceContainer, 0.22f)
     }
     val actionButtonColor = if (isDark) {
         MaterialTheme.colorScheme.surfaceContainer
@@ -118,10 +98,8 @@ fun AboutScreenContent(
             .padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 1. Hero Brand Presentation (Caustic Pool Glow Tray) ──────────────
-        AboutCausticTray(
-            waveTime = waveTime,
-            phaseOffset = 0f,
+        // ── 1. Hero Brand Presentation (Editorial Surface Tray) ─────────────
+        AboutSurfaceTray(
             modifier = Modifier.padding(horizontal = 16.dp)
         ) {
             Surface(
@@ -180,10 +158,8 @@ fun AboutScreenContent(
             }
         }
 
-        // ── 2. Developer Spotlight (2-Segment Caustic Pool Glow Tray) ─────────
-        AboutCausticTray(
-            waveTime = waveTime,
-            phaseOffset = 2.1f,
+        // ── 2. Developer Spotlight (2-Segment Surface Tray) ─────────
+        AboutSurfaceTray(
             modifier = Modifier.padding(horizontal = 16.dp)
         ) {
             Surface(
@@ -469,24 +445,19 @@ fun AboutScreenContent(
 }
 
 /**
- * Two-layer translucent tray with an organic Caustic Pool radial glow synced to [waveTime].
+ * Clean two-layer tonal segmented tray without decorative animated gradient blobs.
  */
 @Composable
-private fun AboutCausticTray(
-    waveTime: Float,
-    phaseOffset: Float = 0f,
+private fun AboutSurfaceTray(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val trayColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.68f)
+        MaterialTheme.colorScheme.surfaceContainer
     } else {
-        lerp(Color.White, MaterialTheme.colorScheme.surfaceContainerHigh, 0.42f).copy(alpha = 0.70f)
+        lerp(Color.White, MaterialTheme.colorScheme.surfaceContainerHigh, 0.36f)
     }
-    val primaryTint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.52f else 0.72f)
-    val tertiaryTint = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (isDark) 0.30f else 0.44f)
-    val secondaryTint = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (isDark) 0.28f else 0.42f)
 
     Surface(
         shape = RoundedCornerShape(26.dp),
@@ -497,28 +468,6 @@ private fun AboutCausticTray(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    val t = waveTime + phaseOffset
-                    val cx = size.width * (0.5f + 0.40f * kotlin.math.sin(t * 1.31f + kotlin.math.cos(t * 0.63f)))
-                    val cy = size.height * (0.5f + 0.36f * kotlin.math.cos(t * 0.97f + 0.9f))
-                    val radius = kotlin.math.max(size.width, size.height) * 0.78f
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(primaryTint, tertiaryTint, Color.Transparent),
-                            center = Offset(cx, cy),
-                            radius = radius
-                        )
-                    )
-                    val cx2 = size.width * (0.5f - 0.36f * kotlin.math.cos(t * 0.89f + 1.2f))
-                    val cy2 = size.height * (0.5f - 0.32f * kotlin.math.sin(t * 1.13f))
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(secondaryTint, Color.Transparent),
-                            center = Offset(cx2, cy2),
-                            radius = radius * 0.82f
-                        )
-                    )
-                }
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             content = content

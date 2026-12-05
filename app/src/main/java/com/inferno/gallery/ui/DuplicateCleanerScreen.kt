@@ -9,16 +9,21 @@ package com.inferno.gallery.ui
 import android.app.Activity
 import android.provider.MediaStore
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,12 +49,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -99,11 +104,7 @@ import com.inferno.gallery.R
 import com.inferno.gallery.ui.components.ExpressiveFilledIconButton
 import com.inferno.gallery.ui.components.PhotonEmptyState
 import com.inferno.gallery.ui.theme.IconSizeTokens
-import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeLargeIncreased
 import com.inferno.gallery.ui.theme.ShapeMedium
 import com.inferno.gallery.ui.theme.WavyProgressTokens
 import kotlinx.coroutines.Dispatchers
@@ -113,14 +114,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class CleanerTab(
-    @param:androidx.annotation.StringRes val labelRes: Int,
-    @param:androidx.annotation.StringRes val emptySubRes: Int
+private enum class CleanerCategory(
+    @param:androidx.annotation.StringRes val titleRes: Int
 ) {
-    ALL(R.string.cleaner_tab_all, R.string.cleaner_empty_clean_sub),
-    SIMILAR(R.string.cleaner_tab_similar, R.string.cleaner_empty_tab_sub_similar),
-    EXACT(R.string.cleaner_tab_exact, R.string.cleaner_empty_tab_sub_exact),
-    BLURRY(R.string.cleaner_tab_blurry, R.string.cleaner_empty_tab_sub_blurry)
+    SIMILAR(R.string.cleaner_section_similar),
+    EXACT(R.string.cleaner_section_exact),
+    BLURRY(R.string.cleaner_section_blurry)
 }
 
 private data class InspectPhotoTarget(
@@ -144,7 +143,7 @@ fun DuplicateCleanerScreen(
     val totalReclaimableAvailable by viewModel.totalCleanupReclaimableBytes.collectAsState()
     val scanState by viewModel.duplicateScanState.collectAsState()
 
-    var activeTab by remember { mutableStateOf(CleanerTab.ALL) }
+    var activeCategory by remember { mutableStateOf<CleanerCategory?>(null) }
     val selectedItemIds = remember { mutableStateListOf<String>() }
     var comparingGroup by remember { mutableStateOf<Pair<SimilarPhotoGroup, String?>?>(null) }
     var inspectingPhoto by remember { mutableStateOf<InspectPhotoTarget?>(null) }
@@ -163,25 +162,81 @@ fun DuplicateCleanerScreen(
         map
     }
 
+    val similarPreviewItems = remember(similarGroups) {
+        similarGroups.asSequence().flatMap { g -> g.items.asSequence().map { it.item } }.take(4).toList()
+    }
+    val similarTotalCount = remember(similarGroups) {
+        similarGroups.sumOf { it.items.size }
+    }
+    val similarReclaimableBytes = remember(similarGroups) {
+        similarGroups.sumOf { g -> g.items.filterNot { it.isBestShot }.sumOf { it.item.size } }
+    }
+
+    val exactPreviewItems = remember(exactDuplicates) {
+        exactDuplicates.asSequence().flatMap { it.items.asSequence() }.take(4).toList()
+    }
+    val exactTotalCount = remember(exactDuplicates) {
+        exactDuplicates.sumOf { it.items.size }
+    }
+    val exactReclaimableBytes = remember(exactDuplicates) {
+        exactDuplicates.sumOf { g -> g.items.drop(1).sumOf { it.size } }
+    }
+
+    val blurryPreviewItems = remember(blurryPhotos) {
+        blurryPhotos.take(4).map { it.item }
+    }
+    val blurryReclaimableBytes = remember(blurryPhotos) {
+        blurryPhotos.sumOf { it.item.size }
+    }
+
+    // Automatically return to overview hub if the opened category is now completely clean
+    LaunchedEffect(activeCategory, similarGroups.size, exactDuplicates.size, blurryPhotos.size) {
+        val stillHasItems = when (activeCategory) {
+            CleanerCategory.SIMILAR -> similarGroups.isNotEmpty()
+            CleanerCategory.EXACT -> exactDuplicates.isNotEmpty()
+            CleanerCategory.BLURRY -> blurryPhotos.isNotEmpty()
+            null -> true
+        }
+        if (!stillHasItems) {
+            activeCategory = null
+            selectedItemIds.clear()
+        }
+    }
+
+    BackHandler(enabled = activeCategory != null) {
+        activeCategory = null
+        selectedItemIds.clear()
+    }
+
     // Smart Select: keeps original in exact duplicates + keeps Best Shot in every similar/burst group
-    fun smartSelectRedundant() {
+    fun smartSelectRedundant(category: CleanerCategory) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         selectedItemIds.clear()
         val picked = LinkedHashSet<String>()
-        if (activeTab == CleanerTab.ALL || activeTab == CleanerTab.EXACT) {
-            exactDuplicates.forEach { group ->
-                group.items.drop(1).forEach { picked.add(it.id) }
+        when (category) {
+            CleanerCategory.EXACT -> {
+                exactDuplicates.forEach { group ->
+                    group.items.drop(1).forEach { picked.add(it.id) }
+                }
             }
-        }
-        if (activeTab == CleanerTab.ALL || activeTab == CleanerTab.SIMILAR) {
-            similarGroups.forEach { group ->
-                group.items.filterNot { it.isBestShot }.forEach { picked.add(it.item.id) }
+            CleanerCategory.SIMILAR -> {
+                similarGroups.forEach { group ->
+                    group.items.filterNot { it.isBestShot }.forEach { picked.add(it.item.id) }
+                }
             }
-        }
-        if (activeTab == CleanerTab.BLURRY) {
-            blurryPhotos.forEach { picked.add(it.item.id) }
+            CleanerCategory.BLURRY -> {
+                blurryPhotos.forEach { picked.add(it.item.id) }
+            }
         }
         selectedItemIds.addAll(picked)
+    }
+
+    fun openCategory(category: CleanerCategory, preselectRedundant: Boolean) {
+        selectedItemIds.clear()
+        activeCategory = category
+        if (preselectRedundant) {
+            smartSelectRedundant(category)
+        }
     }
 
     fun toggleSelection(id: String) {
@@ -240,11 +295,12 @@ fun DuplicateCleanerScreen(
     }
 
     val hasAnyFindings = exactDuplicates.isNotEmpty() || similarGroups.isNotEmpty() || blurryPhotos.isNotEmpty()
-    val showSimilar = (activeTab == CleanerTab.ALL || activeTab == CleanerTab.SIMILAR) && similarGroups.isNotEmpty()
-    val showExact = (activeTab == CleanerTab.ALL || activeTab == CleanerTab.EXACT) && exactDuplicates.isNotEmpty()
-    val showBlurry = (activeTab == CleanerTab.ALL || activeTab == CleanerTab.BLURRY) && blurryPhotos.isNotEmpty()
-    val visibleTabHasContent = showExact || showSimilar || showBlurry
-    val multipleSectionsVisible = listOf(showSimilar, showExact, showBlurry).count { it } > 1
+    val displayedReclaimableBytes = when (activeCategory) {
+        CleanerCategory.SIMILAR -> similarReclaimableBytes
+        CleanerCategory.EXACT -> exactReclaimableBytes
+        CleanerCategory.BLURRY -> blurryReclaimableBytes
+        null -> totalReclaimableAvailable
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -253,16 +309,17 @@ fun DuplicateCleanerScreen(
                 title = {
                     Column {
                         Text(
-                            text = stringResource(R.string.utility_clean_up),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            text = activeCategory?.let { stringResource(it.titleRes) }
+                                ?: stringResource(R.string.utility_clean_up),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (hasAnyFindings) {
+                        if (hasAnyFindings && displayedReclaimableBytes > 0L) {
                             Text(
                                 text = stringResource(
                                     R.string.cleaner_reclaimable,
-                                    Formatter.formatShortFileSize(context, totalReclaimableAvailable)
+                                    Formatter.formatShortFileSize(context, displayedReclaimableBytes)
                                 ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -273,7 +330,14 @@ fun DuplicateCleanerScreen(
                 },
                 navigationIcon = {
                     ExpressiveFilledIconButton(
-                        onClick = onNavigateBack,
+                        onClick = {
+                            if (activeCategory != null) {
+                                activeCategory = null
+                                selectedItemIds.clear()
+                            } else {
+                                onNavigateBack()
+                            }
+                        },
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainer,
                             contentColor = MaterialTheme.colorScheme.onSurface
@@ -287,34 +351,42 @@ fun DuplicateCleanerScreen(
                     }
                 },
                 actions = {
-                    if (hasAnyFindings) {
-                        Surface(
-                            onClick = { smartSelectRedundant() },
+                    val category = activeCategory
+                    if (category != null) {
+                        val hasSelection = selectedItemIds.isNotEmpty()
+                        TextButton(
+                            onClick = {
+                                if (hasSelection) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedItemIds.clear()
+                                } else {
+                                    smartSelectRedundant(category)
+                                }
+                            },
                             shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(end = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_auto_fix_high),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.cleaner_smart_select),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1
-                                )
-                            }
+                            Text(
+                                text = when {
+                                    hasSelection -> stringResource(R.string.action_clear)
+                                    category == CleanerCategory.BLURRY -> stringResource(R.string.cleaner_select_all)
+                                    else -> stringResource(R.string.cleaner_auto_pick)
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                maxLines = 1
+                            )
                         }
-                    }
-
-                    if (scanState is DuplicateScanState.Scanning) {
+                        if (scanState is DuplicateScanState.Scanning) {
+                            CircularWavyProgressIndicator(
+                                wavelength = WavyProgressTokens.CircularWavelength,
+                                waveSpeed = WavyProgressTokens.CalmWaveSpeed,
+                                modifier = Modifier
+                                    .padding(end = 12.dp)
+                                    .size(20.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else if (scanState is DuplicateScanState.Scanning) {
                         CircularWavyProgressIndicator(
                             wavelength = WavyProgressTokens.CircularWavelength,
                             waveSpeed = WavyProgressTokens.CalmWaveSpeed,
@@ -346,9 +418,9 @@ fun DuplicateCleanerScreen(
         },
         bottomBar = {
             AnimatedVisibility(
-                visible = selectedItemIds.isNotEmpty(),
-                enter = slideInVertically(MotionTokens.snappySpring()) { it } + fadeIn(),
-                exit = slideOutVertically(MotionTokens.snappySpring()) { it } + fadeOut()
+                visible = activeCategory != null && selectedItemIds.isNotEmpty(),
+                enter = slideInVertically(tween(200)) { it } + fadeIn(tween(160)),
+                exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140))
             ) {
                 Box(
                     modifier = Modifier
@@ -360,14 +432,14 @@ fun DuplicateCleanerScreen(
                     Surface(
                         shape = ShapeFull,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = 4.dp,
-                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                        shadowElevation = 2.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 6.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -385,14 +457,14 @@ fun DuplicateCleanerScreen(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
                                         contentDescription = stringResource(R.string.cd_clear_selection),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 Column {
                                     Text(
                                         text = stringResource(R.string.selected_count, selectedItemIds.size),
                                         style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             fontFeatureSettings = "tnum"
                                         ),
                                         color = MaterialTheme.colorScheme.onSurface
@@ -415,17 +487,17 @@ fun DuplicateCleanerScreen(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
                                 ),
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                             ) {
                                 Icon(
                                     ImageVector.vectorResource(R.drawable.ic_ms_delete),
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = stringResource(R.string.dialog_move_to_trash_confirm),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
                                 )
                             }
                         }
@@ -462,7 +534,7 @@ fun DuplicateCleanerScreen(
                             Text(
                                 text = "${state.processed}/${state.total}",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     fontFeatureSettings = "tnum"
                                 ),
                                 color = MaterialTheme.colorScheme.primary
@@ -491,67 +563,8 @@ fun DuplicateCleanerScreen(
                 }
             }
 
-            // Minimal Borderless Category Strip
-            if (hasAnyFindings) {
-                val chipCounts = mapOf(
-                    CleanerTab.ALL to (exactDuplicates.size + similarGroups.size + blurryPhotos.size),
-                    CleanerTab.SIMILAR to similarGroups.size,
-                    CleanerTab.EXACT to exactDuplicates.size,
-                    CleanerTab.BLURRY to blurryPhotos.size
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(CleanerTab.entries) { tab ->
-                        val count = chipCounts[tab] ?: 0
-                        val selected = activeTab == tab
-                        val bg by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainer,
-                            label = "cleanerTabBg"
-                        )
-                        val fg by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            label = "cleanerTabFg"
-                        )
-                        Surface(
-                            onClick = { activeTab = tab },
-                            shape = ShapeFull,
-                            color = bg,
-                            contentColor = fg
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                )
-                                if (count > 0) {
-                                    Text(
-                                        text = "$count",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = fg.copy(alpha = 0.78f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // Main Content or Scanning / Empty State
-            if (!visibleTabHasContent) {
+            if (!hasAnyFindings) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -589,7 +602,7 @@ fun DuplicateCleanerScreen(
 
                             Text(
                                 text = stringResource(R.string.cleaner_stage_scanning_lib),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
 
@@ -631,107 +644,138 @@ fun DuplicateCleanerScreen(
                     } else {
                         PhotonEmptyState(
                             icon = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
-                            title = if (hasAnyFindings) {
-                                stringResource(R.string.cleaner_empty_tab_title, stringResource(activeTab.labelRes))
-                            } else {
-                                stringResource(R.string.cleaner_empty_clean_title)
-                            },
-                            subtitle = if (hasAnyFindings) {
-                                stringResource(activeTab.emptySubRes)
-                            } else {
-                                stringResource(R.string.cleaner_empty_clean_sub)
-                            }
+                            title = stringResource(R.string.cleaner_empty_clean_title),
+                            subtitle = stringResource(R.string.cleaner_empty_clean_sub)
                         )
                     }
                 }
             } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 6.dp,
-                        bottom = paddingValues.calculateBottomPadding() + if (selectedItemIds.isNotEmpty()) 96.dp else 24.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (showSimilar) {
-                        if (multipleSectionsVisible) {
-                            item(key = "section_similar") {
-                                QuietSectionHeader(
-                                    title = stringResource(R.string.cleaner_section_similar),
-                                    trailing = stringResource(R.string.cleaner_groups_count, similarGroups.size)
-                                )
-                            }
+                AnimatedContent(
+                    targetState = activeCategory,
+                    transitionSpec = {
+                        if (targetState != null) {
+                            (slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(180)))
+                                .togetherWith(slideOutHorizontally(tween(200)) { -it / 6 } + fadeOut(tween(140)))
+                        } else {
+                            (slideInHorizontally(tween(220)) { -it / 5 } + fadeIn(tween(180)))
+                                .togetherWith(slideOutHorizontally(tween(200)) { it / 6 } + fadeOut(tween(140)))
                         }
-                        items(similarGroups, key = { it.id }) { group ->
-                            SimilarGroupSection(
-                                group = group,
-                                selectedItemIds = selectedItemIds,
-                                onToggleSelection = { toggleSelection(it.id) },
-                                onCompareClick = { focusId -> comparingGroup = group to focusId }
-                            )
-                        }
-                    }
-
-                    if (showExact) {
-                        if (multipleSectionsVisible) {
-                            item(key = "section_exact") {
-                                QuietSectionHeader(
-                                    title = stringResource(R.string.cleaner_section_exact),
-                                    trailing = stringResource(R.string.cleaner_sets_count, exactDuplicates.size)
-                                )
-                            }
-                        }
-                        items(exactDuplicates, key = { it.fileHash }) { group ->
-                            val badgeOriginalCopy = stringResource(R.string.cleaner_badge_original_copy)
-                            val badgeExactCopy = stringResource(R.string.cleaner_badge_exact_copy)
-                            ExactDuplicateSection(
-                                group = group,
-                                selectedItemIds = selectedItemIds,
-                                onToggleSelection = { toggleSelection(it.id) },
-                                onInspect = { item, isKeep ->
-                                    inspectingPhoto = InspectPhotoTarget(
-                                        item = item,
-                                        badge = if (isKeep) badgeOriginalCopy else badgeExactCopy
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "cleanerCategoryContent"
+                ) { currentCategory ->
+                    if (currentCategory == null) {
+                        // Category Suggestion Cards Hub (inspired by clean card-per-category layout)
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 8.dp,
+                                bottom = paddingValues.calculateBottomPadding() + 24.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (similarGroups.isNotEmpty()) {
+                                item(key = "card_similar") {
+                                    CleanupCategoryCard(
+                                        title = stringResource(R.string.cleaner_section_similar),
+                                        totalCount = similarTotalCount,
+                                        previewItems = similarPreviewItems,
+                                        reclaimableBytes = similarReclaimableBytes,
+                                        onOpen = { openCategory(CleanerCategory.SIMILAR, preselectRedundant = false) },
+                                        onCleanUpNow = { openCategory(CleanerCategory.SIMILAR, preselectRedundant = true) }
                                     )
                                 }
-                            )
+                            }
+                            if (exactDuplicates.isNotEmpty()) {
+                                item(key = "card_exact") {
+                                    CleanupCategoryCard(
+                                        title = stringResource(R.string.cleaner_section_exact),
+                                        totalCount = exactTotalCount,
+                                        previewItems = exactPreviewItems,
+                                        reclaimableBytes = exactReclaimableBytes,
+                                        onOpen = { openCategory(CleanerCategory.EXACT, preselectRedundant = false) },
+                                        onCleanUpNow = { openCategory(CleanerCategory.EXACT, preselectRedundant = true) }
+                                    )
+                                }
+                            }
+                            if (blurryPhotos.isNotEmpty()) {
+                                item(key = "card_blurry") {
+                                    CleanupCategoryCard(
+                                        title = stringResource(R.string.cleaner_section_blurry),
+                                        totalCount = blurryPhotos.size,
+                                        previewItems = blurryPreviewItems,
+                                        reclaimableBytes = blurryReclaimableBytes,
+                                        onOpen = { openCategory(CleanerCategory.BLURRY, preselectRedundant = false) },
+                                        onCleanUpNow = { openCategory(CleanerCategory.BLURRY, preselectRedundant = true) }
+                                    )
+                                }
+                            }
                         }
-                    }
-
-                    if (showBlurry) {
-                        if (multipleSectionsVisible) {
-                            item(key = "section_blurry") {
-                                QuietSectionHeader(
-                                    title = stringResource(R.string.cleaner_section_blurry),
-                                    trailing = if (blurryPhotos.size == 1) {
-                                        stringResource(R.string.photo_count_single, blurryPhotos.size)
-                                    } else {
-                                        stringResource(R.string.photo_count_multiple, blurryPhotos.size)
+                    } else {
+                        // Category Detail Review List
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 8.dp,
+                                bottom = paddingValues.calculateBottomPadding() + if (selectedItemIds.isNotEmpty()) 96.dp else 24.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            when (currentCategory) {
+                                CleanerCategory.SIMILAR -> {
+                                    items(similarGroups, key = { it.id }) { group ->
+                                        SimilarGroupSection(
+                                            group = group,
+                                            selectedItemIds = selectedItemIds,
+                                            onToggleSelection = { toggleSelection(it.id) },
+                                            onCompareClick = { focusId -> comparingGroup = group to focusId }
+                                        )
                                     }
-                                )
-                            }
-                        }
-                        val blurryRows = blurryPhotos.chunked(3)
-                        items(
-                            items = blurryRows,
-                            key = { row -> "blurry_row_${row.first().item.id}" }
-                        ) { rowItems ->
-                            val badgeLowSharpness = stringResource(R.string.cleaner_badge_low_sharpness)
-                            BlurryPhotoRow(
-                                rowItems = rowItems,
-                                selectedItemIds = selectedItemIds,
-                                onToggleSelection = { toggleSelection(it.id) },
-                                onInspect = { entry ->
-                                    inspectingPhoto = InspectPhotoTarget(
-                                        item = entry.item,
-                                        pixelCount = entry.pixelCount,
-                                        sharpness = entry.sharpness,
-                                        badge = badgeLowSharpness
-                                    )
                                 }
-                            )
+                                CleanerCategory.EXACT -> {
+                                    items(exactDuplicates, key = { it.fileHash }) { group ->
+                                        val badgeOriginalCopy = stringResource(R.string.cleaner_badge_original_copy)
+                                        val badgeExactCopy = stringResource(R.string.cleaner_badge_exact_copy)
+                                        ExactDuplicateSection(
+                                            group = group,
+                                            selectedItemIds = selectedItemIds,
+                                            onToggleSelection = { toggleSelection(it.id) },
+                                            onInspect = { item, isKeep ->
+                                                inspectingPhoto = InspectPhotoTarget(
+                                                    item = item,
+                                                    badge = if (isKeep) badgeOriginalCopy else badgeExactCopy
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                                CleanerCategory.BLURRY -> {
+                                    val blurryRows = blurryPhotos.chunked(3)
+                                    items(
+                                        items = blurryRows,
+                                        key = { row -> "blurry_row_${row.first().item.id}" }
+                                    ) { rowItems ->
+                                        val badgeLowSharpness = stringResource(R.string.cleaner_badge_low_sharpness)
+                                        BlurryPhotoRow(
+                                            rowItems = rowItems,
+                                            selectedItemIds = selectedItemIds,
+                                            onToggleSelection = { toggleSelection(it.id) },
+                                            onInspect = { entry ->
+                                                inspectingPhoto = InspectPhotoTarget(
+                                                    item = entry.item,
+                                                    pixelCount = entry.pixelCount,
+                                                    sharpness = entry.sharpness,
+                                                    badge = badgeLowSharpness
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -775,15 +819,8 @@ fun DuplicateCleanerScreen(
         val sizeStr = Formatter.formatShortFileSize(context, selectedReclaimableBytes)
         AlertDialog(
             onDismissRequest = { showTrashConfirmDialog = false },
-            shape = ShapeExtraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            icon = {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text(
                     text = if (count == 1) {
@@ -791,13 +828,20 @@ fun DuplicateCleanerScreen(
                     } else {
                         stringResource(R.string.cleaner_confirm_trash_many, count)
                     },
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 )
             },
             text = {
                 Text(
-                    text = stringResource(R.string.cleaner_confirm_trash_sub, sizeStr),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = if (count == 1) {
+                        stringResource(R.string.cleaner_confirm_trash_sub_one, sizeStr)
+                    } else {
+                        stringResource(R.string.cleaner_confirm_trash_sub, sizeStr)
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -813,7 +857,10 @@ fun DuplicateCleanerScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.dialog_move_to_trash_confirm))
+                    Text(
+                        text = stringResource(R.string.dialog_move_to_trash_confirm),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    )
                 }
             },
             dismissButton = {
@@ -821,7 +868,10 @@ fun DuplicateCleanerScreen(
                     onClick = { showTrashConfirmDialog = false },
                     shape = ShapeFull
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    )
                 }
             }
         )
@@ -829,27 +879,132 @@ fun DuplicateCleanerScreen(
 }
 
 @Composable
-private fun QuietSectionHeader(
+private fun CleanupCategoryCard(
     title: String,
-    trailing: String
+    totalCount: Int,
+    previewItems: List<GalleryItem>,
+    reclaimableBytes: Long,
+    onOpen: () -> Unit,
+    onCleanUpNow: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    val context = LocalContext.current
+    val shown = previewItems.take(4)
+    val overflow = (totalCount - shown.size).coerceAtLeast(0)
+
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = trailing,
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = totalCount.toString(),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                shown.forEachIndexed { index, item ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(item.resolvedUri)
+                                .size(280)
+                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                .build(),
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (index == 3 && overflow > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.52f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "+$overflow",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+                repeat((4 - shown.size).coerceAtLeast(0)) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            TextButton(
+                onClick = onCleanUpNow,
+                shape = ShapeFull,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (reclaimableBytes > 0L) {
+                        stringResource(
+                            R.string.cleaner_clean_up_now_size,
+                            Formatter.formatShortFileSize(context, reclaimableBytes)
+                        )
+                    } else {
+                        stringResource(R.string.cleaner_clean_up_now)
+                    },
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -867,20 +1022,20 @@ private fun SimilarGroupSection(
     }
 
     Surface(
-        shape = ShapeLargeIncreased,
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp)
+                .padding(vertical = 16.dp)
         ) {
-            // Clean 1-line header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -895,7 +1050,7 @@ private fun SimilarGroupSection(
                         } else {
                             stringResource(R.string.cleaner_similar_count, group.items.size)
                         },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -907,59 +1062,95 @@ private fun SimilarGroupSection(
 
                 TextButton(
                     onClick = { onCompareClick(null) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    shape = ShapeFull,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_compare),
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.cleaner_action_compare),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Clean horizontal strip with details BELOW each photo
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(group.items, key = { it.item.id }) { entry ->
-                    val item = entry.item
-                    val isSelected = item.id in selectedItemIds
-                    val sharpLabel = formatSharpnessWord(entry.sharpness)
-                    val mpLabel = formatMegapixels(entry.pixelCount)
-                    val line1 = listOf(
-                        Formatter.formatShortFileSize(context, item.size),
-                        sharpLabel
-                    ).filter { it.isNotBlank() }.joinToString(" · ")
-                    val line2 = listOf(mpLabel, item.bucketName.ifBlank { null })
-                        .filterNotNull()
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · ")
-
-                    CleanupPhotoColumnTile(
-                        uri = item.resolvedUri,
-                        contentDescription = item.name,
-                        isSelectedForTrash = isSelected,
-                        topBadge = if (entry.isBestShot && !isSelected) stringResource(R.string.cleaner_badge_best) else null,
-                        isPrimaryBadge = entry.isBestShot,
-                        primaryLine = line1,
-                        secondaryLine = line2,
-                        onClick = { onToggleSelection(item) },
-                        onLongClick = { onCompareClick(if (entry.isBestShot) null else item.id) },
-                        modifier = Modifier.width(142.dp)
-                    )
+            // 2-photo pairs split cleanly 50/50 edge-to-edge; 3+ groups scroll smoothly
+            if (group.items.size == 2) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    group.items.forEach { entry ->
+                        SimilarGroupTileItem(
+                            entry = entry,
+                            isSelected = entry.item.id in selectedItemIds,
+                            onToggleSelection = onToggleSelection,
+                            onCompareClick = onCompareClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            } else {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(group.items, key = { it.item.id }) { entry ->
+                        SimilarGroupTileItem(
+                            entry = entry,
+                            isSelected = entry.item.id in selectedItemIds,
+                            onToggleSelection = onToggleSelection,
+                            onCompareClick = onCompareClick,
+                            modifier = Modifier.width(148.dp)
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SimilarGroupTileItem(
+    entry: SimilarPhotoItem,
+    isSelected: Boolean,
+    onToggleSelection: (GalleryItem) -> Unit,
+    onCompareClick: (focusId: String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val item = entry.item
+    val sharpLabel = formatSharpnessWord(entry.sharpness)
+    val mpLabel = formatMegapixels(entry.pixelCount)
+    val line1 = listOf(
+        Formatter.formatShortFileSize(context, item.size),
+        sharpLabel
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+    val line2 = listOf(mpLabel, item.bucketName.ifBlank { null })
+        .filterNotNull()
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+
+    CleanupPhotoColumnTile(
+        uri = item.resolvedUri,
+        contentDescription = item.name,
+        isSelectedForTrash = isSelected,
+        topBadge = if (entry.isBestShot && !isSelected) stringResource(R.string.cleaner_badge_best) else null,
+        primaryLine = line1,
+        secondaryLine = line2,
+        onClick = { onToggleSelection(item) },
+        onLongClick = { onCompareClick(if (entry.isBestShot) null else item.id) },
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -976,25 +1167,26 @@ private fun ExactDuplicateSection(
     }
 
     Surface(
-        shape = ShapeLargeIncreased,
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp)
+                .padding(vertical = 16.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = stringResource(R.string.cleaner_exact_copies_count, group.items.size),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -1007,39 +1199,76 @@ private fun ExactDuplicateSection(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(group.items, key = { it.id }) { item ->
-                    val isSelected = item.id in selectedItemIds
-                    val isOriginal = item == group.items.first()
-                    val folderLabel = item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) }
-                    val dateLabel = formatShortDate(item.dateAdded)
-                    val metaLine = listOf(
-                        Formatter.formatShortFileSize(context, item.size),
-                        dateLabel
-                    ).filter { it.isNotBlank() }.joinToString(" · ")
-
-                    CleanupPhotoColumnTile(
-                        uri = item.resolvedUri,
-                        contentDescription = item.name,
-                        isSelectedForTrash = isSelected,
-                        topBadge = if (isOriginal && !isSelected) stringResource(R.string.cleaner_badge_keep) else null,
-                        isPrimaryBadge = isOriginal,
-                        primaryLine = folderLabel,
-                        secondaryLine = metaLine,
-                        onClick = { onToggleSelection(item) },
-                        onLongClick = { onInspect(item, isOriginal) },
-                        modifier = Modifier.width(142.dp)
-                    )
+            if (group.items.size == 2) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    group.items.forEachIndexed { index, item ->
+                        ExactDuplicateTileItem(
+                            item = item,
+                            isOriginal = index == 0,
+                            isSelected = item.id in selectedItemIds,
+                            onToggleSelection = onToggleSelection,
+                            onInspect = onInspect,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            } else {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(group.items, key = { it.id }) { item ->
+                        ExactDuplicateTileItem(
+                            item = item,
+                            isOriginal = item == group.items.first(),
+                            isSelected = item.id in selectedItemIds,
+                            onToggleSelection = onToggleSelection,
+                            onInspect = onInspect,
+                            modifier = Modifier.width(148.dp)
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ExactDuplicateTileItem(
+    item: GalleryItem,
+    isOriginal: Boolean,
+    isSelected: Boolean,
+    onToggleSelection: (GalleryItem) -> Unit,
+    onInspect: (GalleryItem, Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val folderLabel = item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) }
+    val dateLabel = formatShortDate(item.dateAdded)
+    val metaLine = listOf(
+        Formatter.formatShortFileSize(context, item.size),
+        dateLabel
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+
+    CleanupPhotoColumnTile(
+        uri = item.resolvedUri,
+        contentDescription = item.name,
+        isSelectedForTrash = isSelected,
+        topBadge = if (isOriginal && !isSelected) stringResource(R.string.cleaner_badge_keep) else null,
+        primaryLine = folderLabel,
+        secondaryLine = metaLine,
+        onClick = { onToggleSelection(item) },
+        onLongClick = { onInspect(item, isOriginal) },
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -1062,7 +1291,6 @@ private fun BlurryPhotoRow(
                 contentDescription = item.name,
                 isSelectedForTrash = isSelected,
                 topBadge = null,
-                isPrimaryBadge = false,
                 primaryLine = Formatter.formatShortFileSize(context, item.size),
                 secondaryLine = item.bucketName.ifBlank { formatShortDate(item.dateAdded) },
                 aspectRatio = 0.92f,
@@ -1078,8 +1306,8 @@ private fun BlurryPhotoRow(
 }
 
 /**
- * Clean photography-first tile: photo stays unobstructed with only a minimal corner selection ring
- * (and optional tiny Best/Keep tag); file size, sharpness, resolution, and folder live neatly below.
+ * Quiet photography-first tile: photo stays clean and readable with a subtle dim + corner check
+ * when marked for Bin and a frosted Best/Keep corner tag; metadata sits neatly below.
  */
 @Composable
 private fun CleanupPhotoColumnTile(
@@ -1087,7 +1315,6 @@ private fun CleanupPhotoColumnTile(
     contentDescription: String,
     isSelectedForTrash: Boolean,
     topBadge: String?,
-    isPrimaryBadge: Boolean,
     primaryLine: String,
     secondaryLine: String,
     aspectRatio: Float = 0.88f,
@@ -1097,18 +1324,9 @@ private fun CleanupPhotoColumnTile(
 ) {
     val context = LocalContext.current
     val imageScale by animateFloatAsState(
-        targetValue = if (isSelectedForTrash) 0.96f else 1f,
-        animationSpec = MotionTokens.snappySpring(),
+        targetValue = if (isSelectedForTrash) 0.975f else 1f,
+        animationSpec = tween(durationMillis = 160),
         label = "cleanupTileScale"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            isSelectedForTrash -> MaterialTheme.colorScheme.error
-            isPrimaryBadge && topBadge != null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-            else -> Color.Transparent
-        },
-        animationSpec = MotionTokens.snappySpring(),
-        label = "cleanupTileBorder"
     )
 
     Column(
@@ -1118,7 +1336,7 @@ private fun CleanupPhotoColumnTile(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
@@ -1130,16 +1348,11 @@ private fun CleanupPhotoColumnTile(
                 }
                 .clip(ShapeMedium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .then(
-                    if (borderColor != Color.Transparent) {
-                        Modifier.border(2.dp, borderColor, ShapeMedium)
-                    } else Modifier
-                )
         ) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(uri)
-                    .size(320)
+                    .size(360)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .build(),
                 contentDescription = contentDescription,
@@ -1147,32 +1360,32 @@ private fun CleanupPhotoColumnTile(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Subtle red wash when queued for Trash so kept vs trashed is unmistakable
+            // Calm neutral dim when marked for Bin (keeps photograph legible without red alarm wash)
             if (isSelectedForTrash) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.22f))
+                        .background(Color.Black.copy(alpha = 0.34f))
                 )
             }
 
-            // Minimal Best / Keep pill (top-start only, never cluttered)
+            // Quiet frosted Best / Keep corner tag
             if (topBadge != null) {
                 Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(6.dp),
+                    color = Color(0xBC0E0E12),
+                    contentColor = Color.White,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(6.dp)
+                        .padding(8.dp)
                 ) {
                     Text(
                         text = topBadge,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.sp
                         ),
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
@@ -1181,16 +1394,16 @@ private fun CleanupPhotoColumnTile(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
+                    .padding(8.dp)
                     .size(22.dp)
                     .clip(CircleShape)
                     .background(
                         if (isSelectedForTrash) MaterialTheme.colorScheme.error
-                        else Color.Black.copy(alpha = 0.34f)
+                        else Color.Black.copy(alpha = 0.30f)
                     )
                     .border(
                         width = if (isSelectedForTrash) 0.dp else 1.5.dp,
-                        color = if (isSelectedForTrash) Color.Transparent else Color.White.copy(alpha = 0.85f),
+                        color = if (isSelectedForTrash) Color.Transparent else Color.White.copy(alpha = 0.80f),
                         shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -1200,24 +1413,24 @@ private fun CleanupPhotoColumnTile(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
                         contentDescription = stringResource(R.string.cleaner_cd_marked_trash),
                         tint = MaterialTheme.colorScheme.onError,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
         }
 
-        // Clean metadata strictly BELOW the photo (unobstructed image + full decision clarity)
         Column(
             modifier = Modifier.padding(horizontal = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = primaryLine,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum"
                 ),
-                color = if (isSelectedForTrash) MaterialTheme.colorScheme.error
+                color = if (isSelectedForTrash) MaterialTheme.colorScheme.onSurfaceVariant
                 else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1225,8 +1438,13 @@ private fun CleanupPhotoColumnTile(
             if (secondaryLine.isNotBlank()) {
                 Text(
                     text = secondaryLine,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        alpha = if (isSelectedForTrash) 0.78f else 1f
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1254,54 +1472,63 @@ private fun SimilarComparisonSheet(
                 ?: bestShot
         )
     }
+    val candidateNumber = remember(others, activeCandidate) {
+        (others.indexOfFirst { it.item.id == activeCandidate.item.id }.takeIf { it >= 0 } ?: 0) + 2
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.cleaner_compare_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = stringResource(R.string.cleaner_compare_sub, group.items.size),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    shape = ShapeFull
+                ) {
                     Text(
                         text = stringResource(R.string.action_done),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
                     )
                 }
             }
 
-            // Two-column Side-by-Side Comparison Panels
+            // Flat two-column comparison directly on the sheet surface (zero nested-card clutter)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 ComparePhotoPanel(
                     entry = bestShot,
                     peer = activeCandidate,
-                    label = stringResource(R.string.stack_best_shot_cover),
-                    isHighlightedBest = true,
+                    label = stringResource(R.string.cleaner_badge_best),
                     isSelectedForTrash = bestShot.item.id in selectedItemIds,
                     onToggleTrash = { onToggleSelection(bestShot.item) },
                     onZoomInspect = { onInspectFull(bestShot) },
@@ -1310,8 +1537,7 @@ private fun SimilarComparisonSheet(
                 ComparePhotoPanel(
                     entry = activeCandidate,
                     peer = bestShot,
-                    label = stringResource(R.string.cleaner_candidate),
-                    isHighlightedBest = false,
+                    label = stringResource(R.string.cleaner_shot_index, candidateNumber),
                     isSelectedForTrash = activeCandidate.item.id in selectedItemIds,
                     onToggleTrash = { onToggleSelection(activeCandidate.item) },
                     onZoomInspect = { onInspectFull(activeCandidate) },
@@ -1319,7 +1545,7 @@ private fun SimilarComparisonSheet(
                 )
             }
 
-            // Candidate filmstrip when 3+ shots in the group
+            // Filmstrip when 3+ shots in the group
             if (others.size > 1) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1330,13 +1556,13 @@ private fun SimilarComparisonSheet(
                         val isMarked = candidate.item.id in selectedItemIds
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
-                                .clip(ShapeMedium)
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .border(
-                                    width = if (isFocused) 2.5.dp else 1.dp,
+                                    width = if (isFocused) 2.dp else 1.dp,
                                     color = if (isFocused) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                    shape = ShapeMedium
+                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable { activeCandidate = candidate }
                         ) {
@@ -1350,6 +1576,11 @@ private fun SimilarComparisonSheet(
                                 modifier = Modifier.fillMaxSize()
                             )
                             if (isMarked) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.28f))
+                                )
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
@@ -1371,8 +1602,6 @@ private fun SimilarComparisonSheet(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
@@ -1382,7 +1611,6 @@ private fun ComparePhotoPanel(
     entry: SimilarPhotoItem,
     peer: SimilarPhotoItem,
     label: String,
-    isHighlightedBest: Boolean,
     isSelectedForTrash: Boolean,
     onToggleTrash: () -> Unit,
     onZoomInspect: () -> Unit,
@@ -1394,96 +1622,103 @@ private fun ComparePhotoPanel(
     val isSharper = entry.sharpness > peer.sharpness + 1.5f
     val isHigherRes = entry.pixelCount > peer.pixelCount
 
-    Surface(
-        shape = ShapeLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.80f)
+                .clip(ShapeMedium)
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .clickable(onClick = onZoomInspect)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.78f)
-                    .clip(ShapeMedium)
-                    .background(Color.Black)
-                    .clickable(onClick = onZoomInspect)
-            ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(entry.item.resolvedUri)
-                        .size(720)
-                        .build(),
-                    contentDescription = entry.item.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(entry.item.resolvedUri)
+                    .size(720)
+                    .build(),
+                contentDescription = entry.item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
 
-                Surface(
-                    shape = ShapeFull,
-                    color = if (isHighlightedBest) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-                    else Color(0xA6121216),
-                    contentColor = if (isHighlightedBest) MaterialTheme.colorScheme.onPrimaryContainer
-                    else Color.White,
+            if (isSelectedForTrash) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            // Crisp comparison specs (winning metrics highlighted subtly in primary)
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                CompareSpecRow(
-                    key = stringResource(R.string.cleaner_spec_size),
-                    value = Formatter.formatShortFileSize(context, entry.item.size),
-                    highlight = false
-                )
-                CompareSpecRow(
-                    key = stringResource(R.string.cleaner_spec_detail),
-                    value = "$mpText · $sharpnessWord",
-                    highlight = isSharper || isHigherRes
-                )
-                CompareSpecRow(
-                    key = stringResource(R.string.cleaner_spec_folder),
-                    value = entry.item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) },
-                    highlight = false
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.28f))
                 )
             }
 
-            FilledTonalButton(
-                onClick = onToggleTrash,
-                shape = ShapeFull,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = if (isSelectedForTrash) MaterialTheme.colorScheme.errorContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = if (isSelectedForTrash) MaterialTheme.colorScheme.onErrorContainer
-                    else MaterialTheme.colorScheme.onSurface
-                ),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier.fillMaxWidth()
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xBC0E0E12),
+                contentColor = Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(
-                        if (isSelectedForTrash) R.drawable.ic_ms_delete else R.drawable.ic_ms_check_circle
-                    ),
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = stringResource(if (isSelectedForTrash) R.string.cleaner_action_trash else R.string.cleaner_badge_keep),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp
+                    ),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
+        }
+
+        Column(
+            modifier = Modifier.padding(horizontal = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            CompareSpecRow(
+                key = stringResource(R.string.cleaner_spec_size),
+                value = Formatter.formatShortFileSize(context, entry.item.size),
+                highlight = false
+            )
+            CompareSpecRow(
+                key = stringResource(R.string.cleaner_spec_detail),
+                value = "$mpText · $sharpnessWord",
+                highlight = isSharper || isHigherRes
+            )
+            CompareSpecRow(
+                key = stringResource(R.string.cleaner_spec_folder),
+                value = entry.item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) },
+                highlight = false
+            )
+        }
+
+        FilledTonalButton(
+            onClick = onToggleTrash,
+            shape = ShapeMedium,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = if (isSelectedForTrash) MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = if (isSelectedForTrash) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurface
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(
+                    if (isSelectedForTrash) R.drawable.ic_ms_delete else R.drawable.ic_ms_check_circle
+                ),
+                contentDescription = null,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(if (isSelectedForTrash) R.string.cleaner_action_trash else R.string.cleaner_badge_keep),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                maxLines = 1
+            )
         }
     }
 }
@@ -1504,11 +1739,11 @@ private fun CompareSpecRow(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (highlight) FontWeight.Medium else FontWeight.Normal,
                 fontFeatureSettings = "tnum"
             ),
             color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -1520,7 +1755,7 @@ private fun CompareSpecRow(
 
 /**
  * Pinch-to-zoom full photo inspection sheet (opened by long-pressing any cleanup tile or tapping
- * a photo inside Compare) so the user can check sharpness, details, and folder before trashing.
+ * a photo inside Compare) so the user can check sharpness, details, and folder before binning.
  */
 @Composable
 private fun CleanupInspectSheet(
@@ -1534,48 +1769,68 @@ private fun CleanupInspectSheet(
     var panX by remember(target.item.id) { mutableFloatStateOf(0f) }
     var panY by remember(target.item.id) { mutableFloatStateOf(0f) }
 
+    val folderLabel = target.item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) }
+    val dateLabel = formatShortDate(target.item.dateAdded)
+    val headerTitle = listOf(folderLabel, dateLabel)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+        .ifBlank { target.item.name }
+    val headerMeta = buildList {
+        add(Formatter.formatShortFileSize(context, target.item.size))
+        formatMegapixels(target.pixelCount).takeIf { it.isNotBlank() }?.let { add(it) }
+        formatSharpnessWord(target.sharpness).takeIf { it.isNotBlank() }?.let { add(it) }
+    }.joinToString(" · ")
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = target.item.name,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        text = headerTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val meta = buildList {
-                        add(target.item.bucketName.ifBlank { stringResource(R.string.cleaner_folder_device) })
-                        add(Formatter.formatShortFileSize(context, target.item.size))
-                        formatMegapixels(target.pixelCount).takeIf { it.isNotBlank() }?.let { add(it) }
-                        formatSharpnessWord(target.sharpness).takeIf { it.isNotBlank() }?.let { add(it) }
-                        formatShortDate(target.item.dateAdded).takeIf { it.isNotBlank() }?.let { add(it) }
-                    }.joinToString(" · ")
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (headerMeta.isNotBlank()) {
+                        Text(
+                            text = headerMeta,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_close))
+                TextButton(
+                    onClick = onDismiss,
+                    shape = ShapeFull
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_close),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    )
                 }
             }
 
@@ -1583,10 +1838,10 @@ private fun CleanupInspectSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.92f)
-                    .clip(ShapeLarge)
+                    .aspectRatio(0.88f)
+                    .clip(RoundedCornerShape(16.dp))
                     .clipToBounds()
-                    .background(Color.Black)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                     .pointerInput(target.item.id) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val nextScale = (zoomScale * zoom).coerceIn(1f, 4f)
@@ -1636,17 +1891,16 @@ private fun CleanupInspectSheet(
 
                 if (target.badge != null) {
                     Surface(
-                        shape = ShapeFull,
-                        color = Color(0xB8121216),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xBC0E0E12),
                         contentColor = Color.White,
-                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(10.dp)
+                            .padding(12.dp)
                     ) {
                         Text(
                             text = target.badge,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -1659,54 +1913,53 @@ private fun CleanupInspectSheet(
                             panX = 0f
                             panY = 0f
                         },
-                        shape = ShapeFull,
-                        color = Color(0xB8121216),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xBC0E0E12),
                         contentColor = Color.White,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(10.dp)
+                            .padding(12.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.cleaner_zoom_reset, zoomScale),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-            Button(
+            FilledTonalButton(
                 onClick = onToggleTrash,
                 shape = ShapeFull,
-                colors = ButtonDefaults.buttonColors(
+                colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = if (isSelectedForTrash) MaterialTheme.colorScheme.surfaceContainerHighest
-                    else MaterialTheme.colorScheme.errorContainer,
+                    else MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
                     contentColor = if (isSelectedForTrash) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onErrorContainer
+                    else MaterialTheme.colorScheme.error
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(44.dp)
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(
                         if (isSelectedForTrash) R.drawable.ic_ms_check_circle else R.drawable.ic_ms_delete
                     ),
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(
                         if (isSelectedForTrash) R.string.cleaner_keep_this_photo else R.string.cleaner_mark_for_trash
                     ),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
                 )
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }

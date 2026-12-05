@@ -489,8 +489,12 @@ fun CollageScreen(
     )
 
     val database = remember { DatabaseProvider.getDatabase(context) }
+    val settingsRepo = remember { com.inferno.gallery.data.SettingsRepository.getInstance(context) }
     val allMediaList by remember { database.mediaDao().observeAllMedia() }.collectAsState(initial = emptyList())
-    val imageMedia = remember(allMediaList) { allMediaList.filter { !it.isVideo && it.bucketName != "Trash" } }
+    val excludedFolders by remember { settingsRepo.excludedFoldersFlow }.collectAsState(initial = emptySet())
+    val imageMedia = remember(allMediaList, excludedFolders) {
+        allMediaList.filter { !it.isVideo && it.bucketName != "Trash" && it.bucketName !in excludedFolders }
+    }
 
     BackHandler {
         when {
@@ -505,7 +509,7 @@ fun CollageScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ── Top Studio Bar (Matches PhotonEditorScreen) ──────────────
@@ -716,7 +720,9 @@ fun CollageScreen(
                             )
                             Text(
                                 text = stringResource(R.string.action_save),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -1064,11 +1070,11 @@ fun CollageScreen(
                 }
             }
 
-            // ── Studio Tool Deck + Google Photos Pitch-Black Tab Dock ──
+            // ── Studio Tool Deck + M3 Expressive Darkroom Tab Dock ──
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .navigationBarsPadding()
             ) {
                 AnimatedContent(
@@ -1103,7 +1109,6 @@ fun CollageScreen(
                                             },
                                             shape = RoundedCornerShape(20.dp),
                                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                                             modifier = Modifier.width(104.dp).height(104.dp)
                                         ) {
                                             Column(
@@ -1412,17 +1417,12 @@ fun CollageScreen(
                         items(CollageEditTab.entries) { tab ->
                             val isSelected = tab == activeTab
                             val containerColor by animateColorAsState(
-                                targetValue = if (isSelected) Color(0xFF1C191D) else Color.Transparent,
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                                 animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                                 label = "collageTabBg"
                             )
-                            val borderColor by animateColorAsState(
-                                targetValue = if (isSelected) MaterialTheme.colorScheme.outline else Color.Transparent,
-                                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                                label = "collageTabBorder"
-                            )
                             val contentColor by animateColorAsState(
-                                targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                                 label = "collageTabFg"
                             )
@@ -1433,8 +1433,7 @@ fun CollageScreen(
                                     activeTab = tab
                                 },
                                 shape = CircleShape,
-                                color = containerColor,
-                                border = if (isSelected) BorderStroke(1.dp, borderColor) else null
+                                color = containerColor
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -1450,10 +1449,11 @@ fun CollageScreen(
                                     Text(
                                         text = stringResource(tab.labelRes),
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                         ),
                                         color = contentColor,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }

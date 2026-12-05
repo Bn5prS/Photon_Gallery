@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -177,9 +177,11 @@ private fun AdjustToolsCarousel(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp)
     ) {
         itemsIndexed(tools, key = { _, tool -> tool.name }) { _, tool ->
+            val rawVal = tuneValues.getValue(tool)
             val isModified = tuneValues.isToolModified(tool)
             AdjustToolSquircleItem(
                 tool = tool,
+                value = rawVal,
                 isModified = isModified,
                 onClick = { onSelectTool(tool) }
             )
@@ -189,13 +191,14 @@ private fun AdjustToolsCarousel(
 
 /**
  * Individual squircle tool button for editing tools:
- * - Label on top (e.g. "Brightness")
- * - Rounded squircle container with tool icon
- * - Active dot indicator underneath when modified
+ * - 56dp squircle container with tool icon or tabular numeric readout when modified
+ * - Bottom label aligned consistently with Auto & Filters
+ * - Active dot indicator under modified tools
  */
 @Composable
 private fun AdjustToolSquircleItem(
     tool: AdjustTool,
+    value: Float,
     isModified: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -215,7 +218,7 @@ private fun AdjustToolSquircleItem(
     val textColor = if (isModified) {
         MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Column(
@@ -223,63 +226,73 @@ private fun AdjustToolSquircleItem(
             .width(66.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        // Label on top
-        Text(
-            text = getAdjustToolLabel(tool),
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
         // Rounded squircle container
         Surface(
             modifier = Modifier.size(56.dp),
             shape = RoundedCornerShape(18.dp),
-            color = containerColor,
-            tonalElevation = if (isModified) 4.dp else 1.dp
+            color = containerColor
         ) {
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    painter = painterResource(id = tool.iconRes),
-                    contentDescription = getAdjustToolLabel(tool),
-                    tint = iconColor,
-                    modifier = Modifier.size(24.dp)
-                )
+                if (isModified) {
+                    val v = value.toInt()
+                    val text = if (v > 0 && tool.minValue < 0f) "+$v" else "$v"
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = iconColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                } else {
+                    Icon(
+                        painter = painterResource(id = tool.iconRes),
+                        contentDescription = getAdjustToolLabel(tool),
+                        tint = iconColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 
-        // Active dot indicator
-        Box(
-            modifier = Modifier
-                .height(6.dp)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isModified) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-        }
+        // Consistent bottom label
+        Text(
+            text = getAdjustToolLabel(tool),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
 /**
  * Active scrubbing view displaying:
- * - Neighbor navigation bar (Previous tool, Active tool capsule pill, Next tool)
- * - Swiping horizontally switches between tools
- * - [EditorRulerSlider] with tick marks, center needle, reset, and Done button
+ * - Compact header: Back/Collapse pill + swipeable Neighbor/Active tool selector + Done check circle
+ * - Borderless [EditorRulerSlider] without vertical height jump
  */
 @Composable
 private fun AdjustToolScrubbingView(
@@ -313,9 +326,9 @@ private fun AdjustToolScrubbingView(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Neighbor navigation header
+        // Inline neighbor navigation + Done check
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -326,25 +339,24 @@ private fun AdjustToolScrubbingView(
                     onDragStopped = { totalDrag = 0f }
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Previous tool label
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp),
+                modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (prevTool != null) {
                     TextButton(
                         onClick = { onSelectTool(prevTool) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = getAdjustToolLabel(prevTool),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -354,42 +366,59 @@ private fun AdjustToolScrubbingView(
             // Active Tool Pill Capsule
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.padding(horizontal = 4.dp)
+                color = MaterialTheme.colorScheme.secondaryContainer
             ) {
                 Text(
                     text = getAdjustToolLabel(activeTool),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
 
-            // Next tool label
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp),
-                contentAlignment = Alignment.CenterEnd
+            // Next tool label + compact Done checkmark
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
             ) {
                 if (nextTool != null) {
                     TextButton(
                         onClick = { onSelectTool(nextTool) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.weight(1f, fill = false)
                     ) {
                         Text(
                             text = getAdjustToolLabel(nextTool),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onDone,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_ms_thin_check),
+                            contentDescription = stringResource(R.string.editor_action_done),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
         }
 
-        // Dedicated Capsule Ruler Slider
+        // Dedicated Capsule Ruler Slider without extra bottom Done jump
         val currentValue = tuneValues.getValue(activeTool)
         EditorRulerSlider(
             value = currentValue,
@@ -404,7 +433,8 @@ private fun AdjustToolScrubbingView(
             onReset = {
                 onTuneValuesChange(tuneValues.reset(activeTool))
             },
-            onDone = onDone
+            onDone = onDone,
+            showDoneButton = false
         )
     }
 }

@@ -303,6 +303,9 @@ fun PinnedAlbumsScreen(
             com.inferno.gallery.ui.components.ExpressiveScrollBar(
                 gridState = lazyGridState,
                 totalItemsCount = userPinnedAlbums.size,
+                labelProvider = { index ->
+                    userPinnedAlbums.getOrNull(index)?.bucketName
+                },
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(

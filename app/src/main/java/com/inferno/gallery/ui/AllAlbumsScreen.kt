@@ -343,6 +343,9 @@ fun AllAlbumsScreen(
             com.inferno.gallery.ui.components.ExpressiveScrollBar(
                 gridState = gridState,
                 totalItemsCount = allDisplayAlbums.size,
+                labelProvider = { index ->
+                    allDisplayAlbums.getOrNull(index)?.bucketName
+                },
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(

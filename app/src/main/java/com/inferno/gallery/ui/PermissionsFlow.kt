@@ -104,11 +104,13 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -319,14 +321,23 @@ fun PermissionOnboardingScreen(
                         .fillMaxSize()
                         .padding(paddingValues)
                 ) {
-                // Pinned 4-Step Stadium Progress Indicator
-                Box(
+                // Pinned 4-Step Stadium Progress Indicator + numeric counter
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = SpacingTokens.M, bottom = SpacingTokens.XS),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = SpacingTokens.XL, vertical = SpacingTokens.M),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     OnboardingStepIndicator(currentStep = currentStep, totalSteps = 4)
+                    Text(
+                        text = stringResource(R.string.onboarding_step_counter, currentStep + 1, 4),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 AnimatedContent(
@@ -554,9 +565,13 @@ private val LocalOnboardingWaveTime = compositionLocalOf<State<Float>> { mutable
 private fun onboardingOuterTrayColor(): Color {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.52f)
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.54f)
     } else {
-        lerp(Color.White, MaterialTheme.colorScheme.surfaceContainerHigh, 0.42f).copy(alpha = 0.50f)
+        lerp(
+            MaterialTheme.colorScheme.surfaceContainerHighest,
+            MaterialTheme.colorScheme.primary,
+            0.08f
+        ).copy(alpha = 0.72f)
     }
 }
 
@@ -573,8 +588,8 @@ private fun OnboardingCausticTray(
 ) {
     val waveTime = LocalOnboardingWaveTime.current
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val primaryTint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.28f else 0.42f)
-    val tertiaryTint = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (isDark) 0.14f else 0.24f)
+    val primaryTint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.34f else 0.46f)
+    val tertiaryTint = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (isDark) 0.18f else 0.28f)
 
     Surface(
         shape = RoundedCornerShape(26.dp),
@@ -586,7 +601,7 @@ private fun OnboardingCausticTray(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
-                    val t = waveTime.value * 0.55f + phaseOffset
+                    val t = waveTime.value * 0.62f + phaseOffset
                     val cx = size.width * (0.5f + 0.42f * sin(t * 1.31f + cos(t * 0.63f)))
                     val cy = size.height * (0.5f + 0.38f * cos(t * 0.97f + 0.9f))
                     val radius = max(size.width, size.height) * 0.68f
@@ -606,18 +621,23 @@ private fun OnboardingCausticTray(
 }
 
 /**
- * Soft, eye-pleasing translucent inner tile surface for the two-layer onboarding card tray.
- * Uses soft porcelain white (white softened with a subtle surface tint) in light mode,
- * and lifted surfaceContainerHighest in dark mode.
+ * Elevated borderless inner tile surface for two-layer onboarding trays.
+ * Pairs lifted porcelain white in light mode with soft shadow so tile edges stay crisp without outlines.
  */
 @Composable
 private fun onboardingInnerTileColor(): Color {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.74f)
+        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
     } else {
-        lerp(Color.White, MaterialTheme.colorScheme.surfaceContainer, 0.18f).copy(alpha = 0.90f)
+        Color.White.copy(alpha = 0.96f)
     }
+}
+
+@Composable
+private fun onboardingInnerTileShadowElevation(): Dp {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return if (isDark) 0.dp else 1.5.dp
 }
 
 /**
@@ -635,7 +655,7 @@ private fun OnboardingNavigationDock(
 
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
@@ -646,18 +666,17 @@ private fun OnboardingNavigationDock(
                 },
                 shape = ShapeFull,
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 modifier = Modifier
-                    .weight(1f)
-                    .height(76.dp)
+                    .weight(0.9f)
+                    .height(58.dp)
                     .pressScale()
             ) {
                 Text(
                     text = stringResource(R.string.onboarding_action_back),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 18.sp,
+                    style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Medium
                     )
                 )
@@ -675,14 +694,13 @@ private fun OnboardingNavigationDock(
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ),
             modifier = Modifier
-                .weight(1f)
-                .height(76.dp)
+                .weight(if (onBack != null) 1.4f else 1f)
+                .height(58.dp)
                 .pressScale()
         ) {
             Text(
                 text = nextText,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 18.sp,
+                style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.SemiBold
                 )
             )
@@ -749,10 +767,11 @@ private fun SetupIntroPage(
                         R.drawable.ic_ms_check_circle to stringResource(R.string.onboarding_highlight_opensource),
                         R.drawable.ic_ms_shield_lock to stringResource(R.string.onboarding_highlight_zero_cloud),
                         R.drawable.ic_ms_search to stringResource(R.string.onboarding_highlight_smart_search),
-                        R.drawable.ic_ms_auto_fix_high to stringResource(R.string.onboarding_highlight_editor)
+                        R.drawable.ic_ms_tune to stringResource(R.string.onboarding_highlight_editor)
                     )
 
                     val innerTileColor = onboardingInnerTileColor()
+                    val innerTileShadow = onboardingInnerTileShadowElevation()
                     OnboardingCausticTray(
                         phaseOffset = 0.0f,
                         modifier = Modifier.fillMaxWidth()
@@ -761,7 +780,7 @@ private fun SetupIntroPage(
                             Surface(
                                 shape = onboardingSegmentedTileShape(index, introHighlights.size),
                                 color = innerTileColor,
-                                shadowElevation = 0.dp,
+                                shadowElevation = innerTileShadow,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -893,26 +912,9 @@ private fun SetupPermissionsPage(
                 ) {
                     Spacer(modifier = Modifier.height(SpacingTokens.M))
 
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
-                                contentDescription = stringResource(R.string.onboarding_perm_cd),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(SpacingTokens.M))
-
                     Text(
                         text = stringResource(R.string.onboarding_permissions_header),
-                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
@@ -1027,10 +1029,10 @@ private fun ExpressiveOnboardingHero(
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = stringResource(R.string.onboarding_welcome_to).uppercase(androidx.compose.ui.platform.LocalLocale.current.platformLocale),
+            text = stringResource(R.string.onboarding_welcome_to),
             style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.5.sp
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.4.sp
             ),
             color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center
@@ -1041,8 +1043,8 @@ private fun ExpressiveOnboardingHero(
         Text(
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 38.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 36.sp,
                 letterSpacing = (-0.5).sp
             ),
             color = MaterialTheme.colorScheme.onSurface,
@@ -1176,12 +1178,12 @@ private fun SetupLooksFeelPage(
 ) {
     val haptic = LocalHapticFeedback.current
 
-    val currentThemeMode = settingsViewModel?.themeMode?.collectAsState()?.value ?: ThemeMode.SYSTEM
+    val currentThemeMode = settingsViewModel?.themeMode?.collectAsState()?.value ?: ThemeMode.DARK
     val useMaterialYou = settingsViewModel?.useMaterialYou?.collectAsState()?.value 
         ?: (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
     val colorPresetName = settingsViewModel?.colorPresetName?.collectAsState()?.value 
         ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "dynamic" else "default_blue"
-    val useAmoledBlack = settingsViewModel?.useAmoledBlack?.collectAsState()?.value ?: false
+    val useAmoledBlack = settingsViewModel?.useAmoledBlack?.collectAsState()?.value ?: true
     val isSystemDark = isSystemInDarkTheme()
     val isCurrentlyDark = when (currentThemeMode) {
         ThemeMode.SYSTEM -> isSystemDark
@@ -1202,28 +1204,11 @@ private fun SetupLooksFeelPage(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.Start
         ) {
-            Spacer(modifier = Modifier.height(SpacingTokens.M))
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_palette),
-                        contentDescription = stringResource(R.string.onboarding_look_title),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(SpacingTokens.M))
+            Spacer(modifier = Modifier.height(SpacingTokens.S))
 
             Text(
                 text = stringResource(R.string.onboarding_look_title),
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -1245,14 +1230,35 @@ private fun SetupLooksFeelPage(
 
             Spacer(modifier = Modifier.height(SpacingTokens.L))
 
-            // Two-layer segmented tonal Look & Feel Tray (Theme Mode + AMOLED + Accent Palette)
+            // Two-layer segmented tonal Look & Feel Tray (Theme Mode + AMOLED + Curated Palettes)
             val lookTileColor = onboardingInnerTileColor()
+            val lookTileShadow = onboardingInnerTileShadowElevation()
+            val activeThemeLabel = when (currentThemeMode) {
+                ThemeMode.SYSTEM -> stringResource(R.string.onboarding_theme_follow_device)
+                ThemeMode.LIGHT -> stringResource(R.string.theme_mode_light)
+                ThemeMode.DARK -> stringResource(R.string.theme_mode_dark)
+            }
+            val activePaletteName = when {
+                useMaterialYou || colorPresetName == "dynamic" -> stringResource(R.string.material_you)
+                else -> stringResource(ThemePalettes.getById(colorPresetName).nameRes)
+            }
+            val curatedOnboardingPalettes = remember {
+                listOf(
+                    ThemePalettes.SageForest,
+                    ThemePalettes.DefaultPhotonBlue,
+                    ThemePalettes.AquaTurquoise,
+                    ThemePalettes.RoyalAmethyst,
+                    ThemePalettes.DesertPeach,
+                    ThemePalettes.SilverSlate
+                )
+            }
+
             OnboardingCausticTray(phaseOffset = 2.7f) {
                     // Segment 0: Theme Mode Selector (System, Light, Dark)
                     Surface(
                         shape = onboardingSegmentedTileShape(0, 3),
                         color = lookTileColor,
-                        shadowElevation = 0.dp,
+                        shadowElevation = lookTileShadow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1261,11 +1267,22 @@ private fun SetupLooksFeelPage(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
                         ) {
-                            Text(
-                                text = stringResource(R.string.theme_mode),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.theme_mode),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = activeThemeLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
 
                             Surface(
                                 shape = ShapeFull,
@@ -1298,7 +1315,7 @@ private fun SetupLooksFeelPage(
                                             shadowElevation = 0.dp,
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(42.dp)
+                                                .height(40.dp)
                                         ) {
                                             Row(
                                                 modifier = Modifier.fillMaxSize(),
@@ -1313,7 +1330,7 @@ private fun SetupLooksFeelPage(
                                                 Text(
                                                     text = label,
                                                     style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                                     ),
                                                     maxLines = 1
                                                 )
@@ -1329,7 +1346,7 @@ private fun SetupLooksFeelPage(
                     Surface(
                         shape = onboardingSegmentedTileShape(1, 3),
                         color = lookTileColor,
-                        shadowElevation = 0.dp,
+                        shadowElevation = lookTileShadow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1342,35 +1359,23 @@ private fun SetupLooksFeelPage(
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (useAmoledBlack && isCurrentlyDark) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                                contentColor = if (useAmoledBlack && isCurrentlyDark) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_contrast),
+                                contentDescription = null,
+                                tint = if (useAmoledBlack && isCurrentlyDark) {
+                                    MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_contrast),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
+                                modifier = Modifier.size(20.dp)
+                            )
 
-                            Spacer(modifier = Modifier.width(SpacingTokens.M))
+                            Spacer(modifier = Modifier.width(12.dp))
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.onboarding_amoled_title),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                                     color = if (isCurrentlyDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -1405,11 +1410,11 @@ private fun SetupLooksFeelPage(
                         }
                     }
 
-                    // Segment 2: Color Palette Selector
+                    // Segment 2: Curated Color Palette Selector
                     Surface(
                         shape = onboardingSegmentedTileShape(2, 3),
                         color = lookTileColor,
-                        shadowElevation = 0.dp,
+                        shadowElevation = lookTileShadow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1418,11 +1423,29 @@ private fun SetupLooksFeelPage(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
                         ) {
-                            Text(
-                                text = stringResource(R.string.onboarding_accent_palette),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_accent_palette),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Surface(
+                                    shape = ShapeFull,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.primary,
+                                    shadowElevation = 0.dp
+                                ) {
+                                    Text(
+                                        text = activePaletteName,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
 
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1445,8 +1468,8 @@ private fun SetupLooksFeelPage(
                                     }
                                 }
 
-                                // Curated 4-Color Preset Palettes
-                                items(ThemePalettes.allPalettes) { palette ->
+                                // Curated 6 Onboarding Palettes (rest available in Settings)
+                                items(curatedOnboardingPalettes) { palette ->
                                     FourQuadrantColorSwatch(
                                         palette = palette,
                                         isSelected = !useMaterialYou && colorPresetName != "dynamic" && (colorPresetName == palette.id),
@@ -1458,6 +1481,12 @@ private fun SetupLooksFeelPage(
                                     )
                                 }
                             }
+
+                            Text(
+                                text = stringResource(R.string.onboarding_more_palettes_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
             }
@@ -1493,6 +1522,14 @@ private fun SetupAiPage(
     val speedBytesPerSec = modelDownloadWorkInfo?.progress?.getLong("speedBytesPerSec", 0L) ?: 0L
     val autoIndexEnabled = settingsViewModel?.smartSearchAutoIndex?.collectAsState()?.value ?: true
     val ocrIndexingEnabled = settingsViewModel?.ocrIndexingEnabled?.collectAsState()?.value ?: true
+    val ocrModelDownloaded = settingsViewModel?.ocrModelDownloaded?.collectAsState()?.value ?: false
+    val ocrModelDownloadWorkInfo = settingsViewModel?.ocrModelDownloadWorkInfo?.collectAsState(initial = null)?.value
+    val isOcrDownloading = ocrModelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+        ocrModelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
+    val ocrDownloadProgress = ocrModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
+    val ocrBytesDownloaded = ocrModelDownloadWorkInfo?.progress?.getLong("bytesDownloaded", 0L) ?: 0L
+    val ocrTotalBytes = ocrModelDownloadWorkInfo?.progress?.getLong("totalBytes", 21_361_300L) ?: 21_361_300L
+    val ocrSpeedBytesPerSec = ocrModelDownloadWorkInfo?.progress?.getLong("speedBytesPerSec", 0L) ?: 0L
 
     // Face Recognition & Model Download state
     val faceRecognitionEnabled = settingsViewModel?.faceRecognitionEnabled?.collectAsState()?.value ?: true
@@ -1519,31 +1556,11 @@ private fun SetupAiPage(
                 .padding(bottom = SpacingTokens.S),
             horizontalAlignment = Alignment.Start
         ) {
-            Spacer(modifier = Modifier.height(SpacingTokens.M))
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search_sparkle),
-                        contentDescription = stringResource(R.string.onboarding_ai_cd),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(SpacingTokens.M))
+            Spacer(modifier = Modifier.height(SpacingTokens.S))
 
             Text(
                 text = stringResource(R.string.smart_search),
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -1561,16 +1578,20 @@ private fun SetupAiPage(
 
             Spacer(modifier = Modifier.height(SpacingTokens.M))
 
-            // 1. Text (OCR) Indexing Card (Built into Android, 0 MB)
+            // 1. Text (OCR) Indexing Card (PaddleOCR PP-OCRv5 Mobile ONNX, ~20.4 MB)
             OnboardingAiModelCard(
                 title = stringResource(R.string.onboarding_ocr_title),
                 subtitle = stringResource(R.string.onboarding_ocr_subtitle),
-                statusText = stringResource(R.string.onboarding_ocr_status),
-                isStatusActive = true,
-                isDownloading = false,
+                statusText = when {
+                    ocrModelDownloaded -> stringResource(R.string.onboarding_ocr_status)
+                    isOcrDownloading -> "$ocrDownloadProgress%"
+                    else -> stringResource(R.string.onboarding_ocr_status_size)
+                },
+                isStatusActive = ocrModelDownloaded,
+                isDownloading = isOcrDownloading,
                 iconRes = R.drawable.ic_ms_text_fields,
                 iconShape = RoundedCornerShape(14.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                containerColor = onboardingOuterTrayColor(),
                 accentColor = MaterialTheme.colorScheme.primaryContainer,
                 onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 toggles = listOf(
@@ -1580,7 +1601,23 @@ private fun SetupAiPage(
                         checked = ocrIndexingEnabled,
                         onCheckedChange = { settingsViewModel?.setOcrIndexingEnabled(it) }
                     )
-                )
+                ),
+                downloadArea = if (ocrIndexingEnabled && !ocrModelDownloaded) {
+                    {
+                        AiModelDownloadArea(
+                            isDownloading = isOcrDownloading,
+                            progress = ocrDownloadProgress,
+                            bytesDownloaded = ocrBytesDownloaded,
+                            totalBytes = ocrTotalBytes,
+                            speedBytesPerSec = ocrSpeedBytesPerSec,
+                            downloadButtonText = stringResource(R.string.onboarding_ocr_download_btn),
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            onAccentColor = MaterialTheme.colorScheme.onPrimary,
+                            onStartDownload = { settingsViewModel?.startOcrModelDownload() },
+                            onCancelDownload = { settingsViewModel?.cancelOcrModelDownload() }
+                        )
+                    }
+                } else null
             )
 
             Spacer(modifier = Modifier.height(SpacingTokens.M))
@@ -1618,7 +1655,7 @@ private fun SetupAiPage(
                 isDownloading = isFaceDownloading,
                 iconRes = R.drawable.ic_ms_person,
                 iconShape = RoundedCornerShape(14.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                containerColor = onboardingOuterTrayColor(),
                 accentColor = MaterialTheme.colorScheme.primaryContainer,
                 onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 toggles = faceToggles,
@@ -1655,7 +1692,7 @@ private fun SetupAiPage(
                 isDownloading = isDownloading,
                 iconRes = R.drawable.ic_ms_auto_fix_high,
                 iconShape = RoundedCornerShape(14.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                containerColor = onboardingOuterTrayColor(),
                 accentColor = MaterialTheme.colorScheme.primaryContainer,
                 onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 toggles = listOf(
@@ -1688,7 +1725,7 @@ private fun SetupAiPage(
         }
 
         // Bottom Navigation Dock: Back & Finish Setup / Start Exploring
-        val canExplore = isModelDownloaded || faceModelDownloaded
+        val canExplore = isModelDownloaded || faceModelDownloaded || ocrModelDownloaded
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(SpacingTokens.S),
@@ -1701,7 +1738,7 @@ private fun SetupAiPage(
                 nextIconRes = R.drawable.ic_ms_check
             )
 
-            if (!canExplore && !isDownloading && !isFaceDownloading) {
+            if (!canExplore && !isDownloading && !isFaceDownloading && !isOcrDownloading) {
                 Text(
                     text = stringResource(R.string.onboarding_ai_settings_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -1761,6 +1798,7 @@ private fun SmartSearchLoopPreviewCard(
     val currentQuery = modes[activeMode].second.take(typedLength)
     val currentIcon = modes[activeMode].third
     val innerTileColor = onboardingInnerTileColor()
+    val innerTileShadow = onboardingInnerTileShadowElevation()
 
     OnboardingCausticTray(
         modifier = modifier.fillMaxWidth(),
@@ -1770,7 +1808,7 @@ private fun SmartSearchLoopPreviewCard(
             Surface(
                 shape = onboardingSegmentedTileShape(0, 2),
                 color = innerTileColor,
-                shadowElevation = 0.dp,
+                shadowElevation = innerTileShadow,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1851,7 +1889,7 @@ private fun SmartSearchLoopPreviewCard(
             Surface(
                 shape = onboardingSegmentedTileShape(1, 2),
                 color = innerTileColor,
-                shadowElevation = 0.dp,
+                shadowElevation = innerTileShadow,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(modifier = Modifier.padding(12.dp)) {
@@ -1998,242 +2036,226 @@ private fun OnboardingLiveThemePreview(
     useAmoledBlack: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val cardBackground = if (useAmoledBlack && isCurrentlyDark) {
+    val haptic = LocalHapticFeedback.current
+    var selectedPhotoIndex by remember { mutableIntStateOf(0) }
+
+    val frameColor = onboardingInnerTileColor()
+    val frameShadow = onboardingInnerTileShadowElevation()
+    val canvasColor = if (useAmoledBlack && isCurrentlyDark) {
         Color.Black
     } else if (isCurrentlyDark) {
-        MaterialTheme.colorScheme.surfaceContainer
+        MaterialTheme.colorScheme.surfaceContainerHigh
     } else {
         MaterialTheme.colorScheme.surfaceContainerLowest
     }
 
-    val animatedCardBg by animateColorAsState(
-        targetValue = cardBackground,
+    val animatedCanvasColor by animateColorAsState(
+        targetValue = canvasColor,
         animationSpec = MotionTokens.defaultEffectsSpec(),
-        label = "LivePreviewCardBg"
+        label = "LivePreviewCanvasBg"
     )
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = animatedCardBg,
-        shadowElevation = 0.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(172.dp)
+        shape = RoundedCornerShape(22.dp),
+        color = frameColor,
+        shadowElevation = frameShadow,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = animatedCanvasColor,
+            shadowElevation = 0.dp,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .fillMaxWidth()
+                .padding(10.dp)
         ) {
-            // 1. Real Photon Top Header ("Photos" + tonal action pills)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.nav_photos),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(22.dp)
+                // Compact Top Bar ("Photos · Today" + "1 selected")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_image),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.nav_photos),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.today),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+
                     Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(22.dp)
+                        shape = ShapeFull,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 0.dp
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_palette),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.onboarding_preview_selected, 1),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
                     }
                 }
-            }
 
-            // 2. Clean Solid-Tone Gallery Grid Preview
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.today),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp
-                )
-
+                // 3 Curated Editorial Gouache Illustration Cells (1.25f / 1f / 1f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .height(80.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Tile 1: Primary Tonal Photo Card
-                    Surface(
-                        shape = ShapeMedium,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier
-                            .weight(1.25f)
-                            .fillMaxSize()
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .size(18.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_favorite),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(10.dp)
-                                    )
-                                }
-                            }
-                        }
+                    val previewTiles = remember {
+                        listOf(
+                            Triple(0, R.drawable.onboarding_preview_person, 1.25f),
+                            Triple(1, R.drawable.onboarding_preview_coast, 1.0f),
+                            Triple(2, R.drawable.onboarding_preview_botanical, 1.0f)
+                        )
                     }
 
-                    // Tile 2: Secondary Tonal Video Card
-                    Surface(
-                        shape = ShapeMedium,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(22.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
+                    previewTiles.forEach { (idx, drawableRes, weightVal) ->
+                        val isSelected = selectedPhotoIndex == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(weightVal)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .then(
+                                    if (isSelected) {
+                                        Modifier
+                                            .background(MaterialTheme.colorScheme.primary)
+                                            .padding(2.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedPhotoIndex = idx
                                 }
-                            }
-                            Text(
-                                text = "0:42",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                fontSize = 8.sp,
-                                modifier = Modifier.align(Alignment.BottomEnd)
-                            )
-                        }
-                    }
-
-                    // Tile 3: Tertiary Tonal Highlight Card
-                    Surface(
-                        shape = ShapeMedium,
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Surface(
-                                shape = OfficialM3Shapes.Clover4Leaf,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_star),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onTertiary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Real Photon Expressive Floating Navigation Dock
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 0.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.primary
                         ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_image),
+                            Image(
+                                painter = painterResource(id = drawableRes),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    .size(11.dp)
+                                contentScale = ContentScale.Crop,
+                                alignment = if (idx == 0) Alignment.TopCenter else Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
                             )
+
+                            when (idx) {
+                                0 -> {
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = Color.Black.copy(alpha = 0.48f),
+                                        shadowElevation = 0.dp,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(5.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.onboarding_preview_raw),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 8.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                                1 -> {
+                                    Surface(
+                                        shape = ShapeFull,
+                                        color = Color.Black.copy(alpha = 0.56f),
+                                        shadowElevation = 0.dp,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(5.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(10.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.onboarding_preview_duration),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 8.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                                2 -> {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        shadowElevation = 0.dp,
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(5.dp)
+                                            .size(18.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_favorite_filled),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(10.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isSelected) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(5.dp)
+                                        .size(18.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(11.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(11.dp)
-                        )
                     }
                 }
             }
@@ -2363,7 +2385,7 @@ private fun PermissionBlockCard(
     Surface(
         shape = cardShape,
         color = cardColor,
-        shadowElevation = 0.dp,
+        shadowElevation = onboardingInnerTileShadowElevation(),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !isGranted) {
@@ -2490,6 +2512,7 @@ private fun OnboardingAiModelCard(
 ) {
     val haptic = LocalHapticFeedback.current
     val innerTileColor = onboardingInnerTileColor()
+    val innerTileShadow = onboardingInnerTileShadowElevation()
     val totalSegments = 1 + toggles.size + (if (downloadArea != null) 1 else 0)
 
     OnboardingCausticTray(
@@ -2500,7 +2523,7 @@ private fun OnboardingAiModelCard(
             Surface(
                 shape = onboardingSegmentedTileShape(0, totalSegments),
                 color = innerTileColor,
-                shadowElevation = 0.dp,
+                shadowElevation = innerTileShadow,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -2566,7 +2589,7 @@ private fun OnboardingAiModelCard(
                 Surface(
                     shape = onboardingSegmentedTileShape(1 + idx, totalSegments),
                     color = innerTileColor,
-                    shadowElevation = 0.dp,
+                    shadowElevation = innerTileShadow,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -2617,7 +2640,7 @@ private fun OnboardingAiModelCard(
                 Surface(
                     shape = onboardingSegmentedTileShape(totalSegments - 1, totalSegments),
                     color = innerTileColor,
-                    shadowElevation = 0.dp,
+                    shadowElevation = innerTileShadow,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(

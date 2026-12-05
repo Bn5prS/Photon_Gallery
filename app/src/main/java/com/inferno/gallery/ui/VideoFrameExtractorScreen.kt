@@ -105,6 +105,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.theme.MotionTokens
+import com.inferno.gallery.ui.theme.PhotonStudioTheme
 import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeLarge
 import com.inferno.gallery.ui.theme.ShapeLargeIncreased
@@ -453,6 +454,7 @@ fun VideoFrameExtractorScreen(
     }
 
     // ── Studio Screen Layout ──────────────────────────────────────────────────
+    PhotonStudioTheme {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -525,7 +527,7 @@ fun VideoFrameExtractorScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .clip(ShapeLargeIncreased)
-                .background(Color(0xFF0E0E11))
+                .background(MaterialTheme.colorScheme.background)
                 .clipToBounds()
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -623,9 +625,8 @@ fun VideoFrameExtractorScreen(
                         previewOffsetY = 0f
                     },
                     shape = ShapeFull,
-                    color = Color(0xCC121216),
-                    contentColor = Color.White,
-                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
                     Text(
                         text = stringResource(R.string.video_zoom_reset, previewScale),
@@ -873,6 +874,7 @@ fun VideoFrameExtractorScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -882,8 +884,7 @@ private fun FormatSegmentedPill(
 ) {
     Surface(
         shape = ShapeFull,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
             modifier = Modifier.padding(3.dp),

@@ -17,6 +17,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.togetherWith
@@ -131,7 +132,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -176,6 +179,7 @@ import com.inferno.gallery.ui.theme.ShapeLargeIncreased
 import com.inferno.gallery.ui.theme.ShapeMedium
 import com.inferno.gallery.ui.theme.photonColors
 import com.inferno.gallery.ui.utils.pressScale
+import com.inferno.gallery.ui.utils.tick
 import com.inferno.gallery.ui.utils.UltraHdrHelper
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -213,6 +217,8 @@ fun SettingsScreen(
     val thumbnailCornerRadius by viewModel.thumbnailCornerRadius.collectAsState()
     val ocrProgressState by viewModel.ocrProgress.collectAsState()
     val ocrIndexingEnabled by viewModel.ocrIndexingEnabled.collectAsState()
+    val ocrModelDownloaded by viewModel.ocrModelDownloaded.collectAsState()
+    val ocrModelDownloadWorkInfo by viewModel.ocrModelDownloadWorkInfo.collectAsState(initial = null)
     val clipProgressState by viewModel.clipProgress.collectAsState()
     val modelDownloadWorkInfo by viewModel.modelDownloadWorkInfo.collectAsState(initial = null)
     val totalImagesCount by viewModel.totalImagesCount.collectAsState()
@@ -242,6 +248,7 @@ fun SettingsScreen(
     val hapticsStrength by viewModel.hapticsStrength.collectAsState()
     val viewerBlurEffect by viewModel.viewerBlurEffect.collectAsState()
     val viewerZoomMinimapEnabled by viewModel.viewerZoomMinimapEnabled.collectAsState()
+    val viewerTextSelectionEnabled by viewModel.viewerTextSelectionEnabled.collectAsState()
     val confirmDelete by viewModel.confirmDeleteEnabled.collectAsState()
     val autoCleanTrash by viewModel.autoCleanTrashEnabled.collectAsState()
     val autoCleanDays by viewModel.autoCleanTrashDays.collectAsState()
@@ -310,6 +317,7 @@ fun SettingsScreen(
     var showClearFacesConfirm by remember { mutableStateOf(false) }
     var showRescanFacesConfirm by remember { mutableStateOf(false) }
     var showDeleteFaceModelConfirm by remember { mutableStateOf(false) }
+    var showDeleteOcrModelConfirm by remember { mutableStateOf(false) }
     var showRebuildOcrConfirm by remember { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -317,6 +325,8 @@ fun SettingsScreen(
     var currentLanguageTag by remember { mutableStateOf(getCurrentAppLanguageTag(context)) }
     var showCustomColorSheet by remember { mutableStateOf(false) }
     var showCuratedPalettesCard by remember { mutableStateOf(false) }
+    var showAiPrivacySheet by remember { mutableStateOf(false) }
+    var activeAiEngineSheet by remember { mutableStateOf<AiEngineSheetType?>(null) }
 
     if (showLanguageDialog) {
         LanguageSelectionDialog(
@@ -618,6 +628,34 @@ fun SettingsScreen(
         )
     }
 
+    if (showDeleteOcrModelConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteOcrModelConfirm = false },
+            title = { Text(stringResource(R.string.dialog_delete_ocr_model_title), style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    text = stringResource(R.string.dialog_delete_ocr_model_msg),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteOcrModelConfirm = false
+                        viewModel.deleteOcrModel()
+                    }
+                ) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteOcrModelConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
     if (showRebuildOcrConfirm) {
         AlertDialog(
             onDismissRequest = { showRebuildOcrConfirm = false },
@@ -665,6 +703,97 @@ fun SettingsScreen(
                     Text(stringResource(R.string.dialog_understood))
                 }
             }
+        )
+    }
+
+
+    if (showAiPrivacySheet) {
+        val totalDownloadedMb = (if (ocrModelDownloaded) 20.4 else 0.0) +
+            (if (faceModelDownloaded) 13.2 else 0.0) +
+            (if (smartSearchModelDownloaded) 386.0 else 0.0)
+        val storageSummaryText = if (totalDownloadedMb <= 0.0) {
+            "0 MB"
+        } else if (totalDownloadedMb % 1.0 == 0.0) {
+            "${totalDownloadedMb.toInt()} MB"
+        } else {
+            String.format(java.util.Locale.US, "%.1f MB", totalDownloadedMb)
+        }
+        AiPrivacyModalSheet(
+            storageSummaryText = storageSummaryText,
+            onDismiss = { showAiPrivacySheet = false }
+        )
+    }
+
+    activeAiEngineSheet?.let { sheetType ->
+        val isOcrRunningNow = ocrProgressState.isIndexing
+        val isFaceRunningNow = faceIndexWorkInfo?.state == WorkInfo.State.RUNNING || faceProgressState.isIndexing
+        val isSmartRunningNow = clipProgressState.isIndexing
+        val sheetSpec = when (sheetType) {
+            AiEngineSheetType.TEXT -> AiEngineSheetSpec(
+                title = stringResource(R.string.ai_engine_text_title),
+                modelName = stringResource(R.string.ai_mlkit_title),
+                isBusy = isOcrRunningNow,
+                primaryActionLabel = stringResource(R.string.ai_sheet_rebuild_text),
+                onPrimaryAction = { showRebuildOcrConfirm = true },
+                secondaryActionLabel = null,
+                onSecondaryAction = null,
+                deleteActionLabel = stringResource(R.string.ai_sheet_delete_model_size, "20.4 MB"),
+                onDeleteAction = { showDeleteOcrModelConfirm = true },
+                specs = listOf(
+                    stringResource(R.string.ai_spec_models) to "PP-OCRv5 Mobile (det + rec)",
+                    stringResource(R.string.ai_spec_size) to "20.4 MB",
+                    stringResource(R.string.ai_spec_license) to "Apache-2.0"
+                ),
+                links = listOf(
+                    ModelLinkItem("PP-OCRv5 Rec (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx"),
+                    ModelLinkItem("PP-OCRv5 Det (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx")
+                )
+            )
+            AiEngineSheetType.FACES -> AiEngineSheetSpec(
+                title = stringResource(R.string.ai_engine_faces_title),
+                modelName = "YuNet + MobileFaceNet w600k",
+                isBusy = isFaceRunningNow,
+                primaryActionLabel = stringResource(R.string.setting_rescan_faces),
+                onPrimaryAction = { showRescanFacesConfirm = true },
+                secondaryActionLabel = stringResource(R.string.ai_sheet_rescan_faces),
+                onSecondaryAction = { showClearFacesConfirm = true },
+                deleteActionLabel = stringResource(R.string.ai_sheet_delete_models_size, "13.2 MB"),
+                onDeleteAction = { showDeleteFaceModelConfirm = true },
+                specs = listOf(
+                    stringResource(R.string.ai_spec_detector) to "OpenCV Zoo YuNet",
+                    stringResource(R.string.ai_spec_embedder) to "MobileFaceNet w600k",
+                    stringResource(R.string.ai_spec_size) to "13.2 MB",
+                    stringResource(R.string.ai_spec_license) to "MIT (OpenCV Zoo / InsightFace)"
+                ),
+                links = listOf(
+                    ModelLinkItem("InsightFace ONNX (HF)", "https://huggingface.co/deepghs/insightface"),
+                    ModelLinkItem("Model bundle (GitHub)", "https://github.com/Bn5prS/Photon_Gallery/releases/tag/models-v1")
+                )
+            )
+            AiEngineSheetType.VISUAL -> AiEngineSheetSpec(
+                title = stringResource(R.string.ai_engine_visual_title),
+                modelName = "MobileCLIP2-S2 (FastViT-MCi2)",
+                isBusy = isSmartRunningNow,
+                primaryActionLabel = stringResource(R.string.ai_sheet_clear_visual),
+                onPrimaryAction = { showClearIndexConfirm = true },
+                secondaryActionLabel = null,
+                onSecondaryAction = null,
+                deleteActionLabel = stringResource(R.string.ai_sheet_delete_model_size, "386 MB"),
+                onDeleteAction = { showDeleteModelConfirm = true },
+                specs = listOf(
+                    stringResource(R.string.ai_spec_architecture) to "MobileCLIP2-S2 (FastViT-MCi2)",
+                    stringResource(R.string.ai_spec_size) to "386 MB",
+                    stringResource(R.string.ai_spec_license) to "MIT (Apple / RuteNL)"
+                ),
+                links = listOf(
+                    ModelLinkItem("MobileCLIP2 ONNX (HF)", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
+                    ModelLinkItem("Model Card (Apple)", "https://huggingface.co/apple/MobileCLIP2-S2")
+                )
+            )
+        }
+        AiEngineOverflowModalSheet(
+            spec = sheetSpec,
+            onDismiss = { activeAiEngineSheet = null }
         )
     }
 
@@ -735,6 +864,67 @@ fun SettingsScreen(
                             .padding(start = 12.dp)
                             .weight(1f)
                     )
+                    if (activeSection == "Smart Search & OCR") {
+                        Surface(
+                            shape = ShapeFull,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            onClick = { showAiPrivacySheet = true },
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.ai_on_device_pill),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    } else if (activeSection == "AI Indexing Folders") {
+                        val allFoldersForHeader by galleryViewModel.allBucketNames.collectAsState()
+                        val nonHiddenFolders = remember(
+                            allFoldersForHeader,
+                            imageBucketCounts,
+                            aiIndexingConfig.respectGalleryExcluded,
+                            galleryExcludedFolders
+                        ) {
+                            (allFoldersForHeader + imageBucketCounts.keys)
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() && it != "Trash" }
+                                .distinct()
+                                .filter { !(aiIndexingConfig.respectGalleryExcluded && it in galleryExcludedFolders) }
+                        }
+                        val allFoldersActive = nonHiddenFolders.isNotEmpty() && nonHiddenFolders.all { folder ->
+                            com.inferno.gallery.data.ai.AiIndexingFeature.entries.any { feature ->
+                                aiIndexingConfig.isBucketEligible(feature, folder, galleryExcludedFolders)
+                            }
+                        }
+                        Surface(
+                            shape = ShapeFull,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            onClick = { viewModel.setAllAiFoldersSelection(!allFoldersActive) },
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (allFoldersActive) R.string.ai_folders_skip_all_short
+                                    else R.string.ai_folders_scan_all_short
+                                ),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -752,6 +942,16 @@ fun SettingsScreen(
                     SettingsGroupCard(
                         title = null,
                         items = listOf(
+                            {
+                                SettingsCategoryRow(
+                                    title = stringResource(R.string.category_general),
+                                    subtitle = stringResource(R.string.settings_category_general_sub),
+                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_settings),
+                                    iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    onClick = { onActiveSectionChange("General") }
+                                )
+                            },
                             {
                                 SettingsCategoryRow(
                                     title = stringResource(R.string.category_theme_display),
@@ -774,16 +974,6 @@ fun SettingsScreen(
                             },
                             {
                                 SettingsCategoryRow(
-                                    title = stringResource(R.string.category_nav_toolbars),
-                                    subtitle = stringResource(R.string.settings_category_nav_toolbars_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    onClick = { onActiveSectionChange("Navigation & Toolbars") }
-                                )
-                            },
-                            {
-                                SettingsCategoryRow(
                                     title = stringResource(R.string.category_media_viewer),
                                     subtitle = stringResource(R.string.settings_category_media_viewer_sub),
                                     icon = ImageVector.vectorResource(R.drawable.ic_ms_image),
@@ -800,12 +990,12 @@ fun SettingsScreen(
                         items = listOf(
                             {
                                 SettingsCategoryRow(
-                                    title = stringResource(R.string.category_general),
-                                    subtitle = stringResource(R.string.settings_category_general_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_settings),
-                                    iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    onClick = { onActiveSectionChange("General") }
+                                    title = stringResource(R.string.category_nav_toolbars),
+                                    subtitle = stringResource(R.string.settings_category_nav_toolbars_sub),
+                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_tune),
+                                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    iconColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    onClick = { onActiveSectionChange("Navigation & Toolbars") }
                                 )
                             },
                             {
@@ -857,22 +1047,16 @@ fun SettingsScreen(
                         )
                     )
 
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp, bottom = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "${stringResource(R.string.app_name)} · v${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(R.string.setting_footer_private_on_device),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                         )
                     }
                     Spacer(modifier = Modifier.navigationBarsPadding())
@@ -1130,137 +1314,278 @@ fun SettingsScreen(
                         }
 
                         "Timeline & Albums" -> {
-                            // ── Card 1: Timeline Grid & Memories ──
+                            // ── Card 1: Timeline Layout & Grid (Clean Live Stage + Borderless Toggle + One-Tap Chips) ──
                             SettingsGroupCard(
                                 title = stringResource(R.string.setting_timeline_grid_title),
-                                items = buildList<@Composable () -> Unit> {
-                                    add {
+                                items = listOf<@Composable () -> Unit>(
+                                    {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            // 1. Grid Style Selector
-                                            Column {
-                                                Text(
-                                                    text = stringResource(R.string.setting_grid_style_title),
-                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = stringResource(R.string.setting_grid_style_sub),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Spacer(modifier = Modifier.height(12.dp))
-
-                                                SingleChoiceSegmentedButtonRow(
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    SegmentedButton(
-                                                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                                        onClick = { viewModel.setTimelineLayoutMode(com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID) },
-                                                        selected = timelineLayoutMode == com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID,
-                                                        icon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_grid_view), contentDescription = null) },
-                                                        label = { Text(stringResource(R.string.layout_standard), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
-                                                    )
-                                                    SegmentedButton(
-                                                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                                        onClick = { viewModel.setTimelineLayoutMode(com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC) },
-                                                        selected = timelineLayoutMode == com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC,
-                                                        icon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_dashboard), contentDescription = null) },
-                                                        label = { Text(stringResource(R.string.layout_editorial_mosaic), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
-                                                    )
-                                                }
-                                            }
-
-                                            // 2. Live Layout Preview
                                             TimelineLayoutPreviewCard(
                                                 layoutMode = timelineLayoutMode,
                                                 columns = gridCellsCount,
                                                 cornerRadius = thumbnailCornerRadius
                                             )
 
-                                            // 3. Grid Items per Row Slider
-                                            Column {
+                                            // Borderless Material 3 Expressive connected tray (Standard vs Editorial Mosaic)
+                                            Surface(
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
                                                 Row(
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Column {
-                                                        Text(text = stringResource(R.string.setting_grid_items_per_row), style = MaterialTheme.typography.bodyLarge)
-                                                        Text(
-                                                            text = stringResource(R.string.setting_grid_items_sub),
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                    Surface(
-                                                        shape = ShapeFull,
-                                                        color = MaterialTheme.colorScheme.secondaryContainer
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.columns_count, gridCellsCount),
-                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                                        )
-                                                    }
-                                                }
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                Slider(
-                                                    value = gridCellsCount.toFloat().coerceIn(2f, 8f),
-                                                    onValueChange = { galleryViewModel.setGridCellsCount(it.toInt()) },
-                                                    valueRange = 2f..8f,
-                                                    steps = 5
-                                                )
-                                            }
-
-                                            HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
-                                            )
-
-                                            // 4. Thumbnail Corner Radius Slider (Max 16dp limit with proportional preview)
-                                            Column {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(4.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Column {
-                                                        Text(text = stringResource(R.string.setting_thumbnail_corner_radius), style = MaterialTheme.typography.bodyLarge)
-                                                        Text(
-                                                            text = stringResource(R.string.setting_corner_radius_dp, thumbnailCornerRadius.coerceIn(0f, 16f).toInt()),
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    val modes = listOf(
+                                                        Triple(
+                                                            com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID,
+                                                            R.drawable.ic_ms_grid_view,
+                                                            R.string.layout_standard
+                                                        ),
+                                                        Triple(
+                                                            com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC,
+                                                            R.drawable.ic_ms_dashboard,
+                                                            R.string.layout_editorial_mosaic
                                                         )
+                                                    )
+                                                    modes.forEach { (mode, iconRes, labelRes) ->
+                                                        val isSelected = timelineLayoutMode == mode
+                                                        Surface(
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height(40.dp)
+                                                                .clip(RoundedCornerShape(12.dp))
+                                                                .pressScale()
+                                                                .clickable {
+                                                                    haptic.tick()
+                                                                    viewModel.setTimelineLayoutMode(mode)
+                                                                }
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .padding(horizontal = 8.dp),
+                                                                horizontalArrangement = Arrangement.Center,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = ImageVector.vectorResource(iconRes),
+                                                                    contentDescription = null,
+                                                                    modifier = Modifier.size(16.dp)
+                                                                )
+                                                                Spacer(modifier = Modifier.width(6.dp))
+                                                                Text(
+                                                                    text = stringResource(labelRes),
+                                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                                                    ),
+                                                                    maxLines = 1,
+                                                                    softWrap = false,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        }
                                                     }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    {
+                                        // Connected discrete columns selector (2..8)
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.setting_grid_items_per_row),
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.setting_tap_to_set),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            val colCounts = (2..8).toList()
+                                            val activeCols = gridCellsCount.coerceIn(2, 8)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                colCounts.forEachIndexed { index, count ->
+                                                    val isSelected = activeCols == count
+                                                    val chipShape = com.inferno.gallery.ui.theme.getSegmentShape(
+                                                        index = index,
+                                                        total = colCounts.size,
+                                                        outerCorner = 14.dp,
+                                                        innerCorner = 6.dp
+                                                    )
                                                     Surface(
-                                                        modifier = Modifier.size(56.dp),
-                                                        shape = RoundedCornerShape(thumbnailCornerRadius.coerceIn(0f, 16f).dp),
-                                                        color = MaterialTheme.colorScheme.primaryContainer
+                                                        shape = chipShape,
+                                                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(36.dp)
+                                                            .clip(chipShape)
+                                                            .pressScale()
+                                                            .clickable {
+                                                                haptic.tick()
+                                                                galleryViewModel.setGridCellsCount(count)
+                                                            }
                                                     ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Icon(
-                                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_image),
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                                modifier = Modifier.size(24.dp)
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        ) {
+                                                            Text(
+                                                                text = count.toString(),
+                                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                                                )
                                                             )
                                                         }
                                                     }
                                                 }
-                                                Slider(
-                                                    value = thumbnailCornerRadius.coerceIn(0f, 16f),
-                                                    onValueChange = { viewModel.setThumbnailCornerRadius(it.coerceIn(0f, 16f)) },
-                                                    valueRange = 0f..16f
+                                            }
+                                        }
+                                    },
+                                    {
+                                        // Tactile corner shape preset bar (0dp, 8dp, 12dp, 16dp)
+                                        val currentRadiusDp = thumbnailCornerRadius.coerceIn(0f, 16f).roundToInt()
+                                        val presets = listOf(0, 8, 12, 16)
+                                        val activePreset = presets.minByOrNull { kotlin.math.abs(it - currentRadiusDp) } ?: 8
+                                        val descriptor = when {
+                                            currentRadiusDp == 0 -> stringResource(R.string.setting_corner_sharp)
+                                            currentRadiusDp <= 8 -> stringResource(R.string.setting_corner_balanced)
+                                            currentRadiusDp <= 12 -> stringResource(R.string.setting_corner_rounded)
+                                            else -> stringResource(R.string.setting_corner_soft)
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.setting_thumbnail_corner_radius),
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
+                                                Text(
+                                                    text = "$descriptor · ${stringResource(R.string.setting_corner_radius_dp, currentRadiusDp)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                presets.forEachIndexed { index, presetDp ->
+                                                    val isSelected = activePreset == presetDp
+                                                    val chipShape = com.inferno.gallery.ui.theme.getSegmentShape(
+                                                        index = index,
+                                                        total = presets.size,
+                                                        outerCorner = 14.dp,
+                                                        innerCorner = 6.dp
+                                                    )
+                                                    Surface(
+                                                        shape = chipShape,
+                                                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(38.dp)
+                                                            .clip(chipShape)
+                                                            .pressScale()
+                                                            .clickable {
+                                                                haptic.tick()
+                                                                viewModel.setThumbnailCornerRadius(presetDp.toFloat())
+                                                            }
+                                                    ) {
+                                                        val glyphColor = if (isSelected) {
+                                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        }
+                                                        Row(
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            horizontalArrangement = Arrangement.Center,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Canvas(modifier = Modifier.size(10.dp)) {
+                                                                val curveR = when (presetDp) {
+                                                                    0 -> 0f
+                                                                    8 -> size.minDimension * 0.42f
+                                                                    12 -> size.minDimension * 0.68f
+                                                                    else -> size.minDimension * 0.92f
+                                                                }
+                                                                val path = Path().apply {
+                                                                    moveTo(0f, size.height)
+                                                                    if (curveR <= 0.5f) {
+                                                                        lineTo(0f, 0f)
+                                                                        lineTo(size.width, 0f)
+                                                                    } else {
+                                                                        lineTo(0f, curveR)
+                                                                        quadraticTo(0f, 0f, curveR, 0f)
+                                                                        lineTo(size.width, 0f)
+                                                                    }
+                                                                }
+                                                                drawPath(
+                                                                    path = path,
+                                                                    color = glyphColor,
+                                                                    style = Stroke(
+                                                                        width = 1.8.dp.toPx(),
+                                                                        cap = StrokeCap.Round
+                                                                    )
+                                                                )
+                                                            }
+                                                            Spacer(modifier = Modifier.width(5.dp))
+                                                            Text(
+                                                                text = "${presetDp}dp",
+                                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                                                ),
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
+                                )
+                            )
+
+                            // ── Card 2: Feed Organization (Stacks & Memories) ──
+                            SettingsGroupCard(
+                                title = stringResource(R.string.setting_feed_organization_title),
+                                items = buildList<@Composable () -> Unit> {
                                     add {
                                         SwitchSettingItem(
                                             title = stringResource(R.string.setting_photo_stacks),
@@ -1306,7 +1631,7 @@ fun SettingsScreen(
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 Text(
@@ -1903,935 +2228,276 @@ fun SettingsScreen(
                         }
 
                         "Smart Search & OCR" -> {
+                            val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+
                             val eligibleOcrTotal = totalOcrImagesCount
-                            val dbIndexed = (eligibleOcrTotal - unindexedOcrImagesCount).coerceAtLeast(0)
+                            val dbOcrIndexed = (eligibleOcrTotal - unindexedOcrImagesCount).coerceAtLeast(0)
                             val isOcrRunning = ocrProgressState.isIndexing
-                            val ocrIndexed = if (isOcrRunning) ocrProgressState.progress else dbIndexed
+                            val ocrIndexed = if (isOcrRunning) ocrProgressState.progress else dbOcrIndexed
                             val ocrTotal = if (isOcrRunning) ocrProgressState.total else eligibleOcrTotal
+                            val isOcrDownloading = ocrModelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+                                ocrModelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
+                            val ocrDownloadProgress = ocrModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
 
-                            // ── 100% On-Device & Open Source Privacy Explainer Card ──
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                shape = ShapeLarge,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(
-                                    width = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Surface(
-                                        shape = ShapeFull,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(IconSizeTokens.M)
-                                            )
-                                        }
-                                    }
-
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.ai_privacy_banner_title),
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.ai_privacy_banner_desc),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-
-                            // ── Folder Scope & Device Burden Card ──
-                            val scopeSummarySubtitle = if (!aiIndexingConfig.hasAnyCustomRule() && aiIndexingConfig.respectGalleryExcluded) {
-                                when (galleryExcludedFolders.size) {
-                                    0 -> stringResource(R.string.ai_scope_all_folders, totalOcrImagesCount)
-                                    1 -> stringResource(R.string.ai_scope_skipping_one)
-                                    else -> stringResource(R.string.ai_scope_skipping_many, galleryExcludedFolders.size)
-                                }
-                            } else {
-                                stringResource(
-                                    R.string.ai_scope_custom_summary,
-                                    totalSmartSearchImagesCount,
-                                    totalFaceImagesCount,
-                                    totalOcrImagesCount
-                                )
-                            }
-                            SettingsGroupCard(
-                                title = stringResource(R.string.ai_indexing_scope_title),
-                                items = listOf(
-                                    {
-                                        ClickableSettingItem(
-                                            title = stringResource(R.string.setting_folders_to_index),
-                                            subtitle = scopeSummarySubtitle,
-                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                            onClick = { onActiveSectionChange("AI Indexing Folders") }
-                                        )
-                                    }
-                                )
-                            )
-
-                            // ── Text Search in Photos Group Card (Pixel Breathe) ──
-                            val ocrItems = mutableListOf<@Composable () -> Unit>()
-
-                            ocrItems.add {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { viewModel.setOcrIndexingEnabled(!ocrIndexingEnabled) }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.ai_auto_index_text_title),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.ai_auto_index_text_sub),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Switch(
-                                        checked = ocrIndexingEnabled,
-                                        onCheckedChange = null,
-                                        thumbContent = {
-                                            Icon(
-                                                imageVector = if (ocrIndexingEnabled) ImageVector.vectorResource(R.drawable.ic_ms_check) else ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize)
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-
-                            ocrItems.add {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(R.string.ai_mlkit_title),
-                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.ai_mlkit_sub),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        val ocrBadgeText = when {
-                                            isOcrRunning -> stringResource(R.string.ai_status_indexing)
-                                            ocrTotal > 0 && ocrIndexed == ocrTotal -> stringResource(R.string.ai_status_indexed)
-                                            else -> stringResource(R.string.ai_status_idle)
-                                        }
-                                        ModelStatusBadge(
-                                            isActive = isOcrRunning,
-                                            text = ocrBadgeText
-                                        )
-                                    }
-
-                                    val ocrProgressFloat = if (ocrTotal > 0) (ocrIndexed.toFloat() / ocrTotal.toFloat()).coerceIn(0f, 1f) else 0f
-                                    val currentImageName = ocrProgressState.currentImageName
-                                    val statusText = when {
-                                        isOcrRunning && !currentImageName.isNullOrBlank() -> stringResource(R.string.ai_scanning_file, currentImageName)
-                                        isOcrRunning -> stringResource(R.string.ai_ocr_indexing_progress)
-                                        ocrTotal > 0 && ocrIndexed == ocrTotal -> stringResource(R.string.ai_ocr_all_indexed, ocrTotal)
-                                        else -> stringResource(R.string.ai_index_coverage)
-                                    }
-                                    val pctInt = (ocrProgressFloat * 100).toInt()
-                                    val progressText = if (ocrIndexed == ocrTotal && ocrTotal > 0) "100%"
-                                        else if (ocrIndexed > 0 && pctInt == 0) "<1%"
-                                        else if (ocrTotal > 0) "$ocrIndexed / $ocrTotal ($pctInt%)"
-                                        else "$pctInt%"
-
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = statusText,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.weight(1f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = progressText,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-
-                                        LinearProgressIndicator(
-                                            progress = { ocrProgressFloat },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            strokeCap = StrokeCap.Round
-                                        )
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        if (isOcrRunning) {
-                                            FilledTonalButton(
-                                                onClick = { viewModel.stopOcrIndexing() },
-                                                colors = ButtonDefaults.filledTonalButtonColors(
-                                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                                ),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Icon(
-                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(stringResource(R.string.btn_stop_indexing))
-                                            }
-                                        } else {
-                                            FilledTonalButton(
-                                                onClick = { viewModel.startOcrIndexing() },
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(stringResource(R.string.btn_start_indexing))
-                                            }
-                                            OutlinedButton(
-                                                onClick = { showRebuildOcrConfirm = true },
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(stringResource(R.string.btn_rebuild_index))
-                                            }
-                                        }
-                                    }
-
-                                    ModelSpecificationsDrawer(
-                                        specs = listOf(
-                                            stringResource(R.string.ai_spec_engine) to stringResource(R.string.ai_spec_engine_play_services),
-                                            stringResource(R.string.ai_spec_execution) to stringResource(R.string.ai_spec_execution_on_device),
-                                            stringResource(R.string.ai_spec_download_size) to stringResource(R.string.ai_spec_download_preinstalled)
-                                        ),
-                                        links = listOf(
-                                            ModelLinkItem(stringResource(R.string.ai_link_mlkit_docs), "https://developers.google.com/ml-kit/vision/text-recognition/android"),
-                                            ModelLinkItem(stringResource(R.string.ai_link_privacy_policy), "https://developers.google.com/android/guides/setup")
-                                        )
-                                    )
-                                }
-                            }
-
-                            SettingsGroupCard(
-                                title = stringResource(R.string.ai_text_search_card_title),
-                                items = ocrItems
-                            )
-
-                            // ── Face Recognition & Clustering Group Card ──
-                            val isFaceDownloading = faceModelDownloadWorkInfo?.state == androidx.work.WorkInfo.State.RUNNING ||
-                                    faceModelDownloadWorkInfo?.state == androidx.work.WorkInfo.State.ENQUEUED
-                            val isFaceWorkRunning = faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.RUNNING
-                            val isFaceWorkQueued = faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.ENQUEUED
-                            val isFaceWorkTerminal = faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.FAILED ||
-                                    faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.CANCELLED ||
-                                    faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.SUCCEEDED
+                            val isFaceDownloading = faceModelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+                                faceModelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
+                            val isFaceWorkRunning = faceIndexWorkInfo?.state == WorkInfo.State.RUNNING
+                            val isFaceWorkQueued = faceIndexWorkInfo?.state == WorkInfo.State.ENQUEUED
+                            val isFaceWorkTerminal = faceIndexWorkInfo?.state == WorkInfo.State.FAILED ||
+                                faceIndexWorkInfo?.state == WorkInfo.State.CANCELLED ||
+                                faceIndexWorkInfo?.state == WorkInfo.State.SUCCEEDED
                             val isFaceScanningActive = isFaceWorkRunning || (faceProgressState.isIndexing && !isFaceWorkTerminal)
                             val isFaceScanQueued = !isFaceScanningActive && isFaceWorkQueued
-                            val isFaceIndexing = isFaceScanningActive || isFaceScanQueued
                             val faceDownloadProgress = faceModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
                             val rawFaceProcessed = if (faceProgressState.total > 0) faceProgressState.progress else (faceIndexWorkInfo?.progress?.getInt("processed", 0) ?: 0)
                             val rawFaceTotal = if (faceProgressState.total > 0) faceProgressState.total else (faceIndexWorkInfo?.progress?.getInt("total", 0) ?: 0)
                             val faceTotal = if (rawFaceTotal > 0) rawFaceTotal else totalFaceImagesCount
                             val faceProcessed = if (rawFaceTotal > 0) rawFaceProcessed else (totalFaceImagesCount - unindexedFacesCount).coerceAtLeast(0)
                             val facePending = (faceTotal - faceProcessed).coerceAtLeast(0).let { if (it > 0) it else unindexedFacesCount }
-                            val faceProgressFloat = if (faceTotal > 0) (faceProcessed.toFloat() / faceTotal.toFloat()).coerceIn(0f, 1f) else 0f
-                            val faceItems = mutableListOf<@Composable () -> Unit>()
 
-                            faceItems.add {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { viewModel.setFaceRecognitionEnabled(!faceRecognitionEnabled) }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.ai_face_clustering_title),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.ai_face_clustering_sub),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Switch(
-                                        checked = faceRecognitionEnabled,
-                                        onCheckedChange = null,
-                                        thumbContent = {
-                                            Icon(
-                                                imageVector = if (faceRecognitionEnabled) ImageVector.vectorResource(R.drawable.ic_ms_check) else ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize)
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-
-                            if (faceRecognitionEnabled) {
-                                faceItems.add {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { viewModel.setFaceAutoIndex(!faceAutoIndex) }
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(R.string.ai_auto_index_faces_title),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.ai_auto_index_faces_sub),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Switch(
-                                            checked = faceAutoIndex,
-                                            onCheckedChange = null,
-                                            thumbContent = {
-                                                Icon(
-                                                    imageVector = if (faceAutoIndex) ImageVector.vectorResource(R.drawable.ic_ms_check) else ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                                )
-                                            }
-                                        )
-                                    }
-                                }
-
-                                if (!faceModelDownloaded) {
-                                    faceItems.add {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.Top
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = "MobileFaceNet",
-                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    Text(
-                                                        text = stringResource(R.string.ai_mobilefacenet_sub),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                val faceModelBadgeText = stringResource(
-                                                    if (isFaceDownloading) R.string.ai_status_downloading
-                                                    else R.string.ai_status_needs_setup
-                                                )
-                                                ModelStatusBadge(
-                                                    isActive = isFaceDownloading,
-                                                    text = faceModelBadgeText
-                                                )
-                                            }
-
-                                            if (isFaceDownloading) {
-                                                Column(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    LinearProgressIndicator(
-                                                        progress = { (faceDownloadProgress / 100f).coerceIn(0f, 1f) },
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                        strokeCap = StrokeCap.Round,
-                                                        modifier = Modifier.fillMaxWidth().height(6.dp)
-                                                    )
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.ai_downloading_model_pct, faceDownloadProgress),
-                                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                            color = MaterialTheme.colorScheme.primary
-                                                        )
-                                                        TextButton(
-                                                            onClick = { viewModel.cancelFaceModelDownload() },
-                                                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                                                        ) {
-                                                            Text(stringResource(R.string.action_cancel))
-                                                        }
-                                                    }
-                                                }
-                                            } else {
-                                                Button(
-                                                    onClick = { viewModel.startFaceModelDownload() },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    shape = RoundedCornerShape(12.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_download),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Text(stringResource(R.string.ai_btn_download_face_model))
-                                                }
-                                            }
-
-                                            ModelSpecificationsDrawer(
-                                                specs = listOf(
-                                                    stringResource(R.string.ai_spec_model) to "MobileFaceNet w600k",
-                                                    stringResource(R.string.ai_spec_storage) to stringResource(R.string.ai_spec_face_size),
-                                                    stringResource(R.string.ai_spec_engine) to "ONNX Runtime CPU"
-                                                ),
-                                                links = listOf(
-                                                    ModelLinkItem("Hugging Face ↗", "https://huggingface.co/deepghs/insightface"),
-                                                    ModelLinkItem("GitHub v1 ↗", "https://github.com/Bn5prS/Photon_Gallery/releases/tag/models-v1")
-                                                )
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    faceItems.add {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.Top
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = "MobileFaceNet",
-                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    Text(
-                                                        text = stringResource(R.string.ai_mobilefacenet_sub),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                val faceBadgeText = when {
-                                                    isFaceScanningActive -> stringResource(R.string.ai_status_scanning)
-                                                    isFaceScanQueued -> stringResource(R.string.ai_status_scheduled)
-                                                    unindexedFacesCount == 0 && faceTotal > 0 -> stringResource(R.string.ai_status_completed)
-                                                    else -> stringResource(R.string.ai_status_ready)
-                                                }
-                                                ModelStatusBadge(
-                                                    isActive = isFaceScanningActive,
-                                                    isQueued = isFaceScanQueued,
-                                                    text = faceBadgeText
-                                                )
-                                            }
-
-                                            val currentFaceImage = faceProgressState.currentImageName
-                                            val progressDescription = when {
-                                                isFaceScanningActive && !currentFaceImage.isNullOrBlank() -> stringResource(R.string.ai_scanning_file, currentFaceImage)
-                                                isFaceScanningActive -> stringResource(R.string.ai_face_scanning_counts, faceProcessed, faceTotal, facePending)
-                                                isFaceScanQueued -> stringResource(R.string.ai_face_scan_scheduled, facePending)
-                                                unindexedFacesCount == 0 && faceTotal > 0 -> stringResource(R.string.ai_face_all_scanned)
-                                                else -> stringResource(R.string.ai_face_clustering_progress)
-                                            }
-                                            val pctInt = (faceProgressFloat * 100).toInt()
-                                            val displayPct = if (unindexedFacesCount == 0 && faceTotal > 0) "100%"
-                                                else if (faceProcessed > 0 && pctInt == 0) "<1%"
-                                                else "$pctInt%"
-                                            val progressText = if (faceTotal > 0) "$faceProcessed / $faceTotal ($displayPct)" else displayPct
-
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        text = progressDescription,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.weight(1f),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Text(
-                                                        text = progressText,
-                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                }
-
-                                                LinearProgressIndicator(
-                                                    progress = { faceProgressFloat },
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(6.dp),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                    strokeCap = StrokeCap.Round
-                                                )
-                                            }
-
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                if (isFaceScanningActive) {
-                                                    FilledTonalButton(
-                                                        onClick = { viewModel.stopFaceIndexing() },
-                                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                                        ),
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                        Text(stringResource(R.string.btn_stop_scanning))
-                                                    }
-                                                } else {
-                                                    FilledTonalButton(
-                                                        onClick = {
-                                                            if (unindexedFacesCount == 0) {
-                                                                showRescanFacesConfirm = true
-                                                            } else {
-                                                                viewModel.startFaceIndexing(forceRescan = false)
-                                                            }
-                                                        },
-                                                        modifier = Modifier.weight(1f)
-                                                    ) {
-                                                        Text(
-                                                            stringResource(
-                                                                if (unindexedFacesCount == 0) R.string.setting_rescan_faces
-                                                                else R.string.ai_btn_scan_faces_now
-                                                            )
-                                                        )
-                                                    }
-                                                    if (isFaceScanQueued) {
-                                                        OutlinedButton(
-                                                            onClick = { viewModel.stopFaceIndexing() },
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            Text(stringResource(R.string.ai_btn_cancel_queue))
-                                                        }
-                                                    } else {
-                                                        OutlinedButton(
-                                                            onClick = { showClearFacesConfirm = true },
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            Text(stringResource(R.string.btn_clear_faces))
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            if (!isFaceScanningActive) {
-                                                OutlinedButton(
-                                                    onClick = { showDeleteFaceModelConfirm = true },
-                                                    colors = ButtonDefaults.outlinedButtonColors(
-                                                        contentColor = MaterialTheme.colorScheme.error
-                                                    ),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Text(stringResource(R.string.dialog_delete_face_model_title))
-                                                }
-                                            }
-
-                                            ModelSpecificationsDrawer(
-                                                specs = listOf(
-                                                    stringResource(R.string.ai_spec_model) to "MobileFaceNet w600k",
-                                                    stringResource(R.string.ai_spec_storage) to stringResource(R.string.ai_spec_face_size_downloaded),
-                                                    stringResource(R.string.ai_spec_engine) to "ONNX Runtime CPU"
-                                                ),
-                                                links = listOf(
-                                                    ModelLinkItem("Hugging Face ↗", "https://huggingface.co/deepghs/insightface"),
-                                                    ModelLinkItem("GitHub v1 ↗", "https://github.com/Bn5prS/Photon_Gallery/releases/tag/models-v1")
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            SettingsGroupCard(
-                                title = stringResource(R.string.ai_people_card_title),
-                                items = faceItems
-                            )
-
-                            val isDownloading = modelDownloadWorkInfo?.state == WorkInfo.State.RUNNING || modelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
-                            val downloadProgress = modelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
+                            val isSmartDownloading = modelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+                                modelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
+                            val smartDownloadProgress = modelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
                             val isClipIndexing = clipProgressState.isIndexing
                             val unindexedClip = unindexedSmartSearchCount
                             val indexedClip = maxOf(0, totalSmartSearchImagesCount - unindexedClip)
                             val displayClipIndexed = if (isClipIndexing) clipProgressState.progress else indexedClip
                             val displayClipTotal = if (isClipIndexing) clipProgressState.total else totalSmartSearchImagesCount
-                            val smartCurrentImageName = clipProgressState.currentImageName
 
-                            val smartSearchItems = mutableListOf<@Composable () -> Unit>()
+                            val anyModelDownloaded = ocrModelDownloaded || faceModelDownloaded || smartSearchModelDownloaded
+                            val activeEnginePairs = buildList {
+                                if (ocrModelDownloaded && ocrTotal > 0) add(ocrIndexed to ocrTotal)
+                                if (faceModelDownloaded && faceTotal > 0) add(faceProcessed to faceTotal)
+                                if (smartSearchModelDownloaded && displayClipTotal > 0) add(displayClipIndexed to displayClipTotal)
+                            }
+                            val libraryItemsMax = maxOf(totalOcrImagesCount, totalFaceImagesCount, totalSmartSearchImagesCount)
+                            val overallPct = if (activeEnginePairs.isNotEmpty()) {
+                                val sumIdx = activeEnginePairs.sumOf { it.first.toLong() }
+                                val sumTot = activeEnginePairs.sumOf { it.second.toLong() }.coerceAtLeast(1L)
+                                ((sumIdx.toFloat() / sumTot.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                            } else 0
 
-                            if (!smartSearchModelDownloaded) {
-                                smartSearchItems.add {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "MobileCLIP2-S2 (FastViT-MCi2)",
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.ai_semantic_query_example),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            val smartModelBadgeText = stringResource(
-                                                if (isDownloading) R.string.ai_status_downloading
-                                                else R.string.ai_status_needs_setup
-                                            )
-                                            ModelStatusBadge(
-                                                isActive = isDownloading,
-                                                text = smartModelBadgeText
-                                            )
-                                        }
-
-                                        if (isDownloading) {
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                LinearProgressIndicator(
-                                                    progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                    strokeCap = StrokeCap.Round,
-                                                    modifier = Modifier.fillMaxWidth().height(6.dp)
-                                                )
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.ai_downloading_model_pct, downloadProgress),
-                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                    TextButton(
-                                                        onClick = { viewModel.cancelModelDownload() },
-                                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                                                    ) {
-                                                        Text(stringResource(R.string.action_cancel))
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            Button(
-                                                onClick = { viewModel.startModelDownload() },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(12.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_download),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(stringResource(R.string.ai_btn_download_smart_model))
-                                            }
-                                        }
-
-                                        ModelSpecificationsDrawer(
-                                            specs = listOf(
-                                                stringResource(R.string.ai_spec_architecture) to "Apple MobileCLIP2-S2 (FastViT-MCi2)",
-                                                stringResource(R.string.ai_spec_quantization) to stringResource(R.string.ai_spec_fp32),
-                                                stringResource(R.string.ai_spec_inference) to "CPU (Arm Neon)",
-                                                stringResource(R.string.ai_spec_footprint) to stringResource(R.string.ai_spec_smart_size)
-                                            ),
-                                            links = listOf(
-                                                ModelLinkItem("Hugging Face ONNX ↗", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
-                                                ModelLinkItem(stringResource(R.string.ai_link_model_card), "https://huggingface.co/apple/MobileCLIP2-S2")
-                                            )
-                                        )
-                                    }
+                            // ── Card 1: Unified Folders Scope & Library Coverage ──
+                            val scopeSummarySubtitle = if (!aiIndexingConfig.hasAnyCustomRule() && aiIndexingConfig.respectGalleryExcluded) {
+                                when (galleryExcludedFolders.size) {
+                                    0 -> stringResource(R.string.ai_scope_folders_all)
+                                    1 -> stringResource(R.string.ai_scope_folders_skip_one)
+                                    else -> stringResource(R.string.ai_scope_folders_skip_many, galleryExcludedFolders.size)
                                 }
                             } else {
-                                smartSearchItems.add {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { viewModel.setSmartSearchAutoIndex(!smartSearchAutoIndex) }
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(R.string.ai_auto_index_images_title),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.ai_auto_index_images_sub),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Switch(
-                                            checked = smartSearchAutoIndex,
-                                            onCheckedChange = null,
-                                            thumbContent = {
-                                                Icon(
-                                                    imageVector = if (smartSearchAutoIndex) ImageVector.vectorResource(R.drawable.ic_ms_check) else ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                                )
-                                            }
-                                        )
-                                    }
-                                }
-
-                                smartSearchItems.add {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "MobileCLIP2-S2 (FastViT-MCi2)",
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.ai_semantic_query_example),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            val smartBadgeText = when {
-                                                isClipIndexing -> stringResource(R.string.ai_status_indexing)
-                                                displayClipTotal > 0 && displayClipIndexed == displayClipTotal -> stringResource(R.string.ai_status_indexed)
-                                                else -> stringResource(R.string.ai_status_ready)
-                                            }
-                                            ModelStatusBadge(
-                                                isActive = isClipIndexing,
-                                                text = smartBadgeText
-                                            )
-                                        }
-
-                                        val clipProgressFloat = if (displayClipTotal > 0) (displayClipIndexed.toFloat() / displayClipTotal.toFloat()).coerceIn(0f, 1f) else 0f
-                                        val statusText = when {
-                                            isClipIndexing && !smartCurrentImageName.isNullOrBlank() -> stringResource(R.string.ai_scanning_file, smartCurrentImageName)
-                                            isClipIndexing -> stringResource(R.string.ai_smart_indexing_progress)
-                                            displayClipTotal > 0 && displayClipIndexed == displayClipTotal -> stringResource(R.string.ai_smart_indexing_complete)
-                                            else -> stringResource(R.string.ai_index_coverage)
-                                        }
-                                        val pctInt = (clipProgressFloat * 100).toInt()
-                                        val progressText = if (displayClipIndexed == displayClipTotal && displayClipTotal > 0) "100%"
-                                            else if (displayClipIndexed > 0 && pctInt == 0) "<1%"
-                                            else if (displayClipTotal > 0) "$displayClipIndexed / $displayClipTotal ($pctInt%)"
-                                            else "$pctInt%"
-
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = statusText,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.weight(1f),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = progressText,
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-
-                                            LinearProgressIndicator(
-                                                progress = { clipProgressFloat },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(6.dp),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                strokeCap = StrokeCap.Round
-                                            )
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            if (isClipIndexing) {
-                                                FilledTonalButton(
-                                                    onClick = { viewModel.stopSmartSearchIndexing() },
-                                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                                    ),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Icon(
-                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Text(stringResource(R.string.btn_stop_indexing))
-                                                }
-                                            } else {
-                                                FilledTonalButton(
-                                                    onClick = { viewModel.startSmartSearchIndexing() },
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Text(stringResource(R.string.btn_start_indexing))
-                                                }
-                                                OutlinedButton(
-                                                    onClick = { showClearIndexConfirm = true },
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Text(stringResource(R.string.btn_clear_index))
-                                                }
-                                            }
-                                        }
-
-                                        if (!isClipIndexing) {
-                                            OutlinedButton(
-                                                onClick = { showDeleteModelConfirm = true },
-                                                colors = ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = MaterialTheme.colorScheme.error
-                                                ),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(stringResource(R.string.setting_delete_models))
-                                            }
-                                        }
-
-                                        ModelSpecificationsDrawer(
-                                            specs = listOf(
-                                                stringResource(R.string.ai_spec_architecture) to "Apple MobileCLIP2-S2 (FastViT-MCi2)",
-                                                stringResource(R.string.ai_spec_quantization) to stringResource(R.string.ai_spec_fp32),
-                                                stringResource(R.string.ai_spec_inference) to "CPU (Arm Neon)",
-                                                stringResource(R.string.ai_spec_footprint) to stringResource(R.string.ai_spec_smart_size)
-                                            ),
-                                            links = listOf(
-                                                ModelLinkItem("Hugging Face ONNX ↗", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
-                                                ModelLinkItem(stringResource(R.string.ai_link_model_card), "https://huggingface.co/apple/MobileCLIP2-S2")
-                                            )
-                                        )
-                                    }
-                                }
+                                stringResource(
+                                    R.string.ai_scope_folders_custom,
+                                    totalSmartSearchImagesCount,
+                                    totalFaceImagesCount,
+                                    totalOcrImagesCount
+                                )
                             }
 
                             SettingsGroupCard(
-                                title = stringResource(R.string.setting_smart_search_title),
-                                items = smartSearchItems
+                                items = listOf(
+                                    {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onActiveSectionChange("AI Indexing Folders") }
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                shape = ShapeFull,
+                                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                                contentColor = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                    Icon(
+                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_folder),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(R.string.setting_folders_to_index),
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = scopeSummarySubtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Icon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    },
+                                    {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.ai_scope_coverage_label),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = if (!anyModelDownloaded) {
+                                                    stringResource(R.string.ai_scope_models_not_downloaded)
+                                                } else {
+                                                    stringResource(
+                                                        R.string.ai_scope_coverage_value,
+                                                        overallPct,
+                                                        numberFormat.format(libraryItemsMax)
+                                                    )
+                                                },
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                )
+                            )
+
+                            // ── Section Header: On-device engines ──
+                            Text(
+                                text = stringResource(R.string.ai_engines_section_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
+                            )
+
+                            // ── Engine 1: Text in photos (PaddleOCR PP-OCRv5 Mobile) ──
+                            AiEngineSettingsCard(
+                                title = stringResource(R.string.ai_engine_text_title),
+                                subtitle = stringResource(R.string.ai_engine_text_sub),
+                                icon = ImageVector.vectorResource(R.drawable.ic_ms_text_fields),
+                                modelSizeText = "20.4 MB",
+                                enabled = ocrIndexingEnabled,
+                                downloaded = ocrModelDownloaded,
+                                downloading = isOcrDownloading,
+                                downloadProgress = ocrDownloadProgress,
+                                isActive = isOcrRunning,
+                                isQueued = false,
+                                indexedCount = ocrIndexed,
+                                totalCount = ocrTotal,
+                                pendingCount = (ocrTotal - ocrIndexed).coerceAtLeast(0),
+                                currentItemName = ocrProgressState.currentImageName,
+                                onToggleEnabled = { viewModel.setOcrIndexingEnabled(!ocrIndexingEnabled) },
+                                onStartDownload = { viewModel.startOcrModelDownload() },
+                                onCancelDownload = { viewModel.cancelOcrModelDownload() },
+                                onStartScan = { viewModel.startOcrIndexing() },
+                                onPauseScan = { viewModel.stopOcrIndexing() },
+                                onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.TEXT },
+                                specs = listOf(
+                                    stringResource(R.string.ai_spec_models) to "PP-OCRv5 Mobile (det + rec)",
+                                    stringResource(R.string.ai_spec_size) to "20.4 MB",
+                                    stringResource(R.string.ai_spec_license) to "Apache-2.0"
+                                ),
+                                links = listOf(
+                                    ModelLinkItem("PP-OCRv5 Rec (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx"),
+                                    ModelLinkItem("PP-OCRv5 Det (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx")
+                                )
+                            )
+
+                            // ── Engine 2: People & faces (YuNet + MobileFaceNet w600k) ──
+                            AiEngineSettingsCard(
+                                title = stringResource(R.string.ai_engine_faces_title),
+                                subtitle = stringResource(R.string.ai_engine_faces_sub),
+                                icon = ImageVector.vectorResource(R.drawable.ic_ms_face),
+                                modelSizeText = "13.2 MB",
+                                enabled = faceRecognitionEnabled,
+                                downloaded = faceModelDownloaded,
+                                downloading = isFaceDownloading,
+                                downloadProgress = faceDownloadProgress,
+                                isActive = isFaceScanningActive,
+                                isQueued = isFaceScanQueued,
+                                indexedCount = faceProcessed,
+                                totalCount = faceTotal,
+                                pendingCount = facePending,
+                                currentItemName = faceProgressState.currentImageName,
+                                onToggleEnabled = { viewModel.setFaceRecognitionEnabled(!faceRecognitionEnabled) },
+                                onStartDownload = { viewModel.startFaceModelDownload() },
+                                onCancelDownload = { viewModel.cancelFaceModelDownload() },
+                                onStartScan = { viewModel.startFaceIndexing(forceRescan = false) },
+                                onPauseScan = { viewModel.stopFaceIndexing() },
+                                onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.FACES },
+                                specs = listOf(
+                                    stringResource(R.string.ai_spec_detector) to "OpenCV Zoo YuNet",
+                                    stringResource(R.string.ai_spec_embedder) to "MobileFaceNet w600k",
+                                    stringResource(R.string.ai_spec_size) to "13.2 MB",
+                                    stringResource(R.string.ai_spec_license) to "MIT (OpenCV Zoo / InsightFace)"
+                                ),
+                                links = listOf(
+                                    ModelLinkItem("InsightFace ONNX (HF)", "https://huggingface.co/deepghs/insightface"),
+                                    ModelLinkItem("Model bundle (GitHub)", "https://github.com/Bn5prS/Photon_Gallery/releases/tag/models-v1")
+                                )
+                            )
+
+                            // ── Engine 3: Visual search (MobileCLIP2-S2 FastViT-MCi2) ──
+                            AiEngineSettingsCard(
+                                title = stringResource(R.string.ai_engine_visual_title),
+                                subtitle = stringResource(R.string.ai_engine_visual_sub),
+                                icon = ImageVector.vectorResource(R.drawable.ic_ms_search_sparkle),
+                                modelSizeText = "386 MB",
+                                enabled = smartSearchAutoIndex,
+                                downloaded = smartSearchModelDownloaded,
+                                downloading = isSmartDownloading,
+                                downloadProgress = smartDownloadProgress,
+                                isActive = isClipIndexing,
+                                isQueued = false,
+                                indexedCount = displayClipIndexed,
+                                totalCount = displayClipTotal,
+                                pendingCount = unindexedClip,
+                                currentItemName = clipProgressState.currentImageName,
+                                onToggleEnabled = { viewModel.setSmartSearchAutoIndex(!smartSearchAutoIndex) },
+                                onStartDownload = { viewModel.startModelDownload() },
+                                onCancelDownload = { viewModel.cancelModelDownload() },
+                                onStartScan = { viewModel.startSmartSearchIndexing() },
+                                onPauseScan = { viewModel.stopSmartSearchIndexing() },
+                                onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.VISUAL },
+                                specs = listOf(
+                                    stringResource(R.string.ai_spec_architecture) to "MobileCLIP2-S2 (FastViT-MCi2)",
+                                    stringResource(R.string.ai_spec_size) to "386 MB",
+                                    stringResource(R.string.ai_spec_license) to "MIT (Apple / RuteNL)"
+                                ),
+                                links = listOf(
+                                    ModelLinkItem("MobileCLIP2 ONNX (HF)", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
+                                    ModelLinkItem("Model Card (Apple)", "https://huggingface.co/apple/MobileCLIP2-S2")
+                                )
+                            )
+
+                            SettingsGroupCard(
+                                items = listOf(
+                                    {
+                                        SwitchSettingItem(
+                                            title = stringResource(R.string.setting_viewer_text_selection_title),
+                                            subtitle = stringResource(R.string.setting_viewer_text_selection_sub),
+                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_text_fields),
+                                            checked = viewerTextSelectionEnabled,
+                                            onCheckedChange = { viewModel.setViewerTextSelectionEnabled(it) }
+                                        )
+                                    }
+                                )
                             )
                         }
 
@@ -3258,57 +2924,418 @@ private data class ModelLinkItem(
     val icon: ImageVector? = null
 )
 
-@Composable
-private fun ModelSpecificationsDrawer(
-    specs: List<Pair<String, String>>,
-    links: List<ModelLinkItem> = emptyList(),
-    modifier: Modifier = Modifier
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val uriHandler = LocalUriHandler.current
+private enum class AiEngineSheetType { TEXT, FACES, VISUAL }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.ai_spec_drawer_toggle),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Icon(
-                imageVector = if (expanded) {
-                    ImageVector.vectorResource(R.drawable.ic_ms_keyboard_arrow_up)
-                } else {
-                    ImageVector.vectorResource(R.drawable.ic_ms_keyboard_arrow_down)
-                },
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
+private data class AiEngineSheetSpec(
+    val title: String,
+    val modelName: String,
+    val isBusy: Boolean,
+    val primaryActionLabel: String,
+    val onPrimaryAction: () -> Unit,
+    val secondaryActionLabel: String?,
+    val onSecondaryAction: (() -> Unit)?,
+    val deleteActionLabel: String,
+    val onDeleteAction: () -> Unit,
+    val specs: List<Pair<String, String>>,
+    val links: List<ModelLinkItem>
+)
+
+@Composable
+private fun AiEngineSettingsCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    modelSizeText: String,
+    enabled: Boolean,
+    downloaded: Boolean,
+    downloading: Boolean,
+    downloadProgress: Int,
+    isActive: Boolean,
+    isQueued: Boolean,
+    indexedCount: Int,
+    totalCount: Int,
+    pendingCount: Int,
+    currentItemName: String?,
+    onToggleEnabled: () -> Unit,
+    onStartDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onStartScan: () -> Unit,
+    onPauseScan: () -> Unit,
+    onOpenOverflow: () -> Unit,
+    specs: List<Pair<String, String>>,
+    links: List<ModelLinkItem>
+) {
+    val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+    var specsExpanded by remember { mutableStateOf(false) }
+
+    val cardItems = mutableListOf<@Composable () -> Unit>()
+
+    if (!downloaded && !downloading) {
+        // Needs setup: top row with ⓘ trigger + bottom row with Specifications toggle & Download (size)
+        cardItems.add {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { specsExpanded = !specsExpanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = { specsExpanded = !specsExpanded },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Surface(
+                        shape = ShapeFull,
+                        color = if (specsExpanded) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        contentColor = if (specsExpanded) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_info),
+                                contentDescription = stringResource(R.string.ai_sheet_specifications),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
 
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
+        cardItems.add {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, start = 4.dp, end = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                AnimatedVisibility(
+                    visible = specsExpanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    AiSpecsCardContent(specs = specs, links = links)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = ShapeFull,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        onClick = { specsExpanded = !specsExpanded }
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (specsExpanded) R.string.ai_btn_hide_specs
+                                else R.string.ai_btn_specs
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+
+                    Button(
+                        onClick = onStartDownload,
+                        shape = ShapeFull,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_download),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.ai_btn_download_with_size, modelSizeText),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        // Downloaded or Downloading: single master switch top segment + progress & clean right-aligned action bottom segment
+        cardItems.add {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleEnabled)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = null,
+                    thumbContent = {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(
+                                if (enabled) R.drawable.ic_ms_check else R.drawable.ic_ms_close
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                        )
+                    }
+                )
+            }
+        }
+
+        cardItems.add {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (downloading) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_status_downloading),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${downloadProgress.coerceIn(0, 100)}%",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = ShapeFull,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            onClick = onCancelDownload
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_cancel),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                } else {
+                    val progressFraction = if (totalCount > 0) {
+                        (indexedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                    val pctInt = (progressFraction * 100f).toInt().coerceIn(0, 100)
+                    val countSummaryText = if (totalCount > 0) {
+                        "${numberFormat.format(indexedCount)} / ${numberFormat.format(totalCount)} · $pctInt%"
+                    } else {
+                        "$pctInt%"
+                    }
+                    val statusLineText = when {
+                        !enabled -> stringResource(R.string.ai_auto_index_paused)
+                        isActive && !currentItemName.isNullOrBlank() -> stringResource(R.string.ai_scanning_file, currentItemName)
+                        isActive -> stringResource(R.string.ai_status_scanning)
+                        isQueued -> stringResource(R.string.ai_scan_scheduled, pendingCount)
+                        totalCount > 0 && indexedCount >= totalCount -> stringResource(R.string.ai_all_items_indexed)
+                        pendingCount > 0 -> stringResource(R.string.ai_items_queued, pendingCount)
+                        else -> stringResource(R.string.ai_index_coverage)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = statusLineText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = countSummaryText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isActive || isQueued) {
+                            Surface(
+                                shape = ShapeFull,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                onClick = onPauseScan
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ai_btn_pause),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        } else {
+                            Surface(
+                                shape = ShapeFull,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                onClick = onStartScan
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (pendingCount > 0 || indexedCount < totalCount) R.string.ai_btn_scan_now
+                                        else R.string.ai_btn_check_new
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(
+                            onClick = onOpenOverflow,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
+                                contentDescription = stringResource(R.string.action_options),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    SettingsGroupCard(items = cardItems)
+}
+
+@Composable
+private fun AiSpecsCardContent(
+    specs: List<Pair<String, String>>,
+    links: List<ModelLinkItem>
+) {
+    val uriHandler = LocalUriHandler.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.ai_sheet_specifications),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 specs.forEach { (label, value) ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -3320,47 +3347,47 @@ private fun ModelSpecificationsDrawer(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = value,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
                             ),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
+            }
 
-                if (links.isNotEmpty()) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        links.forEach { link ->
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { uriHandler.openUri(link.url) }
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = link.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_open_in_new),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                            }
+            if (links.isNotEmpty()) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    links.forEach { link ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { uriHandler.openUri(link.url) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = link.label,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_open_in_new),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
                         }
                     }
                 }
@@ -3369,99 +3396,226 @@ private fun ModelSpecificationsDrawer(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModelStatusBadge(
-    isActive: Boolean,
-    text: String,
-    isQueued: Boolean = false,
-    modifier: Modifier = Modifier
+private fun AiPrivacyModalSheet(
+    storageSummaryText: String,
+    onDismiss: () -> Unit
 ) {
-    val containerColor = when {
-        isActive -> MaterialTheme.colorScheme.primaryContainer
-        isQueued -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest
-    }
-    val contentColor = when {
-        isActive -> MaterialTheme.colorScheme.onPrimaryContainer
-        isQueued -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Surface(
-        color = containerColor,
-        contentColor = contentColor,
-        shape = ShapeFull,
-        modifier = modifier
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = ShapeEdgeTop,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (isActive) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(11.dp),
-                    strokeWidth = 1.8.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else if (isQueued) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_schedule),
-                    contentDescription = null,
-                    modifier = Modifier.size(11.dp),
-                    tint = contentColor
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    shape = ShapeFull,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = stringResource(R.string.ai_privacy_sheet_title),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_privacy_sheet_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+
             Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                text = stringResource(R.string.ai_privacy_sheet_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_privacy_sheet_storage_label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = storageSummaryText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Button(
+                onClick = onDismiss,
+                shape = ShapeFull,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.action_done))
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModelScanProgressBar(
-    isScanning: Boolean,
-    progressFloat: Float,
-    statusText: String,
-    progressText: String,
-    isQueued: Boolean = false
+private fun AiEngineOverflowModalSheet(
+    spec: AiEngineSheetSpec,
+    onDismiss: () -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = ShapeEdgeTop,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = progressText,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-
-        LinearProgressIndicator(
-            progress = { progressFloat.coerceIn(0f, 1f) },
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            strokeCap = StrokeCap.Round
-        )
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(
+                    text = spec.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = spec.modelName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (!spec.isBusy) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onDismiss()
+                                    spec.onPrimaryAction()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = spec.primaryActionLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        if (spec.secondaryActionLabel != null && spec.onSecondaryAction != null) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onDismiss()
+                                        spec.onSecondaryAction.invoke()
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_cleaning_services),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = spec.secondaryActionLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onDismiss()
+                                    spec.onDeleteAction()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = spec.deleteActionLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+
+            AiSpecsCardContent(specs = spec.specs, links = spec.links)
+        }
     }
 }
 
@@ -4073,7 +4227,8 @@ fun OpenSourceLicensesDialog(onDismiss: () -> Unit) {
         "AndroidX Biometric" to "Apache License 2.0 • Google LLC",
         "Media3 ExoPlayer" to "Apache License 2.0 • Google LLC",
         "osmdroid" to "Apache License 2.0 • osmdroid contributors",
-        "Google ML Kit Text Recognition" to "Google APIs Terms of Service • Google LLC",
+        "PaddleOCR PP-OCRv5 Mobile" to "Apache License 2.0 • PaddlePaddle Authors",
+        "OpenCV Zoo YuNet Face Detector" to "MIT License • Shiqi Yu & OpenCV Zoo",
         "Kotlin Coroutines & Flow" to "Apache License 2.0 • JetBrains"
     )
 
@@ -4112,17 +4267,33 @@ fun TimelineLayoutPreviewCard(
     cornerRadius: Float,
     modifier: Modifier = Modifier
 ) {
-    val cols = columns.coerceIn(2, 6)
+    val visCols = columns.coerceIn(2, 8)
     val effectiveRadius = cornerRadius.coerceIn(0f, 16f)
-    val previewRadius = (effectiveRadius * 0.45f).coerceIn(0f, 8f)
+    val radiusScale = if (visCols >= 7) 0.45f else 0.65f
+    val targetPreviewRadius = (effectiveRadius * radiusScale).coerceIn(0f, 11f).dp
+    val animatedTileRadius by animateDpAsState(
+        targetValue = targetPreviewRadius,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "previewTileCorner"
+    )
+    val modeShort = stringResource(
+        when (layoutMode) {
+            com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID -> R.string.layout_standard
+            com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC -> R.string.layout_editorial_mosaic
+        }
+    )
 
     Surface(
-        shape = ShapeMedium,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(17.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -4130,41 +4301,20 @@ fun TimelineLayoutPreviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.setting_live_layout_preview),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Text(
-                            text = stringResource(R.string.layout_preview_cols_radius, cols, effectiveRadius.toInt()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.today),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Surface(
                     shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Text(
-                        text = stringResource(
-                            when (layoutMode) {
-                                com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID -> R.string.layout_standard_square
-                                com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC -> R.string.layout_editorial_mosaic
-                            }
-                        ),
+                        text = "${stringResource(R.string.layout_preview_cols_radius, visCols, effectiveRadius.toInt())} · $modeShort",
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
@@ -4172,10 +4322,7 @@ fun TimelineLayoutPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(ShapeMedium)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(8.dp)
+                    .height(118.dp)
             ) {
                 AnimatedContent(
                     targetState = layoutMode,
@@ -4184,49 +4331,34 @@ fun TimelineLayoutPreviewCard(
                     },
                     label = "previewLayoutTransition"
                 ) { mode ->
+                    val tileGap = when {
+                        visCols >= 7 -> 3.dp
+                        visCols >= 5 -> 4.dp
+                        else -> 5.dp
+                    }
                     when (mode) {
                         com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID -> {
                             Column(
                                 modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(tileGap)
                             ) {
-                                repeat(3) { row ->
+                                repeat(2) { row ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .weight(1f),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(tileGap)
                                     ) {
-                                        repeat(cols) { col ->
-                                            val seed = row * cols + col
-                                            Surface(
+                                        repeat(visCols) { col ->
+                                            val seed = row * visCols + col
+                                            PreviewSceneArtworkTile(
+                                                variant = seed % 4,
+                                                cornerRadius = animatedTileRadius,
+                                                isVideo = (seed == 1),
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .fillMaxHeight(),
-                                                shape = RoundedCornerShape(previewRadius.dp),
-                                                color = getSampleColor(seed),
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                                            ) {
-                                                if (seed == 1) {
-                                                    Box(contentAlignment = Alignment.TopEnd, modifier = Modifier.padding(4.dp)) {
-                                                        Icon(
-                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                                                            modifier = Modifier.size(12.dp)
-                                                        )
-                                                    }
-                                                } else if (seed == 3) {
-                                                    Box(contentAlignment = Alignment.BottomEnd, modifier = Modifier.padding(4.dp)) {
-                                                        Icon(
-                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_favorite),
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
-                                                            modifier = Modifier.size(11.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                                    .fillMaxHeight()
+                                            )
                                         }
                                     }
                                 }
@@ -4234,87 +4366,93 @@ fun TimelineLayoutPreviewCard(
                         }
 
                         com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC -> {
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (cols == 2) {
-                                    // Row 1: 2 items
+                            if (visCols == 2) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(tileGap)
+                                ) {
+                                    PreviewSceneArtworkTile(
+                                        variant = 0,
+                                        cornerRadius = animatedTileRadius,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1.2f)
+                                    )
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().weight(1f),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(tileGap)
                                     ) {
-                                        PreviewMosaicTile(modifier = Modifier.weight(1f).fillMaxHeight(), cornerRadius = effectiveRadius, seed = 0)
-                                        PreviewMosaicTile(modifier = Modifier.weight(1f).fillMaxHeight(), cornerRadius = effectiveRadius, seed = 1, isVideo = true)
-                                    }
-                                    // Row 2: Full-width hero story tile
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().weight(1.35f),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        PreviewHeroTile(modifier = Modifier.fillMaxSize(), cornerRadius = effectiveRadius, seed = 2, cols = cols)
-                                    }
-                                    // Row 3: 2 items
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().weight(1f),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        PreviewMosaicTile(modifier = Modifier.weight(1f).fillMaxHeight(), cornerRadius = effectiveRadius, seed = 3, isFavorite = true)
-                                        PreviewMosaicTile(modifier = Modifier.weight(1f).fillMaxHeight(), cornerRadius = effectiveRadius, seed = 4)
-                                    }
-                                } else {
-                                    // Row 1: Hero (weight 2f) + (cols - 2) standard items (weight 1f each)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().weight(1.35f),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        PreviewHeroTile(modifier = Modifier.weight(2f).fillMaxHeight(), cornerRadius = effectiveRadius, seed = 0, cols = cols)
-                                        repeat(cols - 2) { idx ->
-                                            PreviewMosaicTile(
-                                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                                cornerRadius = effectiveRadius,
-                                                seed = idx + 1,
-                                                isVideo = (idx == 0)
-                                            )
-                                        }
-                                    }
-
-                                    // Row 2: cols standard items (weight 1f each)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().weight(1f),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        repeat(cols) { idx ->
-                                            val seed = cols + idx
-                                            PreviewMosaicTile(
-                                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                                cornerRadius = effectiveRadius,
-                                                seed = seed,
-                                                isFavorite = (idx == cols - 1)
-                                            )
-                                        }
-                                    }
-
-                                    // Row 3: (cols - 2) standard items (weight 1f each) + Hero (weight 2f)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().weight(1.35f),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        repeat(cols - 2) { idx ->
-                                            val seed = cols * 2 + idx
-                                            PreviewMosaicTile(
-                                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                                cornerRadius = effectiveRadius,
-                                                seed = seed
-                                            )
-                                        }
-                                        PreviewHeroTile(
-                                            modifier = Modifier.weight(2f).fillMaxHeight(),
-                                            cornerRadius = effectiveRadius,
-                                            seed = cols * 2 + (cols - 2),
-                                            cols = cols,
-                                            label = stringResource(R.string.preview_tile_story)
+                                        PreviewSceneArtworkTile(
+                                            variant = 1,
+                                            cornerRadius = animatedTileRadius,
+                                            isVideo = true,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
                                         )
+                                        PreviewSceneArtworkTile(
+                                            variant = 2,
+                                            cornerRadius = animatedTileRadius,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                        )
+                                    }
+                                }
+                            } else {
+                                val sideCols = (visCols - 2).coerceAtLeast(1)
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.spacedBy(tileGap)
+                                ) {
+                                    PreviewSceneArtworkTile(
+                                        variant = 0,
+                                        cornerRadius = animatedTileRadius,
+                                        modifier = Modifier
+                                            .weight(2f)
+                                            .fillMaxHeight()
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(sideCols.toFloat())
+                                            .fillMaxHeight(),
+                                        verticalArrangement = Arrangement.spacedBy(tileGap)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                            horizontalArrangement = Arrangement.spacedBy(tileGap)
+                                        ) {
+                                            repeat(sideCols) { col ->
+                                                PreviewSceneArtworkTile(
+                                                    variant = (col + 1) % 4,
+                                                    cornerRadius = animatedTileRadius,
+                                                    isVideo = (col == 0),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight()
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                            horizontalArrangement = Arrangement.spacedBy(tileGap)
+                                        ) {
+                                            repeat(sideCols) { col ->
+                                                PreviewSceneArtworkTile(
+                                                    variant = (col + 2) % 4,
+                                                    cornerRadius = animatedTileRadius,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight()
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -4326,120 +4464,108 @@ fun TimelineLayoutPreviewCard(
     }
 }
 
+/**
+ * Draws a calm Material 3 tonal vector scene inside a live timeline preview tile so thumbnails
+ * resemble real gallery content rather than flat labeled placeholder boxes.
+ */
 @Composable
-private fun PreviewHeroTile(
+private fun PreviewSceneArtworkTile(
+    variant: Int,
+    cornerRadius: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
-    cornerRadius: Float,
-    seed: Int,
-    cols: Int = 3,
-    label: String = stringResource(R.string.preview_tile_story)
+    isVideo: Boolean = false
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(cornerRadius.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
-                        )
-                    )
-                )
-                .padding(4.dp)
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f),
-                modifier = Modifier
-                    .size(if (cols >= 5) 20.dp else 28.dp)
-                    .align(Alignment.Center)
-            )
+    val colorScheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
+    val warmAccent = androidx.compose.ui.graphics.lerp(colorScheme.tertiary, Color(0xFFE4C58F), 0.55f)
 
+    Box(
+        modifier = modifier.clip(shape)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            when (variant) {
+                0 -> {
+                    drawRect(colorScheme.primaryContainer)
+                    drawCircle(
+                        color = warmAccent,
+                        radius = minOf(w, h) * 0.14f,
+                        center = Offset(w * 0.74f, h * 0.30f)
+                    )
+                    val peaks = Path().apply {
+                        moveTo(0f, h)
+                        lineTo(w * 0.28f, h * 0.48f)
+                        lineTo(w * 0.54f, h * 0.76f)
+                        lineTo(w * 0.74f, h * 0.54f)
+                        lineTo(w, h)
+                        close()
+                    }
+                    drawPath(peaks, color = colorScheme.primary.copy(alpha = 0.72f))
+                }
+                1 -> {
+                    drawRect(colorScheme.tertiaryContainer)
+                    drawCircle(
+                        color = colorScheme.tertiary.copy(alpha = 0.78f),
+                        radius = minOf(w, h) * 0.15f,
+                        center = Offset(w * 0.5f, h * 0.40f)
+                    )
+                    val shoulders = Path().apply {
+                        moveTo(w * 0.18f, h)
+                        cubicTo(w * 0.26f, h * 0.66f, w * 0.74f, h * 0.66f, w * 0.82f, h)
+                        close()
+                    }
+                    drawPath(shoulders, color = colorScheme.tertiary.copy(alpha = 0.48f))
+                }
+                2 -> {
+                    drawRect(colorScheme.surfaceContainerHighest)
+                    drawCircle(
+                        color = colorScheme.primary.copy(alpha = 0.68f),
+                        radius = minOf(w, h) * 0.09f,
+                        center = Offset(w * 0.30f, h * 0.30f)
+                    )
+                    val hill = Path().apply {
+                        moveTo(0f, h * 0.74f)
+                        cubicTo(w * 0.34f, h * 0.52f, w * 0.68f, h * 0.66f, w, h * 0.48f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(hill, color = colorScheme.primary.copy(alpha = 0.44f))
+                }
+                else -> {
+                    drawRect(colorScheme.secondaryContainer)
+                    val ridge = Path().apply {
+                        moveTo(0f, h)
+                        lineTo(w * 0.42f, h * 0.48f)
+                        lineTo(w * 0.76f, h * 0.72f)
+                        lineTo(w, h * 0.54f)
+                        lineTo(w, h)
+                        close()
+                    }
+                    drawPath(ridge, color = colorScheme.onSecondaryContainer.copy(alpha = 0.26f))
+                }
+            }
+        }
+
+        if (isVideo) {
             Surface(
                 shape = ShapeFull,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f),
-                contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.TopStart)
+                color = colorScheme.surfaceContainerLowest.copy(alpha = 0.82f),
+                contentColor = colorScheme.onSurface,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_auto_fix_high),
-                        contentDescription = null,
-                        modifier = Modifier.size(9.dp)
-                    )
-                    Text(
-                        text = if (cols >= 4) stringResource(R.string.preview_tile_hero) else label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewMosaicTile(
-    modifier: Modifier = Modifier,
-    cornerRadius: Float,
-    seed: Int,
-    isVideo: Boolean = false,
-    isFavorite: Boolean = false
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(cornerRadius.dp),
-        color = getSampleColor(seed),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-    ) {
-        Box(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-            if (isVideo) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f),
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.align(Alignment.TopEnd)
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(13.dp)
-                            .padding(2.dp)
-                    )
-                }
-            } else if (isFavorite) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_favorite_filled),
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
                     contentDescription = null,
-                    tint = com.inferno.gallery.ui.theme.LocalHarmonizedColors.current.favorite,
                     modifier = Modifier
-                        .size(11.dp)
-                        .align(Alignment.BottomEnd)
+                        .size(12.dp)
+                        .padding(1.5.dp)
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun getSampleColor(seed: Int): Color {
-    return when (seed % 5) {
-        0 -> MaterialTheme.colorScheme.primaryContainer
-        1 -> MaterialTheme.colorScheme.secondaryContainer
-        2 -> MaterialTheme.colorScheme.tertiaryContainer
-        3 -> MaterialTheme.colorScheme.surfaceContainerHighest
-        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
     }
 }
 

@@ -30,8 +30,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,8 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
@@ -90,6 +88,23 @@ fun FiltersStudio(
     val presets = remember { FilterPreset.entries }
     val listState = rememberLazyListState()
     val view = LocalView.current
+    val scaledImageBitmap = remember(previewBitmap) {
+        previewBitmap?.let { bmp ->
+            val maxSide = maxOf(bmp.width, bmp.height)
+            val scaled = if (maxSide <= 220 || bmp.width <= 0 || bmp.height <= 0) {
+                bmp
+            } else {
+                val scale = 220f / maxSide.toFloat()
+                Bitmap.createScaledBitmap(
+                    bmp,
+                    (bmp.width * scale).toInt().coerceAtLeast(1),
+                    (bmp.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            }
+            scaled.asImageBitmap()
+        }
+    }
 
     // Scroll selected filter into view when returning to carousel
     LaunchedEffect(isScrubbing) {
@@ -120,7 +135,7 @@ fun FiltersStudio(
                 // Mode 1: Browsing Carousel View
                 FilterBrowsingView(
                     presets = presets,
-                    previewBitmap = previewBitmap,
+                    previewImageBitmap = scaledImageBitmap,
                     selectedPreset = selectedFilter,
                     filterStrength = filterStrength,
                     onSelectPreset = { preset ->
@@ -132,7 +147,6 @@ fun FiltersStudio(
                             onSelectFilter(preset)
                         }
                     },
-                    onDone = onDone,
                     listState = listState,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -189,61 +203,38 @@ fun FiltersStudio(
 @Composable
 private fun FilterBrowsingView(
     presets: List<FilterPreset>,
-    previewBitmap: Bitmap?,
+    previewImageBitmap: ImageBitmap?,
     selectedPreset: FilterPreset,
     filterStrength: Float,
     onSelectPreset: (FilterPreset) -> Unit,
-    onDone: () -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    LazyRow(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        LazyRow(
-            state = listState,
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            itemsIndexed(presets, key = { _, preset -> preset.name }) { _, preset ->
-                if (preset == FilterPreset.PLAYA) {
-                    // Distinct divider between Lite and Playa
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .width(1.dp)
-                            .height(56.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    )
-                }
-
-                FilterThumbnailItem(
-                    preset = preset,
-                    previewBitmap = previewBitmap,
-                    isSelected = preset == selectedPreset,
-                    filterStrength = if (preset == selectedPreset) filterStrength else 100f,
-                    onClick = { onSelectPreset(preset) }
+        itemsIndexed(presets, key = { _, preset -> preset.name }) { _, preset ->
+            if (preset == FilterPreset.PLAYA) {
+                // Distinct divider between Lite and Playa
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .width(1.dp)
+                        .height(52.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 )
             }
-        }
 
-        // Bottom Done Pill Button
-        FilledTonalButton(
-            onClick = onDone,
-            shape = CircleShape,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            ),
-            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 10.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.editor_action_done),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+            FilterThumbnailItem(
+                preset = preset,
+                previewImageBitmap = previewImageBitmap,
+                isSelected = preset == selectedPreset,
+                filterStrength = if (preset == selectedPreset) filterStrength else 100f,
+                onClick = { onSelectPreset(preset) }
             )
         }
     }
@@ -255,7 +246,7 @@ private fun FilterBrowsingView(
 @Composable
 private fun FilterThumbnailItem(
     preset: FilterPreset,
-    previewBitmap: Bitmap?,
+    previewImageBitmap: ImageBitmap?,
     isSelected: Boolean,
     filterStrength: Float,
     onClick: () -> Unit,
@@ -271,7 +262,7 @@ private fun FilterThumbnailItem(
 
     Column(
         modifier = modifier
-            .width(68.dp)
+            .width(66.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -279,7 +270,7 @@ private fun FilterThumbnailItem(
         // Squircle Thumbnail Container
         Box(
             modifier = Modifier
-                .size(68.dp)
+                .size(66.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .then(
                     if (isSelected) {
@@ -288,17 +279,14 @@ private fun FilterThumbnailItem(
                             RoundedCornerShape(18.dp)
                         )
                     } else {
-                        Modifier.border(
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                            RoundedCornerShape(18.dp)
-                        )
+                        Modifier
                     }
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (previewBitmap != null) {
+            if (previewImageBitmap != null) {
                 Image(
-                    bitmap = previewBitmap.asImageBitmap(),
+                    bitmap = previewImageBitmap,
                     contentDescription = preset.localizedLabel(),
                     contentScale = ContentScale.Crop,
                     colorFilter = ColorFilter.colorMatrix(matrix),
@@ -316,26 +304,26 @@ private fun FilterThumbnailItem(
             if (isSelected) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.65f),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(5.dp)
                 ) {
                     if (preset == FilterPreset.ORIGINAL || filterStrength >= 99.5f) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_ms_thin_check),
+                            painter = painterResource(id = R.drawable.ic_ms_thin_tune),
                             contentDescription = stringResource(R.string.cd_selected),
-                            tint = Color.White,
                             modifier = Modifier
                                 .padding(4.dp)
-                                .size(14.dp)
+                                .size(13.dp)
                         )
                     } else {
                         Text(
                             text = filterStrength.toInt().toString(),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                fontFeatureSettings = "tnum"
                             ),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
@@ -348,14 +336,15 @@ private fun FilterThumbnailItem(
         Text(
             text = preset.localizedLabel(),
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
             ),
             color = if (isSelected) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.onSurface
+                MaterialTheme.colorScheme.onSurfaceVariant
             },
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
@@ -364,7 +353,7 @@ private fun FilterThumbnailItem(
 }
 
 /**
- * Filter intensity scrubbing view with title header, collapse chevron, and Ruler Slider.
+ * Filter intensity scrubbing view with title header, collapse chevron, and compact Ruler Slider.
  */
 @Composable
 private fun FilterScrubbingView(
@@ -378,41 +367,67 @@ private fun FilterScrubbingView(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Header with Collapse Chevron and Filter Title
+        // Inline Header: Back to filters + Title & % + Done check
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(
                 onClick = onCollapse,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ms_thin_arrow_back),
                     contentDescription = stringResource(R.string.editor_cd_collapse_intensity),
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            Text(
-                text = selectedPreset.localizedLabel(),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp),
-                textAlign = TextAlign.Center
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = selectedPreset.localizedLabel(),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${filterStrength.toInt()}%",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
 
-            // Balance spacer matching chevron button size
-            Spacer(modifier = Modifier.size(36.dp))
+            IconButton(
+                onClick = onDone,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_ms_thin_check),
+                    contentDescription = stringResource(R.string.editor_action_done),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
-        // Dedicated 0..100 Ruler Slider
+        // Dedicated 0..100 Ruler Slider without duplicate Done button
         EditorRulerSlider(
             value = filterStrength,
             onValueChange = onFilterStrengthChange,
@@ -422,7 +437,7 @@ private fun FilterScrubbingView(
             iconRes = R.drawable.ic_ms_thin_palette,
             title = null,
             onReset = { onFilterStrengthChange(100f) },
-            onDone = onDone
+            showDoneButton = false
         )
     }
 }

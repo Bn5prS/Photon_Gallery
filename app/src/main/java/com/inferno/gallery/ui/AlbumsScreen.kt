@@ -476,6 +476,7 @@ fun AlbumsScreen(
                     }
                 }
             }
+
         }
     }
 }
@@ -702,11 +703,12 @@ fun AlbumCard(
         bucket.coverUri
     }
 
-    val request = remember<ImageRequest>(effectiveUri) {
-        val cacheKey = "album_card_${effectiveUri}@360"
+    val targetPx = if (isCompact) 384 else 576
+    val request = remember<ImageRequest>(effectiveUri, targetPx) {
+        val cacheKey = "album_card_${effectiveUri}@$targetPx"
         ImageRequest.Builder(context)
             .data(effectiveUri)
-            .size(Size(360, 360))
+            .size(Size(targetPx, targetPx))
             .precision(Precision.INEXACT)
             .memoryCacheKey(cacheKey)
             .diskCacheKey(cacheKey)
@@ -1434,11 +1436,12 @@ fun PinnedShelfCard(
         bucket.coverUri
     }
 
-    val request = remember<ImageRequest>(effectiveUri) {
-        val cacheKey = "album_card_${effectiveUri}@360"
+    val targetPx = if (isCompact) 384 else 576
+    val request = remember<ImageRequest>(effectiveUri, targetPx) {
+        val cacheKey = "album_card_${effectiveUri}@$targetPx"
         ImageRequest.Builder(context)
             .data(effectiveUri)
-            .size(Size(360, 360))
+            .size(Size(targetPx, targetPx))
             .precision(Precision.INEXACT)
             .memoryCacheKey(cacheKey)
             .diskCacheKey(cacheKey)

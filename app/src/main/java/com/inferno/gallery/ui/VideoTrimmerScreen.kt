@@ -109,6 +109,7 @@ import androidx.media3.ui.PlayerView
 import com.inferno.gallery.R
 import com.inferno.gallery.data.MediaUriUtils
 import com.inferno.gallery.ui.theme.MotionTokens
+import com.inferno.gallery.ui.theme.PhotonStudioTheme
 import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeLarge
@@ -521,6 +522,7 @@ fun VideoTrimmerScreen(
         }
     }
 
+    PhotonStudioTheme {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -593,7 +595,9 @@ fun VideoTrimmerScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.action_save),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -606,7 +610,7 @@ fun VideoTrimmerScreen(
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .clip(ShapeLargeIncreased)
                     .clipToBounds()
-                    .background(Color.Black)
+                    .background(MaterialTheme.colorScheme.background)
                     .clickable { togglePlayPause() },
                 contentAlignment = Alignment.Center
             ) {
@@ -689,9 +693,8 @@ fun VideoTrimmerScreen(
                     ) {
                         Surface(
                             shape = ShapeFull,
-                            color = Color(0xB8121216),
-                            contentColor = Color.White,
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         ) {
                             Text(
                                 text = activeEditSummary.joinToString(" · "),
@@ -712,9 +715,8 @@ fun VideoTrimmerScreen(
                     ) {
                         Surface(
                             shape = ShapeFull,
-                            color = Color(0xB8121216),
-                            contentColor = Color.White,
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .clip(ShapeFull)
                                 .clickable { resetAllEdits() }
@@ -1283,6 +1285,7 @@ fun VideoTrimmerScreen(
                 Spacer(modifier = Modifier.height(6.dp))
             }
         }
+    }
     }
 }
 

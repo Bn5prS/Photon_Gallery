@@ -26,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.utils.ShareUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -36,7 +35,6 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource
 
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,24 +57,31 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.TopAppBar
-import com.inferno.gallery.ui.GalleryViewModel
-import com.inferno.gallery.ui.components.AlbumPickerSheet
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.inferno.gallery.ui.GalleryViewModel
+import com.inferno.gallery.ui.components.AlbumPickerSheet
+import com.inferno.gallery.ui.components.ExpressiveFilledIconButton
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
@@ -98,7 +103,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
@@ -108,9 +112,7 @@ import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeSmall
 import com.inferno.gallery.ui.theme.SpacingTokens
-import com.inferno.gallery.ui.utils.pressScale
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
@@ -283,7 +285,7 @@ fun PersonDetailScreen(
 
     val currentCollision = collisionTarget
     if (currentCollision != null) {
-        val targetName = currentCollision.name ?: stringResource(R.string.search_filter_person_numbered, currentCollision.id)
+        val targetName = currentCollision.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed)
         SamePersonCollisionDialog(
             existingPersonName = targetName,
             onDismissRequest = { if (!isMerging) collisionTarget = null },
@@ -322,8 +324,8 @@ fun PersonDetailScreen(
 
     val currentCandidate = mergeCandidate
     if (currentCandidate != null) {
-        val sourceName = person?.name ?: stringResource(R.string.search_filter_person_numbered, personId)
-        val targetName = currentCandidate.name ?: stringResource(R.string.search_filter_person_numbered, currentCandidate.id)
+        val sourceName = person?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed)
+        val targetName = currentCandidate.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed)
         MergePersonDialog(
             sourceName = sourceName,
             targetName = targetName,
@@ -354,7 +356,7 @@ fun PersonDetailScreen(
             onSelectTargetPerson = { target ->
                 showMovePhotosPicker = false
                 val count = selectedMediaIds.size
-                val targetName = target.name ?: resources.getString(R.string.search_filter_person_numbered, target.id)
+                val targetName = target.name?.takeIf { it.isNotBlank() } ?: resources.getString(R.string.people_unnamed)
                 viewModel.moveMediaToPerson(
                     sourcePersonId = personId,
                     targetPersonId = target.id,
@@ -400,23 +402,49 @@ fun PersonDetailScreen(
     if (showMultiDeleteConfirmDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showMultiDeleteConfirmDialog = false },
-            title = { Text(stringResource(R.string.dialog_move_to_trash_title)) },
-            text = { Text(stringResource(R.string.dialog_multi_trash_msg, selectedMediaIds.size)) },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_move_to_trash_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.dialog_multi_trash_msg, selectedMediaIds.size),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                Button(
                     onClick = {
                         showMultiDeleteConfirmDialog = false
                         performTrash()
-                    }
+                    },
+                    shape = ShapeFull,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
-                    Text(stringResource(R.string.dialog_move_to_trash_confirm), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        text = stringResource(R.string.dialog_move_to_trash_confirm),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    )
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { showMultiDeleteConfirmDialog = false }
+                TextButton(
+                    onClick = { showMultiDeleteConfirmDialog = false },
+                    shape = ShapeFull
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         )
@@ -427,16 +455,20 @@ fun PersonDetailScreen(
         val count = idsSnapshot.size
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showRemovePhotosDialog = false },
-            shape = ShapeExtraLarge,
+            shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text(
                     text = stringResource(R.string.person_remove_photos_title, count),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum"
+                    )
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Surface(
                         onClick = {
                             showRemovePhotosDialog = false
@@ -455,7 +487,7 @@ fun PersonDetailScreen(
                                 }
                             }
                         },
-                        shape = ShapeLarge,
+                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
                         Row(
@@ -467,9 +499,9 @@ fun PersonDetailScreen(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(38.dp)
+                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                                contentColor = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -482,7 +514,7 @@ fun PersonDetailScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.person_remove_not_a_face_title),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -506,7 +538,7 @@ fun PersonDetailScreen(
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             selectedMediaIds = emptySet()
                         },
-                        shape = ShapeLarge,
+                        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
                         Row(
@@ -518,9 +550,9 @@ fun PersonDetailScreen(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(38.dp)
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -533,7 +565,7 @@ fun PersonDetailScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.person_remove_wrong_person_title),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -548,11 +580,15 @@ fun PersonDetailScreen(
             },
             confirmButton = {},
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { showRemovePhotosDialog = false },
                     shape = ShapeFull
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         )
@@ -561,12 +597,12 @@ fun PersonDetailScreen(
     if (showNotFaceClusterDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showNotFaceClusterDialog = false },
-            shape = ShapeExtraLarge,
+            shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text(
                     text = stringResource(R.string.people_not_a_face_confirm_title_one),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium)
                 )
             },
             text = {
@@ -577,7 +613,7 @@ fun PersonDetailScreen(
                 )
             },
             confirmButton = {
-                androidx.compose.material3.Button(
+                Button(
                     onClick = {
                         showNotFaceClusterDialog = false
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -598,15 +634,22 @@ fun PersonDetailScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.people_not_a_face_confirm_action))
+                    Text(
+                        text = stringResource(R.string.people_not_a_face_confirm_action),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    )
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { showNotFaceClusterDialog = false },
                     shape = ShapeFull
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         )
@@ -687,20 +730,27 @@ fun PersonDetailScreen(
                     if (isSelectionMode) {
                         Text(
                             text = stringResource(R.string.selected_count, selectedMediaIds.size),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
+                            ),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveFilledIconButton(
                         onClick = {
                             if (isSelectionMode) {
                                 selectedMediaIds = emptySet()
                             } else {
                                 onBack()
                             }
-                        }
+                        },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(
@@ -709,7 +759,6 @@ fun PersonDetailScreen(
                             contentDescription = stringResource(
                                 if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back
                             ),
-                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(IconSizeTokens.L)
                         )
                     }
@@ -740,9 +789,9 @@ fun PersonDetailScreen(
                             )
                         }
 
-                        // Select or Deselect All
+                        // Select or Deselect All (quiet text action)
                         val allSelected = mediaList.isNotEmpty() && selectedMediaIds.size == mediaList.size
-                        Surface(
+                        TextButton(
                             onClick = {
                                 selectedMediaIds = if (allSelected) {
                                     emptySet()
@@ -751,38 +800,29 @@ fun PersonDetailScreen(
                                 }
                             },
                             shape = ShapeFull,
-                            color = if (allSelected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = if (allSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(end = 8.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_select_all),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (allSelected) R.string.action_deselect_all else R.string.action_select_all
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1
-                                )
-                            }
+                            Text(
+                                text = stringResource(
+                                    if (allSelected) R.string.action_deselect_all else R.string.action_select_all
+                                ),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                maxLines = 1
+                            )
                         }
                     } else {
                         person?.let { p ->
-                            IconButton(
+                            ExpressiveFilledIconButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.toggleFavorite(p)
-                                }
+                                },
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    contentColor = if (p.isFavorite) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier.padding(end = 6.dp)
                             ) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(
@@ -791,17 +831,21 @@ fun PersonDetailScreen(
                                     contentDescription = stringResource(
                                         if (p.isFavorite) R.string.people_cd_remove_favorite else R.string.people_cd_add_favorite
                                     ),
-                                    tint = if (p.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(IconSizeTokens.L)
                                 )
                             }
 
                             Box {
-                                IconButton(onClick = { showMenu = true }) {
+                                ExpressiveFilledIconButton(
+                                    onClick = { showMenu = true },
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    )
+                                ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
                                         contentDescription = stringResource(R.string.cd_more_options),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(IconSizeTokens.L)
                                     )
                                 }
@@ -809,8 +853,8 @@ fun PersonDetailScreen(
                                 DropdownMenu(
                                     expanded = showMenu,
                                     onDismissRequest = { showMenu = false },
-                                    shape = ShapeLarge,
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                    shape = RoundedCornerShape(16.dp),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
                                     DropdownMenuItem(
                                         text = {
@@ -825,7 +869,8 @@ fun PersonDetailScreen(
                                             Icon(
                                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_edit),
                                                 contentDescription = null,
-                                                modifier = Modifier.size(IconSizeTokens.M)
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         },
                                         onClick = {
@@ -845,8 +890,8 @@ fun PersonDetailScreen(
                                             Icon(
                                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(IconSizeTokens.M)
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         },
                                         onClick = {
@@ -864,10 +909,10 @@ fun PersonDetailScreen(
                                         },
                                         leadingIcon = {
                                             Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_swap_horiz),
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_merge),
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(IconSizeTokens.M)
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         },
                                         onClick = {
@@ -887,7 +932,8 @@ fun PersonDetailScreen(
                                             Icon(
                                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_visibility_off),
                                                 contentDescription = null,
-                                                modifier = Modifier.size(IconSizeTokens.M)
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         },
                                         onClick = {
@@ -895,6 +941,11 @@ fun PersonDetailScreen(
                                             viewModel.hidePerson(personId)
                                             onBack()
                                         }
+                                    )
+
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                                     )
 
                                     DropdownMenuItem(
@@ -910,7 +961,7 @@ fun PersonDetailScreen(
                                                 imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(IconSizeTokens.M)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         },
                                         onClick = {
@@ -985,13 +1036,13 @@ fun PersonDetailScreen(
                 state = gridState,
                 columns = GridCells.Fixed(gridCols),
                 contentPadding = PaddingValues(
-                    start = SpacingTokens.XS,
-                    end = SpacingTokens.XS,
+                    start = 0.dp,
+                    end = 0.dp,
                     top = innerPadding.calculateTopPadding(),
                     bottom = innerPadding.calculateBottomPadding() + SpacingTokens.XXL + (if (isSelectionMode) 72.dp else 0.dp)
                 ),
-                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS),
-                verticalArrangement = Arrangement.spacedBy(SpacingTokens.XS),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -999,27 +1050,41 @@ fun PersonDetailScreen(
                         scaleY = livePinchScaleAnim.value
                     }
             ) {
-                // Hero Header
+                // Compact Editorial Horizontal Hero Header
                 item(span = { GridItemSpan(gridCols) }) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SpacingTokens.L, vertical = SpacingTokens.L),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                ) {
-                    Box(
+                    val photoCountText = if (mediaList.size == 1) {
+                        stringResource(R.string.photo_count_single, mediaList.size)
+                    } else {
+                        stringResource(R.string.photo_count_multiple, mediaList.size)
+                    }
+                    val folderSummary = remember(mediaList) {
+                        mediaList.asSequence()
+                            .map { it.bucketName }
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                            .take(2)
+                            .joinToString(" & ")
+                    }
+                    val subtitleText = if (folderSummary.isNotBlank()) {
+                        "$photoCountText · $folderSummary"
+                    } else {
+                        photoCountText
+                    }
+
+                    Row(
                         modifier = Modifier
-                            .size(104.dp)
-                            .clip(CircleShape)
-                            .clickable { showFeaturePhotoPicker = true },
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 4.dp,
-                            modifier = Modifier.fillMaxSize()
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(CircleShape)
+                                .clickable { showFeaturePhotoPicker = true }
                         ) {
                             val coverFile = person?.coverCropPath?.let { File(it) }
                             if (coverFile != null && coverFile.exists()) {
@@ -1027,9 +1092,7 @@ fun PersonDetailScreen(
                                     model = coverFile,
                                     contentDescription = person?.name ?: stringResource(R.string.person_fallback),
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape)
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             } else {
                                 Box(
@@ -1039,64 +1102,76 @@ fun PersonDetailScreen(
                                     if (!person?.name.isNullOrBlank()) {
                                         Text(
                                             text = person?.name!!.take(1).uppercase(),
-                                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Medium),
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     } else {
                                         Icon(
                                             imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(IconSizeTokens.XXL)
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(IconSizeTokens.XL)
                                         )
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if (!person?.name.isNullOrBlank()) {
-                        Text(
-                            text = person!!.name!!,
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                    } else {
-                        FilledTonalButton(
-                            onClick = { showNameDialog = true },
-                            shape = ShapeFull,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_edit),
-                                contentDescription = null,
-                                modifier = Modifier.size(IconSizeTokens.S)
-                            )
-                            Spacer(modifier = Modifier.width(SpacingTokens.S))
+                            if (!person?.name.isNullOrBlank()) {
+                                Text(
+                                    text = person!!.name!!,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = 21.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable { showNameDialog = true }
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showNameDialog = true }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.people_add_name),
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontSize = 20.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_edit),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+
                             Text(
-                                text = stringResource(R.string.people_add_name),
-                                style = MaterialTheme.typography.labelLarge
+                                text = subtitleText,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 13.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-
-                    Text(
-                        text = if (mediaList.size == 1) {
-                            stringResource(R.string.photo_count_single, mediaList.size)
-                        } else {
-                            stringResource(R.string.photo_count_multiple, mediaList.size)
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(SpacingTokens.S))
                 }
-            }
 
             // Media Photos
             items(
@@ -1118,7 +1193,7 @@ fun PersonDetailScreen(
                                 com.inferno.gallery.ui.components.MediaTransitionRegistry.setLaunchBounds(
                                     mediaKey = media.uriString,
                                     rect = rect,
-                                    cornerRadiusDp = 8f
+                                    cornerRadiusDp = 0f
                                 )
                             }
                             onMediaClick(media)
@@ -1132,9 +1207,21 @@ fun PersonDetailScreen(
             }
         }
 
+        val todayLabel = stringResource(R.string.today)
+        val yesterdayLabel = stringResource(R.string.yesterday)
         com.inferno.gallery.ui.components.ExpressiveScrollBar(
             gridState = gridState,
             totalItemsCount = mediaList.size + 1,
+            labelProvider = { index ->
+                val media = mediaList.getOrNull((index - 1).coerceAtLeast(0))
+                media?.let {
+                    when (val raw = com.inferno.gallery.ui.GalleryViewModel.formatGroupHeader(it.dateAdded)) {
+                        "Today" -> todayLabel
+                        "Yesterday" -> yesterdayLabel
+                        else -> raw
+                    }
+                }
+            },
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(
@@ -1159,7 +1246,10 @@ fun PersonDetailScreen(
             ) {
                 Text(
                     text = stringResource(R.string.columns_count, gridCols),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
@@ -1367,7 +1457,7 @@ private fun PersonMediaTile(
     }
 
     Surface(
-        shape = ShapeSmall,
+        shape = RectangleShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
             .aspectRatio(1f)
@@ -1378,16 +1468,6 @@ private fun PersonMediaTile(
                     onBoundsChanged(media.uriString, rect)
                 }
             }
-            .pressScale(pressedScale = 0.95f)
-            .then(
-                if (isSelected) {
-                    Modifier.border(
-                        width = 2.5.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = ShapeSmall
-                    )
-                } else Modifier
-            )
             .combinedClickable(
                 onClick = { onClick(tileRect) },
                 onLongClick = onLongClick
@@ -1405,45 +1485,52 @@ private fun PersonMediaTile(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                        .background(Color.Black.copy(alpha = 0.30f))
                 )
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.primary,
-                    border = BorderStroke(2.dp, Color.White),
+                Box(
                     modifier = Modifier
-                        .padding(6.dp)
-                        .size(24.dp)
                         .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                            contentDescription = stringResource(R.string.cd_selected),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
+                        contentDescription = stringResource(R.string.cd_selected),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
                 }
+            } else if (isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.30f))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.80f), CircleShape)
+                )
             }
 
             if (media.isVideo) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                Box(
                     modifier = Modifier
-                        .size(28.dp)
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(ShapeFull)
+                        .background(Color.Black.copy(alpha = 0.62f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                            contentDescription = stringResource(R.string.cd_video),
-                            tint = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            modifier = Modifier.size(IconSizeTokens.S)
-                        )
-                    }
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
+                        contentDescription = stringResource(R.string.cd_video),
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }

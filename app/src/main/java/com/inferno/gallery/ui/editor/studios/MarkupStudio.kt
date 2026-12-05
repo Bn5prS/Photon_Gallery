@@ -102,6 +102,10 @@ fun MarkupStudio(
     onHighlighterStrokeWidthChange: ((Float) -> Unit)? = null,
     redactStrokeWidth: Float = MarkupPalette.DEFAULT_REDACT_WIDTH,
     onRedactStrokeWidthChange: ((Float) -> Unit)? = null,
+    arrowStrokeWidth: Float = MarkupPalette.DEFAULT_ARROW_WIDTH,
+    onArrowStrokeWidthChange: ((Float) -> Unit)? = null,
+    eraserRadius: Float = MarkupPalette.DEFAULT_ERASER_RADIUS,
+    onEraserRadiusChange: ((Float) -> Unit)? = null,
     redactMode: RedactMode = RedactMode.MOSAIC,
     onRedactModeChange: ((RedactMode) -> Unit)? = null,
     selectedTextId: Long? = null,
@@ -143,6 +147,20 @@ fun MarkupStudio(
     val setRedactWidth: (Float) -> Unit = { width ->
         internalRedactWidth = width
         onRedactStrokeWidthChange?.invoke(width)
+    }
+
+    var internalArrowWidth by remember { mutableFloatStateOf(arrowStrokeWidth) }
+    val effectiveArrowWidth = if (onArrowStrokeWidthChange != null) arrowStrokeWidth else internalArrowWidth
+    val setArrowWidth: (Float) -> Unit = { width ->
+        internalArrowWidth = width
+        onArrowStrokeWidthChange?.invoke(width)
+    }
+
+    var internalEraserRadius by remember { mutableFloatStateOf(eraserRadius) }
+    val effectiveEraserRadius = if (onEraserRadiusChange != null) eraserRadius else internalEraserRadius
+    val setEraserRadius: (Float) -> Unit = { radius ->
+        internalEraserRadius = radius
+        onEraserRadiusChange?.invoke(radius)
     }
 
     var internalRedactMode by remember { mutableStateOf(redactMode) }
@@ -211,10 +229,12 @@ fun MarkupStudio(
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                // 3. Active Drawing Mode View (Pen, Highlighter, Redact)
+                // 3. Active Drawing Mode View (Pen, Highlighter, Arrow, Eraser, Redact)
                 val (currentWidth, onWidthChange, widthRange) = when (tool) {
                     MarkupTool.HIGHLIGHTER -> Triple(effectiveHighlighterWidth, setHighlighterWidth, 0.020f..0.080f)
                     MarkupTool.REDACT -> Triple(effectiveRedactWidth, setRedactWidth, 0.020f..0.090f)
+                    MarkupTool.ARROW -> Triple(effectiveArrowWidth, setArrowWidth, 0.006f..0.032f)
+                    MarkupTool.ERASER -> Triple(effectiveEraserRadius, setEraserRadius, 0.020f..0.090f)
                     else -> Triple(effectivePenWidth, setPenWidth, 0.004f..0.030f)
                 }
 
@@ -257,24 +277,26 @@ private fun MarkupCarouselView(
     val tools = listOf(
         MarkupToolTileData(MarkupTool.PEN, R.string.editor_markup_pen, R.drawable.ic_ms_thin_edit),
         MarkupToolTileData(MarkupTool.HIGHLIGHTER, R.string.editor_markup_highlighter, R.drawable.ic_ms_thin_auto_fix_high),
+        MarkupToolTileData(MarkupTool.ARROW, R.string.editor_markup_arrow, R.drawable.ic_ms_thin_north_west),
         MarkupToolTileData(MarkupTool.REDACT, R.string.editor_markup_redact, R.drawable.ic_ms_thin_visibility_off),
+        MarkupToolTileData(MarkupTool.ERASER, R.string.editor_markup_eraser, R.drawable.ic_ms_thin_ink_eraser),
         MarkupToolTileData(MarkupTool.TEXT, R.string.editor_markup_text, R.drawable.ic_ms_thin_text_fields)
     )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        for (item in tools) {
+        items(tools, key = { it.tool.name }) { item ->
             val isModified = when (item.tool) {
                 MarkupTool.PEN -> markupState.strokes.any { it.tool == MarkupTool.PEN }
                 MarkupTool.HIGHLIGHTER -> markupState.strokes.any { it.tool == MarkupTool.HIGHLIGHTER }
+                MarkupTool.ARROW -> markupState.strokes.any { it.tool == MarkupTool.ARROW }
                 MarkupTool.REDACT -> markupState.strokes.any { it.tool == MarkupTool.REDACT }
                 MarkupTool.TEXT -> markupState.texts.isNotEmpty()
-                else -> false
+                MarkupTool.ERASER -> false
             }
 
             MarkupSquircleItem(
@@ -298,9 +320,8 @@ private data class MarkupToolTileData(
 
 /**
  * Individual squircle button with expressive styling:
- * - Label on top (e.g. "Pen", "Redact")
- * - Rounded squircle container with centered icon
- * - Active dot indicator underneath when modified
+ * - Rounded squircle container with centered icon and corner dot indicator
+ * - Bottom label aligned consistently with other editor studios
  */
 @Composable
 private fun MarkupSquircleItem(
@@ -325,61 +346,56 @@ private fun MarkupSquircleItem(
     val textColor = if (isModified) {
         MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Column(
         modifier = modifier
-            .width(68.dp)
+            .width(66.dp)
             .pressScale()
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
         Surface(
             modifier = Modifier.size(56.dp),
             shape = RoundedCornerShape(18.dp),
-            color = containerColor,
-            tonalElevation = if (isModified) 4.dp else 1.dp
+            color = containerColor
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 Icon(
                     painter = painterResource(id = iconRes),
                     contentDescription = label,
                     tint = iconColor,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(22.dp)
                 )
+                if (isModified) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 6.dp, bottom = 6.dp)
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
             }
         }
 
-        Box(
-            modifier = Modifier
-                .height(6.dp)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isModified) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -470,8 +486,8 @@ private fun ActiveDrawingModeView(
             range = strokeWidthRange,
             activeColor = when {
                 activeTool == MarkupTool.REDACT && redactMode == RedactMode.BLACKOUT -> Color.Black
-                activeTool == MarkupTool.REDACT && redactMode == RedactMode.BLUR -> MaterialTheme.colorScheme.primary
                 activeTool == MarkupTool.REDACT -> MaterialTheme.colorScheme.primary
+                activeTool == MarkupTool.ERASER -> MaterialTheme.colorScheme.secondary
                 activeTool == MarkupTool.HIGHLIGHTER -> selectedColor.copy(alpha = 0.65f)
                 else -> selectedColor
             },
@@ -480,7 +496,7 @@ private fun ActiveDrawingModeView(
                 .height(44.dp)
         )
 
-        // ── 3. Color Swatches Row (White, Black, Coral/Red, Green, Blue, Yellow, Orange, Purple) ──
+        // ── 3. Color Swatches or Eraser/Redact Guidance Row ──
         val palette = remember {
             listOf(
                 Color(0xFFFFFFFF), // White
@@ -494,7 +510,41 @@ private fun ActiveDrawingModeView(
             )
         }
 
-        if (activeTool != MarkupTool.REDACT) {
+        if (activeTool == MarkupTool.ERASER) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val eraserSizes = listOf(
+                    stringResource(R.string.markup_size_small) to 0.025f,
+                    stringResource(R.string.markup_size_medium) to 0.045f,
+                    stringResource(R.string.markup_size_large) to 0.080f
+                )
+                for ((sizeLabel, sizeVal) in eraserSizes) {
+                    val isSizeSelected = kotlin.math.abs(currentStrokeWidth - sizeVal) < 0.008f
+                    Surface(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onStrokeWidthChange(sizeVal)
+                        },
+                        shape = ShapeFull,
+                        color = if (isSizeSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (isSizeSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Text(
+                            text = sizeLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        } else if (activeTool != MarkupTool.REDACT) {
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()

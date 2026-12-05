@@ -295,10 +295,13 @@ fun StitchScreen(
 
     // ── Gallery media for Add-more picker ──────────────────────────────────
     val database = remember { DatabaseProvider.getDatabase(context) }
+    val settingsRepo = remember { com.inferno.gallery.data.SettingsRepository.getInstance(context) }
     val allMediaList by remember { database.mediaDao().observeAllMedia() }
         .collectAsState(initial = emptyList())
-    val imageMedia = remember(allMediaList) {
-        allMediaList.filter { !it.isVideo && it.bucketName != "Trash" }
+    val excludedFolders by remember { settingsRepo.excludedFoldersFlow }
+        .collectAsState(initial = emptySet())
+    val imageMedia = remember(allMediaList, excludedFolders) {
+        allMediaList.filter { !it.isVideo && it.bucketName != "Trash" && it.bucketName !in excludedFolders }
     }
 
     BackHandler {
@@ -314,7 +317,7 @@ fun StitchScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ── Top Studio Bar (Matches PhotonEditorScreen & CollageScreen) ──
@@ -491,7 +494,9 @@ fun StitchScreen(
                             )
                             Text(
                                 text = stringResource(R.string.action_export),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -681,11 +686,11 @@ fun StitchScreen(
                 }
             }
 
-            // ── Bottom Studio Deck + Google Photos Pitch-Black Tab Dock ─
+            // ── Bottom Studio Deck + M3 Expressive Darkroom Tab Dock ─
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .navigationBarsPadding()
             ) {
                 AnimatedContent(
@@ -802,7 +807,6 @@ fun StitchScreen(
                                             },
                                             shape = RoundedCornerShape(20.dp),
                                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                                             modifier = Modifier.width(104.dp).height(104.dp)
                                         ) {
                                             Column(
@@ -1166,17 +1170,12 @@ fun StitchScreen(
                         items(StitchStudioTab.entries) { tab ->
                             val isSelected = tab == activeTab
                             val containerColor by animateColorAsState(
-                                targetValue = if (isSelected) Color(0xFF1C191D) else Color.Transparent,
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                                 animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                                 label = "stitchTabBg"
                             )
-                            val borderColor by animateColorAsState(
-                                targetValue = if (isSelected) MaterialTheme.colorScheme.outline else Color.Transparent,
-                                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                                label = "stitchTabBorder"
-                            )
                             val contentColor by animateColorAsState(
-                                targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                                 label = "stitchTabFg"
                             )
@@ -1187,8 +1186,7 @@ fun StitchScreen(
                                     activeTab = tab
                                 },
                                 shape = CircleShape,
-                                color = containerColor,
-                                border = if (isSelected) BorderStroke(1.dp, borderColor) else null
+                                color = containerColor
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1204,10 +1202,11 @@ fun StitchScreen(
                                     Text(
                                         text = stringResource(tab.labelRes),
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                         ),
                                         color = contentColor,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }

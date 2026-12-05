@@ -86,7 +86,7 @@ fun EditorRulerSlider(
     val view = LocalView.current
     val density = LocalDensity.current
     val isNonDefault = abs(value - defaultValue) > (step * 0.4f)
-    val containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     // Tick spacing in pixels
     val tickSpacingPx = with(density) { 10.dp.toPx() }
@@ -95,7 +95,7 @@ fun EditorRulerSlider(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Optional Title (e.g. "Vignette", "Playa", "Straighten")
         if (title != null) {
@@ -112,14 +112,9 @@ fun EditorRulerSlider(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(60.dp),
+                .height(52.dp),
             shape = CircleShape,
-            color = containerColor,
-            border = androidx.compose.foundation.BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
-            ),
-            tonalElevation = 2.dp
+            color = containerColor
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

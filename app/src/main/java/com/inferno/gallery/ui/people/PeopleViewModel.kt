@@ -16,12 +16,9 @@ import android.graphics.Rect
 import android.net.Uri
 import android.util.Log
 import com.inferno.gallery.data.ai.FaceScanHelper
+import com.inferno.gallery.data.ai.YuNetFaceDetector
 import java.io.File
 import java.io.FileOutputStream
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.Face
-import com.google.mlkit.vision.face.FaceDetection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -344,21 +341,26 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
                         (face.bboxBottom * sampledBitmap.height).toInt().coerceIn(0, sampledBitmap.height)
                     )
                 } else {
-                    // Try face detector as fallback
-                    val detector = FaceDetection.getClient(FaceScanHelper.createDetectorOptions())
+                    // Try YuNet ONNX face detector as fallback
                     try {
-                        val inputImage = InputImage.fromBitmap(sampledBitmap, 0)
-                        val detectedFaces: List<Face> = Tasks.await(detector.process(inputImage))
+                        val detectedFaces = YuNetFaceDetector.getInstance(context).detect(sampledBitmap)
                         if (detectedFaces.isNotEmpty()) {
-                            val bestFace = detectedFaces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
-                            bestFace?.boundingBox ?: Rect(0, 0, sampledBitmap.width, sampledBitmap.height)
+                            val bestFace = detectedFaces.maxByOrNull { it.box.area }
+                            if (bestFace != null) {
+                                Rect(
+                                    bestFace.box.left.toInt().coerceIn(0, sampledBitmap.width),
+                                    bestFace.box.top.toInt().coerceIn(0, sampledBitmap.height),
+                                    bestFace.box.right.toInt().coerceIn(0, sampledBitmap.width),
+                                    bestFace.box.bottom.toInt().coerceIn(0, sampledBitmap.height)
+                                )
+                            } else {
+                                Rect(0, 0, sampledBitmap.width, sampledBitmap.height)
+                            }
                         } else {
                             Rect(0, 0, sampledBitmap.width, sampledBitmap.height)
                         }
                     } catch (_: Exception) {
                         Rect(0, 0, sampledBitmap.width, sampledBitmap.height)
-                    } finally {
-                        detector.close()
                     }
                 }
 

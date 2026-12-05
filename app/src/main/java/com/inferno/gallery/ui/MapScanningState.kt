@@ -107,26 +107,26 @@ fun GpsScanningAnimation(
             ) {
                 // Scanning progress indicator container
                 Surface(
-                    shape = ExpressiveShapes.Clover8Leaf,
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(96.dp)
+                    modifier = Modifier.size(84.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         androidx.compose.material3.ContainedLoadingIndicator(
-                            modifier = Modifier.size(60.dp),
+                            modifier = Modifier.size(52.dp),
                             indicatorColor = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(22.dp))
 
                 Text(
                     stringResource(R.string.map_scanning_gps),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
@@ -135,7 +135,7 @@ fun GpsScanningAnimation(
                 if (total > 0) {
                     Text(
                         stringResource(R.string.map_scanning_progress, processed, total),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(20.dp))
@@ -187,7 +187,7 @@ fun NoGeotaggedPhotosState(onBackClick: () -> Unit) {
                 icon = ImageVector.vectorResource(R.drawable.ic_ms_location_on),
                 title = stringResource(R.string.map_no_location_title),
                 subtitle = stringResource(R.string.map_no_location_desc),
-                shape = ExpressiveShapes.Cookie12Sided
+                shape = RoundedCornerShape(24.dp)
             )
         }
     }
