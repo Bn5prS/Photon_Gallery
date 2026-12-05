@@ -1,17 +1,20 @@
-# Release Notes — v4.3.1
+# Release Notes — v4.4.0
 
-### Improvements & Localization
-* **Full-Screen Photo Stack UI**: Simplified the viewer stack bar to a mini-thumbnail strip with a menu button opening **Keep as best shot**, **Remove from stack**, **Unstack all**, and **Keep this, delete rest**.
-* **Italian Translations for v4.3.0 (#62)**: Added Italian translations for People matches, Photo Stacks, and Video Trimmer (thanks to @Hanamichi27).
+### What's New
+* **Replaced Google ML Kit with PaddleOCR v5 (#55)**: Select and copy text directly inside the full-screen photo viewer without depending on Google Play Services.
+* **Search Match Spotlight**: Opening a photo from text search briefly dims the rest of the image so the highlighted words stand out immediately.
+* **New Face & Video Scanning**: Upgraded face detection to YuNet for better small-face detection in group shots and sparse video frame scanning.
+* **One-Tap Empty Trash (#70)**: Added an Empty Trash button with confirmation right inside the Trash view.
+* **Redesigned People & Places**: Updated People and Places from carousels to cleaner cards to reduce visual fatigue.
+* **Simplified & Traditional Chinese + Italian**: Added full Simplified Chinese and Traditional Chinese translations, completed Italian strings (#67), and clarified how excluded folders behave in search (#68).
 
 ---
 
 ### Bug Fixes
-* **KDE Connect & System Share Compatibility (#61)**: Fixed share intent `ClipData` MIME metadata, normalized MediaStore URIs, manifest `<queries>` entries, and chooser intent flags so sharing photos and videos works reliably with KDE Connect and other share targets.
-* **Photo Stack Multi-Photo Deletion & Warning**: Fixed deleting or trashing a selected Photo Stack from the timeline so all photos in the stack are removed together in one step instead of one shot at a time, with a clear stack warning inside the confirmation dialog.
-* **RAW / DNG Image Orientation**: Fixed portrait camera RAW photos (`.dng`, `.cr2`, `.cr3`, `.nef`, `.arw`, `.orf`, `.raf`, `.rw2`) appearing rotated sideways in both grid cells and the full-screen viewer by applying EXIF and MediaStore orientation consistently without double-rotating.
-* **Video Trimmer Compact Row Layout**: Added flex/ellipsis protection to the Video Trimmer action chips so longer translated labels never push the mute button off-screen on narrow displays.
-* **Android Lint & CI Stability**: Fixed pre-existing Lint errors (`RuntimeShader` API 33 guard, Compose `LocalResources`/`LocalLocale` usage, and Media3 `@UnstableApi` opt-in) and configured incomplete community translations as Lint warnings.
+* **Video Playback & Long Screenshot Zoom Crashes (#58, #72, #73)**: Fixed ONNX session concurrency crashes while playing videos and crash bugs when zooming into long screenshots.
+* **Vault & Excluded Folder Privacy (#74)**: Kept hidden and locked items out of Places, Documents, People, Picker, Collage, Stitch, and Cleanup stats.
+* **Trash Auto-Cleanup Timing (#74)**: Fixed Trash retention so items expire based on when you trashed them rather than when the photo was originally taken.
+* **Navigation, EXIF Stripping & Stability (#71, #75)**: Fixed special-character album route crashes, large-gallery query limits, EXIF strip fallbacks when sharing, Collections Cleanup text clipping, zero-photo ghost person clusters, and background indexing stalls.
 
 ---
 

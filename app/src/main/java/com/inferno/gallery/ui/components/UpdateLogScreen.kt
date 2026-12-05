@@ -59,6 +59,41 @@ data class UpdateLogEntry(
 
 val UpdateLogEntries = listOf(
     UpdateLogEntry(
+        versionName = "4.4.0",
+        buildCode = 18,
+        date = "Dec 4, 2026",
+        changes = listOf(
+            "Replaced Google ML Kit with PaddleOCR v5 for live viewer text selection (#55)",
+            "Search match spotlight briefly dims the image to highlight matched words",
+            "Upgraded face detection to YuNet with group-shot tiling & video scanning",
+            "One-tap Empty Trash button with confirmation (#70)",
+            "Updated People and Places from carousels to cleaner cards",
+            "Simplified & Traditional Chinese translations, Italian updates (#67), and search folder clarity (#68)",
+            "Fixed video playback & long-screenshot zoom crashes (#58, #72, #73)",
+            "Fixed Vault & excluded folder leaks, Trash expiry timing, and worker stability (#71, #74, #75)"
+        )
+    ),
+    UpdateLogEntry(
+        versionName = "4.3.1",
+        buildCode = 17,
+        date = "Nov 24, 2026",
+        changes = listOf(
+            "Simplified viewer Photo Stack bar with menu actions",
+            "Fixed KDE Connect & system share compatibility (#61)",
+            "Fixed Photo Stack multi-photo deletion and RAW/DNG orientation"
+        )
+    ),
+    UpdateLogEntry(
+        versionName = "4.3.0",
+        buildCode = 16,
+        date = "Nov 23, 2026",
+        changes = listOf(
+            "Video Trimmer & Frame Extractor in media viewer (#52)",
+            "Photo Stacks grouping and Smart Clean Up duplicate cleaner (#51)",
+            "Combined Timeline Search & metadata filter bar (#53)"
+        )
+    ),
+    UpdateLogEntry(
         versionName = "4.2.0",
         buildCode = 14,
         date = "Nov 18, 2026",
