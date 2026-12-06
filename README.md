@@ -9,8 +9,8 @@
 <br/>
 
 <p align="center">
-  <a href="https://github.com/Bn5prS/Photon_Gallery/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-stars.svg"><img src="assets/readme/light/badge-stars.svg" alt="133 Stars" height="32"></picture></a>
-  <a href="https://github.com/Bn5prS/Photon_Gallery/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-downloads.svg"><img src="assets/readme/light/badge-downloads.svg" alt="9.4K+ Downloads" height="32"></picture></a>
+  <a href="https://github.com/Bn5prS/Photon_Gallery/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-stars.svg"><img src="assets/readme/light/badge-stars.svg" alt="134 Stars" height="32"></picture></a>
+  <a href="https://github.com/Bn5prS/Photon_Gallery/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-downloads.svg"><img src="assets/readme/light/badge-downloads.svg" alt="9.6K+ Downloads" height="32"></picture></a>
   <a href="https://github.com/Bn5prS/Photon_Gallery/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-version.svg"><img src="assets/readme/light/badge-version.svg" alt="v4.4.1" height="32"></picture></a>
   <a href="https://developer.android.com/about/versions/12"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-android.svg"><img src="assets/readme/light/badge-android.svg" alt="Android 12+" height="32"></picture></a>
   <a href="https://kotlinlang.org"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-kotlin.svg"><img src="assets/readme/light/badge-kotlin.svg" alt="Kotlin 2.2" height="32"></picture></a>
