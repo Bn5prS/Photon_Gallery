@@ -296,6 +296,7 @@ class SmartSearchEngine(private val context: Context) {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
             setIntraOpNumThreads(intraOpThreads)
+            setInterOpNumThreads(1)
             // Disable busy-wait spinning on mobile big.LITTLE CPUs to reduce thermal throttling & battery drain
             addConfigEntry("session.intra_op.allow_spinning", "0")
         }
@@ -338,8 +339,8 @@ class SmartSearchEngine(private val context: Context) {
     private fun createTextSession(): OrtSession {
         val environment = ensurePrerequisites()
         ensureTokenizerLoaded()
-        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
-        val threads = cores.coerceIn(2, 4)
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val threads = cores.coerceIn(1, 2)
         val textFile = File(modelDirFile, TEXT_MODEL_NAME)
         return createCpuSessionOptions(threads).use { textOptions ->
             environment.createSession(textFile.absolutePath, textOptions)
@@ -350,9 +351,9 @@ class SmartSearchEngine(private val context: Context) {
 
     private fun createVisionSession(): OrtSession {
         val environment = ensurePrerequisites()
-        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
-        // Use half the logical cores (2..4) during background indexing to avoid UI starvation & thermal throttling
-        val threads = (cores / 2).coerceIn(2, 4)
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        // Cap to 2 CPU threads during background indexing to prevent thermal throttling & battery drain
+        val threads = cores.coerceIn(1, 2)
         val visionFile = File(modelDirFile, VISION_MODEL_NAME)
         return createCpuSessionOptions(threads).use { visionOptions ->
             environment.createSession(visionFile.absolutePath, visionOptions)
