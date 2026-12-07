@@ -1065,32 +1065,26 @@ private class NativePhotonAdapter(
                     imageLoader = imageLoader,
                     colorSchemeProvider = colorSchemeProvider,
                     onItemClick = { position, rect, cornerRadiusDp ->
-                        val actualPos = if (hasHeader) position - 1 else position
-                        if (actualPos in 0 until differ.currentList.size) {
-                            val item = differ.currentList[actualPos] as? NativeTimelineItem.Media
-                            if (item != null) {
-                                if (isSelectionMode) {
-                                    onToggleSelection(item)
-                                } else {
-                                    if (rect != null) {
-                                        MediaTransitionRegistry.setLaunchBounds(
-                                            mediaKey = item.uriString,
-                                            rect = rect,
-                                            cornerRadiusDp = cornerRadiusDp
-                                        )
-                                    }
-                                    onMediaClick(item)
+                        val item = getItem(position) as? NativeTimelineItem.Media
+                        if (item != null) {
+                            if (isSelectionMode) {
+                                onToggleSelection(item)
+                            } else {
+                                if (rect != null) {
+                                    MediaTransitionRegistry.setLaunchBounds(
+                                        mediaKey = item.uriString,
+                                        rect = rect,
+                                        cornerRadiusDp = cornerRadiusDp
+                                    )
                                 }
+                                onMediaClick(item)
                             }
                         }
                     },
                     onItemLongClick = { position ->
-                        val actualPos = if (hasHeader) position - 1 else position
-                        if (actualPos in 0 until differ.currentList.size) {
-                            val item = differ.currentList[actualPos] as? NativeTimelineItem.Media
-                            if (item != null) {
-                                onMediaLongClick(position, item)
-                            }
+                        val item = getItem(position) as? NativeTimelineItem.Media
+                        if (item != null) {
+                            onMediaLongClick(position, item)
                         }
                     }
                 )

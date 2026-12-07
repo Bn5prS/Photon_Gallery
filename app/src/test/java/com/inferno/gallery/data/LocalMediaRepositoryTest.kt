@@ -231,6 +231,28 @@ class LocalMediaRepositoryTest {
             LocalMediaRepository.TrashedDecision(isVideo = true, uriKind = LocalMediaRepository.TrashedUriKind.VIDEO),
             standardVideo
         )
+
+        // OEM Android 17 row reset to MEDIA_TYPE_NONE owned by Camera app without All-Files access,
+        // but still readable via images/media/<id> URI, must remain visible in Trash.
+        val unownedReadableType0 = LocalMediaRepository.decideTrashedEntry(
+            mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_NONE,
+            mimeType = "image/jpeg",
+            name = ".trashed-1-IMG_001.jpg",
+            path = "",
+            isPending = 0,
+            size = 4096L,
+            ownerPackage = "com.motorola.camera3",
+            appPackage = "com.inferno.gallery",
+            hasAllFilesAccess = false,
+            showHiddenAlbums = false,
+            isDirHidden = { false },
+            fileExistsNonEmpty = { false },
+            uriReadable = { it == LocalMediaRepository.TrashedUriKind.IMAGE }
+        )
+        assertEquals(
+            LocalMediaRepository.TrashedDecision(isVideo = false, uriKind = LocalMediaRepository.TrashedUriKind.IMAGE),
+            unownedReadableType0
+        )
     }
 
     @Test

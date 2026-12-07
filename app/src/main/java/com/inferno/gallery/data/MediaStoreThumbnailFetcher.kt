@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.MediaMetadataRetriever
@@ -78,7 +79,7 @@ class MediaStoreThumbnailFetcher(
             } catch (_: Throwable) {}
         }
 
-        // Fetch from system MediaProvider / MediaMetadataRetriever under concurrency limit
+        // Fetch from direct ImageDecoder / MediaProvider / MediaMetadataRetriever under concurrency limit
         var isFromSystem = false
         val bitmap: Bitmap? = try {
             if (effectiveUri.scheme == "file") {
@@ -88,7 +89,8 @@ class MediaStoreThumbnailFetcher(
                     if (com.inferno.gallery.data.decoder.RawImageHelper.isRawUri(context, effectiveUri)) {
                         com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
                     } else {
-                        decodeDownsampledBitmap(context, effectiveUri, targetDim, preserveFullAspect)
+                        decodeSharpImageThumbnail(context, effectiveUri, targetDim, preserveFullAspect)
+                            ?: decodeDownsampledBitmap(context, effectiveUri, targetDim, preserveFullAspect)
                     }
                 }
             } else if (isVideo) {
@@ -121,33 +123,44 @@ class MediaStoreThumbnailFetcher(
                     com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
                 }
             } else {
-                var tempBitmap: Bitmap? = mediaProviderSemaphore.withPermit {
-                    coroutineContext.ensureActive()
-                    try {
-                        context.contentResolver.loadThumbnail(effectiveUri, targetSize, signal)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: android.os.OperationCanceledException) {
-                        null
-                    } catch (_: Throwable) {
-                        null
+                // For 2-4 column grids (targetDim >= 256), decode directly via ImageDecoder so
+                // MediaProvider never returns blurry 160-240px EXIF previews. Dense 5-8 column
+                // mini-grids stay on the fast MediaProvider loadThumbnail path.
+                var tempBitmap: Bitmap? = if (targetDim >= 256) {
+                    mediaProviderSemaphore.withPermit {
+                        coroutineContext.ensureActive()
+                        decodeSharpImageThumbnail(context, effectiveUri, targetDim, preserveFullAspect)
                     }
+                } else {
+                    null
                 }
-                if (tempBitmap != null) {
-                    isFromSystem = true
-                    // Android's MediaProvider scales long screenshots (e.g. 1080x26359) against their
-                    // longest edge, yielding blurry slivers like 21x512. Upgrade those via region decode.
-                    if (!preserveFullAspect && isUnderResolvedExtremeAspect(tempBitmap.width, tempBitmap.height, targetDim)) {
-                        val sharpCrop = mediaProviderSemaphore.withPermit {
-                            coroutineContext.ensureActive()
-                            decodeExtremeAspectRegionThumbnail(context, effectiveUri, targetDim)
+                if (tempBitmap == null && !signal.isCanceled) {
+                    tempBitmap = mediaProviderSemaphore.withPermit {
+                        coroutineContext.ensureActive()
+                        try {
+                            context.contentResolver.loadThumbnail(effectiveUri, targetSize, signal)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: android.os.OperationCanceledException) {
+                            null
+                        } catch (_: Throwable) {
+                            null
                         }
-                        if (sharpCrop != null) {
-                            if (tempBitmap.config != Bitmap.Config.HARDWARE && tempBitmap != sharpCrop) {
-                                tempBitmap.recycle()
+                    }
+                    if (tempBitmap != null) {
+                        isFromSystem = true
+                        if (!preserveFullAspect && isUnderResolvedExtremeAspect(tempBitmap.width, tempBitmap.height, targetDim)) {
+                            val sharpCrop = mediaProviderSemaphore.withPermit {
+                                coroutineContext.ensureActive()
+                                decodeExtremeAspectRegionThumbnail(context, effectiveUri, targetDim)
                             }
-                            tempBitmap = sharpCrop
-                            isFromSystem = false
+                            if (sharpCrop != null) {
+                                if (tempBitmap.config != Bitmap.Config.HARDWARE && tempBitmap != sharpCrop) {
+                                    tempBitmap.recycle()
+                                }
+                                tempBitmap = sharpCrop
+                                isFromSystem = false
+                            }
                         }
                     }
                 }
@@ -223,6 +236,42 @@ class MediaStoreThumbnailFetcher(
             bitmap
         }
     }
+
+    private fun decodeSharpImageThumbnail(
+        context: Context,
+        uri: Uri,
+        targetDim: Int,
+        preserveFullAspect: Boolean
+    ): Bitmap? {
+        return try {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            var handledExtremeAspect = false
+            val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_HARDWARE
+                val srcW = info.size.width
+                val srcH = info.size.height
+                if (srcW > 0 && srcH > 0) {
+                    val minSide = minOf(srcW, srcH)
+                    val maxSide = maxOf(srcW, srcH)
+                    if (!preserveFullAspect && minSide >= targetDim && maxSide.toFloat() / minSide.toFloat() >= 2.5f) {
+                        handledExtremeAspect = true
+                        throw AbortExtremeAspectDecode()
+                    }
+                    val target = computeImageDecoderTargetSize(srcW, srcH, targetDim)
+                    decoder.setTargetSize(target.first, target.second)
+                }
+            }
+            if (handledExtremeAspect) null else decoded
+        } catch (_: AbortExtremeAspectDecode) {
+            decodeExtremeAspectRegionThumbnail(context, uri, targetDim)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private class AbortExtremeAspectDecode : RuntimeException()
 
     private fun decodeDownsampledBitmap(
         context: Context,
@@ -394,6 +443,25 @@ class MediaStoreThumbnailFetcher(
          * aspect ratio even for ultra-tall screenshots or ultra-wide panoramas.
          */
         val EXTRA_PRESERVE_FULL_ASPECT = Extras.Key(default = false)
+
+        internal fun computeImageDecoderTargetSize(
+            srcWidth: Int,
+            srcHeight: Int,
+            targetMinSidePx: Int
+        ): Pair<Int, Int> {
+            if (srcWidth <= 0 || srcHeight <= 0 || targetMinSidePx <= 0) return Pair(1, 1)
+            val minSide = minOf(srcWidth, srcHeight)
+            val maxSide = maxOf(srcWidth, srcHeight)
+            if (minSide <= targetMinSidePx) return Pair(srcWidth, srcHeight)
+            val maxSideCap = maxOf((targetMinSidePx * 2.5f).toInt(), 768)
+            val scaleByMin = targetMinSidePx.toFloat() / minSide.toFloat()
+            val scaleByMax = maxSideCap.toFloat() / maxSide.toFloat()
+            val scale = minOf(scaleByMin, scaleByMax).coerceAtMost(1f)
+            return Pair(
+                (srcWidth * scale).toInt().coerceIn(1, srcWidth),
+                (srcHeight * scale).toInt().coerceIn(1, srcHeight)
+            )
+        }
 
         internal fun computeProviderRequestDim(targetDim: Int): Int =
             maxOf((targetDim * 1.5f).toInt(), 512).coerceAtMost(768)

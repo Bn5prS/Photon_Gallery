@@ -100,4 +100,14 @@ class MediaStoreThumbnailSizingTest {
         assertEquals(1620, rot90[2])
         assertEquals(1080, rot90[3])
     }
+
+    @Test
+    fun computeImageDecoderTargetSize_keepsShortSideSharp() {
+        // 3000x4000 3:4 portrait photo for 3-col grid (384px): short side stays 384px (384x512)
+        assertEquals(Pair(384, 512), MediaStoreThumbnailFetcher.computeImageDecoderTargetSize(3000, 4000, 384))
+        // 4000x3000 landscape photo for 4-col grid (288px): short side stays 288px (384x288)
+        assertEquals(Pair(384, 288), MediaStoreThumbnailFetcher.computeImageDecoderTargetSize(4000, 3000, 288))
+        // Small image already <= targetMinSidePx is not upscaled
+        assertEquals(Pair(240, 320), MediaStoreThumbnailFetcher.computeImageDecoderTargetSize(240, 320, 384))
+    }
 }

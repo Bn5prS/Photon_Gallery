@@ -19,9 +19,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
 import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.Cipher
@@ -64,11 +68,15 @@ class VaultRepository(
         private const val KEY_ALIAS = "photon_vault_aes_key"
         private val ENC_MAGIC = "PVENC1".toByteArray(Charsets.US_ASCII) // 6 bytes
         private val ENC_MAGIC_V2 = "PVENC2".toByteArray(Charsets.US_ASCII) // 6 bytes (DEK)
+        private val ENC_MAGIC_V3 = "PVENC3".toByteArray(Charsets.US_ASCII) // 6 bytes (Chunked 1MB GCM, DEK or KeyStore)
         private val BACKUP_MAGIC = "PVBKP1".toByteArray(Charsets.US_ASCII) // 6 bytes
+        private val BACKUP_MAGIC_V2 = "PVBKP2".toByteArray(Charsets.US_ASCII) // 6 bytes (Chunked 1MB GCM)
         private const val BACKUP_SALT_LEN = 16
         private const val BACKUP_PBKDF2_ITERATIONS = 100_000
         private const val GCM_IV_LEN = 12
         private const val GCM_TAG_BITS = 128
+        private const val FLAG_DEK: Byte = 1
+        private const val FLAG_KEYSTORE: Byte = 0
     }
 
     private fun getOrCreateAesKey(): SecretKey {
@@ -89,17 +97,12 @@ class VaultRepository(
 
     private fun writeEncrypted(input: InputStream, destFile: File) {
         val dek = VaultPersistentStorage.activeDek
-        val magic = if (dek != null) ENC_MAGIC_V2 else ENC_MAGIC
         val key = dek ?: getOrCreateAesKey()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        val iv = cipher.iv // 12 bytes
+        val keyFlag = if (dek != null) FLAG_DEK else FLAG_KEYSTORE
         destFile.outputStream().use { rawOut ->
-            rawOut.write(magic)
-            rawOut.write(iv)
-            CipherOutputStream(rawOut, cipher).use { cipherOut ->
-                input.copyTo(cipherOut)
-            }
+            rawOut.write(ENC_MAGIC_V3)
+            rawOut.write(byteArrayOf(keyFlag))
+            ChunkedGcmCodec.encryptStream(input, rawOut, key)
         }
     }
 
@@ -107,9 +110,19 @@ class VaultRepository(
         vaultFile.inputStream().use { rawIn ->
             val header = ByteArray(ENC_MAGIC.size)
             val readMagic = rawIn.read(header)
+            val isV3 = readMagic == ENC_MAGIC_V3.size && header.contentEquals(ENC_MAGIC_V3)
             val isV2 = readMagic == ENC_MAGIC_V2.size && header.contentEquals(ENC_MAGIC_V2)
             val isV1 = readMagic == ENC_MAGIC.size && header.contentEquals(ENC_MAGIC)
-            if (isV2 || isV1) {
+            if (isV3) {
+                val keyFlag = rawIn.read()
+                if (keyFlag < 0) throw EOFException("Truncated vault file header")
+                val key = if (keyFlag.toByte() == FLAG_DEK) {
+                    VaultPersistentStorage.activeDek ?: throw IllegalStateException("Private Space locked")
+                } else {
+                    getOrCreateAesKey()
+                }
+                ChunkedGcmCodec.decryptStream(rawIn, output, key)
+            } else if (isV2 || isV1) {
                 val iv = ByteArray(GCM_IV_LEN)
                 var ivRead = 0
                 while (ivRead < GCM_IV_LEN) {
@@ -749,9 +762,6 @@ class VaultRepository(
 
         val salt = ByteArray(BACKUP_SALT_LEN).apply { java.security.SecureRandom().nextBytes(this) }
         val backupKey = deriveBackupKey(password, salt)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, backupKey)
-        val iv = cipher.iv
 
         var exportedCount = 0
         val manifest = org.json.JSONArray()
@@ -760,10 +770,9 @@ class VaultRepository(
             ?: throw IllegalStateException("Could not open backup destination")
 
         rawOut.use { out ->
-            out.write(BACKUP_MAGIC)
+            out.write(BACKUP_MAGIC_V2)
             out.write(salt)
-            out.write(iv)
-            CipherOutputStream(out, cipher).use { cipherOut ->
+            ChunkedGcmCodec.encryptOutputStream(out, backupKey).use { cipherOut ->
                 java.util.zip.ZipOutputStream(cipherOut).use { zipOut ->
                     for (item in items) {
                         val vaultFile = resolveExistingVaultFile(item.vaultFileName)
@@ -815,7 +824,10 @@ class VaultRepository(
             var manifestJson: String? = null
             rawIn.use { stream ->
                 val magic = ByteArray(BACKUP_MAGIC.size)
-                if (stream.read(magic) != BACKUP_MAGIC.size || !magic.contentEquals(BACKUP_MAGIC)) {
+                val magicRead = stream.read(magic)
+                val isBackupV2 = magicRead == BACKUP_MAGIC_V2.size && magic.contentEquals(BACKUP_MAGIC_V2)
+                val isBackupV1 = magicRead == BACKUP_MAGIC.size && magic.contentEquals(BACKUP_MAGIC)
+                if (!isBackupV2 && !isBackupV1) {
                     throw IllegalArgumentException("Not a valid Private Space backup file")
                 }
 
@@ -826,23 +838,31 @@ class VaultRepository(
                     if (r <= 0) break
                     saltRead += r
                 }
-                val iv = ByteArray(GCM_IV_LEN)
-                var ivRead = 0
-                while (ivRead < GCM_IV_LEN) {
-                    val r = stream.read(iv, ivRead, GCM_IV_LEN - ivRead)
-                    if (r <= 0) break
-                    ivRead += r
-                }
-                if (saltRead != BACKUP_SALT_LEN || ivRead != GCM_IV_LEN) {
+                if (saltRead != BACKUP_SALT_LEN) {
                     throw IllegalArgumentException("Backup file is incomplete")
                 }
 
                 val backupKey = deriveBackupKey(password, salt)
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, backupKey, GCMParameterSpec(GCM_TAG_BITS, iv))
+                val cipherInStream: InputStream = if (isBackupV2) {
+                    ChunkedGcmCodec.decryptInputStream(stream, backupKey)
+                } else {
+                    val iv = ByteArray(GCM_IV_LEN)
+                    var ivRead = 0
+                    while (ivRead < GCM_IV_LEN) {
+                        val r = stream.read(iv, ivRead, GCM_IV_LEN - ivRead)
+                        if (r <= 0) break
+                        ivRead += r
+                    }
+                    if (ivRead != GCM_IV_LEN) {
+                        throw IllegalArgumentException("Backup file is incomplete")
+                    }
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(Cipher.DECRYPT_MODE, backupKey, GCMParameterSpec(GCM_TAG_BITS, iv))
+                    CipherInputStream(stream, cipher)
+                }
 
                 try {
-                    CipherInputStream(stream, cipher).use { cipherIn ->
+                    cipherInStream.use { cipherIn ->
                         java.util.zip.ZipInputStream(cipherIn).use { zipIn ->
                             val tempCanonical = tempDir.canonicalPath + File.separator
                             var entry = zipIn.nextEntry
@@ -927,4 +947,166 @@ class VaultRepository(
             tempDir.deleteRecursively()
         }
     }
+}
+
+/**
+ * Streams AES-256-GCM encryption/decryption in bounded 1 MiB authenticated chunks so
+ * Conscrypt's OpenSSLAeadCipher never buffers entire multi-hundred-MB videos in heap.
+ *
+ * Frame layout: `[int32 cipherLen][12-byte chunkIv][cipherBytes] ... [int32 0]`
+ * with `int64 chunkIndex` bound as GCM AAD to prevent chunk reordering or truncation.
+ */
+internal object ChunkedGcmCodec {
+    const val CHUNK_SIZE = 1024 * 1024 // 1 MiB
+    private const val GCM_IV_LEN = 12
+    private const val GCM_TAG_BITS = 128
+    private const val MAX_CIPHER_CHUNK = CHUNK_SIZE + 64
+
+    private fun aadForChunk(index: Long): ByteArray =
+        ByteBuffer.allocate(8).putLong(index).array()
+
+    fun encryptStream(input: InputStream, rawOut: OutputStream, key: SecretKey) {
+        val dataOut = DataOutputStream(rawOut)
+        val plainBuf = ByteArray(CHUNK_SIZE)
+        var chunkIndex = 0L
+        while (true) {
+            var filled = 0
+            while (filled < CHUNK_SIZE) {
+                val read = input.read(plainBuf, filled, CHUNK_SIZE - filled)
+                if (read <= 0) break
+                filled += read
+            }
+            if (filled == 0) break
+
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            cipher.updateAAD(aadForChunk(chunkIndex))
+            val iv = cipher.iv
+            val cipherBytes = cipher.doFinal(plainBuf, 0, filled)
+            dataOut.writeInt(cipherBytes.size)
+            dataOut.write(iv)
+            dataOut.write(cipherBytes)
+            chunkIndex++
+        }
+        dataOut.writeInt(0)
+        dataOut.flush()
+    }
+
+    fun decryptStream(rawIn: InputStream, output: OutputStream, key: SecretKey) {
+        val dataIn = DataInputStream(rawIn)
+        var chunkIndex = 0L
+        while (true) {
+            val cipherLen = dataIn.readInt()
+            if (cipherLen == 0) break
+            require(cipherLen in 1..MAX_CIPHER_CHUNK) { "Corrupt vault chunk length: $cipherLen" }
+            val iv = ByteArray(GCM_IV_LEN)
+            dataIn.readFully(iv)
+            val cipherBytes = ByteArray(cipherLen)
+            dataIn.readFully(cipherBytes)
+
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(aadForChunk(chunkIndex))
+            val plain = cipher.doFinal(cipherBytes)
+            output.write(plain)
+            chunkIndex++
+        }
+    }
+
+    fun encryptOutputStream(rawOut: OutputStream, key: SecretKey): OutputStream =
+        object : OutputStream() {
+            private val dataOut = DataOutputStream(rawOut)
+            private val buf = ByteArray(CHUNK_SIZE)
+            private var pos = 0
+            private var chunkIndex = 0L
+            private var closed = false
+
+            private fun flushChunk() {
+                if (pos == 0) return
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key)
+                cipher.updateAAD(aadForChunk(chunkIndex))
+                val iv = cipher.iv
+                val cipherBytes = cipher.doFinal(buf, 0, pos)
+                dataOut.writeInt(cipherBytes.size)
+                dataOut.write(iv)
+                dataOut.write(cipherBytes)
+                pos = 0
+                chunkIndex++
+            }
+
+            override fun write(b: Int) {
+                buf[pos++] = b.toByte()
+                if (pos == CHUNK_SIZE) flushChunk()
+            }
+
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                var o = off
+                var rem = len
+                while (rem > 0) {
+                    val space = CHUNK_SIZE - pos
+                    val take = minOf(rem, space)
+                    System.arraycopy(b, o, buf, pos, take)
+                    pos += take
+                    o += take
+                    rem -= take
+                    if (pos == CHUNK_SIZE) flushChunk()
+                }
+            }
+
+            override fun close() {
+                if (closed) return
+                closed = true
+                flushChunk()
+                dataOut.writeInt(0)
+                dataOut.flush()
+            }
+        }
+
+    fun decryptInputStream(rawIn: InputStream, key: SecretKey): InputStream =
+        object : InputStream() {
+            private val dataIn = DataInputStream(rawIn)
+            private var currentPlain: ByteArray = ByteArray(0)
+            private var currentPos = 0
+            private var chunkIndex = 0L
+            private var eof = false
+
+            private fun ensureChunk(): Boolean {
+                if (currentPos < currentPlain.size) return true
+                if (eof) return false
+                val cipherLen = dataIn.readInt()
+                if (cipherLen == 0) {
+                    eof = true
+                    return false
+                }
+                require(cipherLen in 1..MAX_CIPHER_CHUNK) { "Corrupt backup chunk length: $cipherLen" }
+                val iv = ByteArray(GCM_IV_LEN)
+                dataIn.readFully(iv)
+                val cipherBytes = ByteArray(cipherLen)
+                dataIn.readFully(cipherBytes)
+
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+                cipher.updateAAD(aadForChunk(chunkIndex))
+                currentPlain = cipher.doFinal(cipherBytes)
+                currentPos = 0
+                chunkIndex++
+                return currentPlain.isNotEmpty() || ensureChunk()
+            }
+
+            override fun read(): Int {
+                if (!ensureChunk()) return -1
+                return currentPlain[currentPos++].toInt() and 0xFF
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (len == 0) return 0
+                if (!ensureChunk()) return -1
+                val avail = currentPlain.size - currentPos
+                val take = minOf(len, avail)
+                System.arraycopy(currentPlain, currentPos, b, off, take)
+                currentPos += take
+                return take
+            }
+        }
 }
