@@ -584,7 +584,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         }
 
         if (newPhotosCount > 0) {
-            val geocodeRequest = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
+            val geocodeRequest = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
+                .setConstraints(ReverseGeocodeWorker.buildConstraints())
+                .build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 "ReverseGeocodeWorker",
                 ExistingWorkPolicy.KEEP,

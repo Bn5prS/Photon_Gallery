@@ -23,20 +23,35 @@ class ReverseGeocodeWorker(
 
     companion object {
         private const val TAG = "ReverseGeocodeWorker"
+        private const val NO_GPS_PREFS = "reverse_geocode_no_gps_checked"
+
+        fun buildConstraints(): androidx.work.Constraints = androidx.work.Constraints.Builder()
+            .setRequiresBatteryNotLow(true)
+            .setRequiredNetworkType(androidx.work.NetworkType.UNMETERED)
+            .build()
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+        } catch (_: Throwable) {}
         val database = DatabaseProvider.getDatabase(applicationContext)
         val mediaDao = database.mediaDao()
         val placesDao = database.placesDao()
 
         try {
-            // STEP 1: Scan EXIF GPS metadata for any images in core_media that haven't been checked yet
-            val needsGps = mediaDao.getMediaNeedingGps()
+            // STEP 1: Scan EXIF GPS metadata for any local images in core_media that haven't been checked yet
+            val noGpsPrefs = applicationContext.getSharedPreferences(NO_GPS_PREFS, Context.MODE_PRIVATE)
+            val checkedNoGps = noGpsPrefs.all
+            val needsGps = mediaDao.getMediaNeedingGps().filter { entity ->
+                (checkedNoGps[entity.id.toString()] as? Number)?.toLong() != entity.dateModified
+            }
             if (needsGps.isNotEmpty()) {
-                Log.d(TAG, "Scanning EXIF GPS for ${needsGps.size} unindexed photos...")
+                Log.d(TAG, "Scanning EXIF GPS for ${needsGps.size} unindexed local photos...")
                 val batchSize = 100
+                val newlyCheckedNoGps = mutableListOf<Pair<Long, Long>>()
                 for (batch in needsGps.chunked(batchSize)) {
+                    if (isStopped) break
                     val updates = batch.mapNotNull { entity ->
                         try {
                             val file = if (entity.filePath.isNotEmpty()) File(entity.filePath) else null
@@ -45,15 +60,32 @@ class ReverseGeocodeWorker(
                                 val latLong = exif.latLong
                                 if (latLong != null && latLong.size >= 2 && (latLong[0] != 0.0 || latLong[1] != 0.0)) {
                                     entity.copy(latitude = latLong[0], longitude = latLong[1])
-                                } else null
-                            } else null
-                        } catch (_: Exception) { null }
+                                } else {
+                                    newlyCheckedNoGps.add(entity.id to entity.dateModified)
+                                    null
+                                }
+                            } else {
+                                newlyCheckedNoGps.add(entity.id to entity.dateModified)
+                                null
+                            }
+                        } catch (_: Exception) {
+                            newlyCheckedNoGps.add(entity.id to entity.dateModified)
+                            null
+                        }
                     }
                     if (updates.isNotEmpty()) {
                         mediaDao.insertAll(updates)
                     }
                 }
+                if (newlyCheckedNoGps.isNotEmpty()) {
+                    noGpsPrefs.edit().apply {
+                        for ((id, mod) in newlyCheckedNoGps) {
+                            putLong(id.toString(), mod)
+                        }
+                    }.apply()
+                }
             }
+            if (isStopped) return@withContext Result.retry()
 
             // STEP 2: Now find all geotagged photos that haven't been reverse-geocoded into place names
             val allGeotagged = mediaDao.getGeotaggedMedia()
@@ -75,6 +107,7 @@ class ReverseGeocodeWorker(
             val locations = mutableListOf<GeocodedLocation>()
 
             for (media in chunk) {
+                if (isStopped) break
                 val lat = media.latitude
                 val lon = media.longitude
                 if (lat != null && lon != null) {

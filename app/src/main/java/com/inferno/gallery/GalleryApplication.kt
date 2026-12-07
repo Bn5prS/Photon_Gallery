@@ -156,17 +156,21 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             )
             
 
-            // Geocode photos to populate Places clusters
-            val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
+            // Geocode photos to populate Places clusters (Wi-Fi + battery not low only)
+            val geocodeConstraints = ReverseGeocodeWorker.buildConstraints()
+            val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
+                .setConstraints(geocodeConstraints)
+                .build()
             WorkManager.getInstance(this@GalleryApplication)
-                .enqueueUniqueWork("ReverseGeocodeWorker", androidx.work.ExistingWorkPolicy.KEEP, geocodeRequest)
+                .enqueueUniqueWork("ReverseGeocodeWorker", androidx.work.ExistingWorkPolicy.REPLACE, geocodeRequest)
             
             val geocodePeriodicRequest = androidx.work.PeriodicWorkRequestBuilder<ReverseGeocodeWorker>(
                 24, java.util.concurrent.TimeUnit.HOURS
-            ).build()
+            ).setConstraints(geocodeConstraints)
+                .build()
             WorkManager.getInstance(this@GalleryApplication).enqueueUniquePeriodicWork(
                 "ReverseGeocodeWorkerPeriodic",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
                 geocodePeriodicRequest
             )
 
