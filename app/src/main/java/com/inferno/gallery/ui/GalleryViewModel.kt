@@ -4556,6 +4556,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     if (it.startsWith("content://media/external/")) it.replaceFirst("content://media/external/", "content://media/external_primary/") else it
                 )
             }.distinct()
+            val entities = allPossibleUris.chunked(500).flatMap { database.mediaDao().getMediaByUrisList(it) }
+            if (entities.isNotEmpty()) {
+                com.inferno.gallery.data.TrashRetentionTracker.recordTrashedIfAbsent(
+                    getApplication(),
+                    entities.map { it.id }
+                )
+            }
             database.mediaDao().updateBucketByUrisChunked(allPossibleUris, "Trash")
         }
     }

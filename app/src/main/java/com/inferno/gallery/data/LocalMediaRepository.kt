@@ -154,8 +154,14 @@ class LocalMediaRepository(
 
             if (uriKind == TrashedUriKind.FILE) {
                 val accessibleOnDisk = hasAllFilesAccess && path.isNotBlank() && fileExistsNonEmpty(path)
-                val ownedAndReadable = appPackage != null && ownerPackage == appPackage && uriReadable(TrashedUriKind.FILE)
-                if (!accessibleOnDisk && !ownedAndReadable) return null
+                val fallbackKind = if (isVideo) TrashedUriKind.VIDEO else TrashedUriKind.IMAGE
+                val resolvedKind = when {
+                    accessibleOnDisk -> TrashedUriKind.FILE
+                    size > 0L && uriReadable(TrashedUriKind.FILE) -> TrashedUriKind.FILE
+                    size > 0L && uriReadable(fallbackKind) -> fallbackKind
+                    else -> return null
+                }
+                return TrashedDecision(isVideo = isVideo, uriKind = resolvedKind)
             } else {
                 if (hasAllFilesAccess && path.isNotBlank()) {
                     if (!fileExistsNonEmpty(path)) return null
@@ -163,9 +169,8 @@ class LocalMediaRepository(
                     if (size <= 0L) return null
                     if (!uriReadable(uriKind)) return null
                 }
+                return TrashedDecision(isVideo = isVideo, uriKind = uriKind)
             }
-
-            return TrashedDecision(isVideo = isVideo, uriKind = uriKind)
         }
     }
 

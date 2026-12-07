@@ -1118,7 +1118,7 @@ fun SearchSnippetOverlay(
  * pass a column count (e.g. SearchScreen) from poisoning the main grid's entries.
  */
 fun thumbnailMemoryKey(id: String, sizePx: Int, dateModified: Long = 0L): String =
-    if (dateModified > 0L) "t_${id}_${dateModified}@$sizePx" else "t_${id}@$sizePx"
+    if (dateModified > 0L) "t2_${id}_${dateModified}@$sizePx" else "t2_${id}@$sizePx"
 
 /**
  * Shared thumbnail resolution buckets, derived from column count. Used by the grid cells, the
