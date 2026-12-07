@@ -722,11 +722,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun startOcrModelDownload() {
         val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrModelDownloadWorker>()
-            .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                    .build()
-            )
+            .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
             .build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(
             com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME,
@@ -910,6 +906,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun startModelDownload() {
         val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.ModelDownloadWorker>()
+            .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
             .build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(
             "ModelDownloadWorker",
@@ -1078,11 +1075,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun startFaceModelDownload() {
         val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.FaceModelDownloadWorker>()
-            .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                    .build()
-            )
+            .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
             .build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(
             "FaceModelDownloadWorker",

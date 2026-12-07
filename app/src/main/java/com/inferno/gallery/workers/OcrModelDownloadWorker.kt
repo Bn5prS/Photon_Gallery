@@ -291,7 +291,12 @@ class OcrModelDownloadWorker(
             if (!enabled) return
 
             val request = OneTimeWorkRequestBuilder<OcrIndexWorker>()
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setConstraints(
+                    com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildBackgroundAiConstraints(requireCharging = true)
+                )
+                .setInputData(
+                    workDataOf(com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true)
+                )
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 "OcrIndexWorker",

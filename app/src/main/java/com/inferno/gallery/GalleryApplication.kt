@@ -86,14 +86,18 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                         com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleOcrLayoutBackfillCount(db, aiConfig, galleryExcluded) > 0
                     )
             ) {
-                val ocrConstraints = androidx.work.Constraints.Builder()
-                    .setRequiresBatteryNotLow(true)
-                    .build()
+                val ocrConstraints = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                    .buildBackgroundAiConstraints(requireCharging = true)
                 val ocrIndexRequest = androidx.work.OneTimeWorkRequestBuilder<OcrIndexWorker>()
                     .setConstraints(ocrConstraints)
+                    .setInputData(
+                        androidx.work.workDataOf(
+                            com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true
+                        )
+                    )
                     .build()
                 WorkManager.getInstance(this@GalleryApplication)
-                    .enqueueUniqueWork("OcrIndexWorker", androidx.work.ExistingWorkPolicy.KEEP, ocrIndexRequest)
+                    .enqueueUniqueWork("OcrIndexWorker", androidx.work.ExistingWorkPolicy.REPLACE, ocrIndexRequest)
             }
 
             val faceEnabled = settingsRepo.faceRecognitionEnabledFlow.first()
@@ -120,14 +124,18 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                     galleryExcluded
                 ) > 0
                 if (unindexedFaces) {
-                    val faceConstraints = androidx.work.Constraints.Builder()
-                        .setRequiresBatteryNotLow(true)
-                        .build()
+                    val faceConstraints = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                        .buildBackgroundAiConstraints(requireCharging = true)
                     val faceRequest = OneTimeWorkRequestBuilder<FaceIndexWorker>()
                         .setConstraints(faceConstraints)
+                        .setInputData(
+                            androidx.work.workDataOf(
+                                com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true
+                            )
+                        )
                         .build()
                     WorkManager.getInstance(this@GalleryApplication)
-                        .enqueueUniqueWork("FaceIndexWorker", androidx.work.ExistingWorkPolicy.KEEP, faceRequest)
+                        .enqueueUniqueWork("FaceIndexWorker", androidx.work.ExistingWorkPolicy.REPLACE, faceRequest)
                 }
             }
 

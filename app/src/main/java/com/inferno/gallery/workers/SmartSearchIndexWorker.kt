@@ -294,11 +294,29 @@ class SmartSearchIndexWorker(
             // Limited parallelism dispatcher for AI execution (isolated CPU thread context)
             val aiDispatcher = Dispatchers.Default.limitedParallelism(1)
 
+            val requireCharging = inputData.getBoolean(
+                com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING,
+                false
+            )
+            val thermalYielded = java.util.concurrent.atomic.AtomicBoolean(false)
+            var lastProgressUpdateMs = 0L
+
+            com.inferno.gallery.workers.utils.AiWorkerCoordinator.withInferenceLock {
+            val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
+                context = applicationContext,
+                workerTag = "SmartSearch",
+                requireCharging = requireCharging
+            )
+            if (!pacer.checkCanContinue { isStopped }) {
+                thermalYielded.set(true)
+                return@withInferenceLock
+            }
+
             coroutineScope {
                 // 1. Loading Stage (IO thread)
                 launch(Dispatchers.IO) {
                     for (mediaId in unindexedIds) {
-                        if (isStopped) break
+                        if (isStopped || thermalYielded.get()) break
                         var entity: com.inferno.gallery.data.db.CoreMediaEntity? = null
                         try {
                             entity = db.mediaDao().getMediaById(mediaId)
@@ -359,10 +377,9 @@ class SmartSearchIndexWorker(
 
                 // 2. Inference Stage (Isolated CPU/GPU thread)
                 launch(aiDispatcher) {
-                    val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(applicationContext, "SmartSearch")
                     try {
                         for (loaded in loadChannel) {
-                            if (isStopped) {
+                            if (isStopped || thermalYielded.get()) {
                                 loaded.bitmap.recycle()
                                 break
                             }
@@ -386,7 +403,10 @@ class SmartSearchIndexWorker(
                                     loaded.bitmap.recycle()
                                 }
                             }
-                            pacer.recordItemAndThrottle { isStopped }
+                            if (!pacer.recordItemAndThrottle { isStopped }) {
+                                thermalYielded.set(true)
+                                break
+                            }
                         }
                     } finally {
                         while (true) {
@@ -424,11 +444,15 @@ class SmartSearchIndexWorker(
                                 total = totalCount,
                                 currentImageName = embedded.name
                             )
-                            setProgress(workDataOf(
-                                "progress" to current,
-                                "total" to totalCount,
-                                "current_image" to embedded.name
-                            ))
+                            val nowMs = android.os.SystemClock.elapsedRealtime()
+                            if (processedCount == unindexedIds.size || nowMs - lastProgressUpdateMs >= 1500L) {
+                                lastProgressUpdateMs = nowMs
+                                setProgress(workDataOf(
+                                    "progress" to current,
+                                    "total" to totalCount,
+                                    "current_image" to embedded.name
+                                ))
+                            }
                             safeSetForeground(
                                 applicationContext.getString(
                                     R.string.worker_smart_images_scanned,
@@ -442,9 +466,10 @@ class SmartSearchIndexWorker(
                     }
                 }
             }
+            }
 
             Log.d(TAG, "Smart Search indexing complete. Indexed $processedCount images.")
-            return if (isStopped) Result.retry() else Result.success()
+            return if (isStopped || thermalYielded.get()) Result.retry() else Result.success()
 
         } catch (ce: CancellationException) {
             throw ce
