@@ -492,6 +492,97 @@ object DatabaseProvider {
                 }
             }
 
+            val MIGRATION_31_32 = object : androidx.room.migration.Migration(31, 32) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS cloud_media (
+                            cloudId TEXT NOT NULL PRIMARY KEY,
+                            localMediaId INTEGER,
+                            syntheticMediaId INTEGER NOT NULL,
+                            remotePath TEXT NOT NULL,
+                            bucketName TEXT NOT NULL,
+                            fileName TEXT NOT NULL,
+                            mimeType TEXT,
+                            isVideo INTEGER NOT NULL DEFAULT 0,
+                            durationMs INTEGER,
+                            sizeBytes INTEGER NOT NULL DEFAULT 0,
+                            dateAdded INTEGER NOT NULL DEFAULT 0,
+                            dateModified INTEGER NOT NULL DEFAULT 0,
+                            sha256 TEXT,
+                            remoteEtag TEXT,
+                            remoteSizeBytes INTEGER,
+                            previewPath TEXT,
+                            previewSizeBytes INTEGER NOT NULL DEFAULT 0,
+                            cachedOriginalPath TEXT,
+                            cachedOriginalSizeBytes INTEGER NOT NULL DEFAULT 0,
+                            cachedLastAccessedAt INTEGER NOT NULL DEFAULT 0,
+                            syncState TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+                            isPinned INTEGER NOT NULL DEFAULT 0,
+                            lastSyncedAt INTEGER NOT NULL DEFAULT 0,
+                            retryCount INTEGER NOT NULL DEFAULT 0,
+                            lastError TEXT,
+                            latitude REAL,
+                            longitude REAL,
+                            width INTEGER,
+                            height INTEGER
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_media_localMediaId ON cloud_media(localMediaId)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_media_syntheticMediaId ON cloud_media(syntheticMediaId)")
+                    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_cloud_media_remotePath ON cloud_media(remotePath)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_media_sha256 ON cloud_media(sha256)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_media_syncState ON cloud_media(syncState)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_media_bucketName ON cloud_media(bucketName)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_media_isPinned ON cloud_media(isPinned)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_media_cachedLastAccessedAt ON cloud_media(cachedLastAccessedAt)")
+
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS cloud_transfer_queue (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            cloudId TEXT NOT NULL,
+                            transferType TEXT NOT NULL,
+                            localPath TEXT NOT NULL,
+                            remotePath TEXT NOT NULL,
+                            totalBytes INTEGER NOT NULL DEFAULT 0,
+                            bytesTransferred INTEGER NOT NULL DEFAULT 0,
+                            status TEXT NOT NULL DEFAULT 'PENDING',
+                            priority INTEGER NOT NULL DEFAULT 0,
+                            retryCount INTEGER NOT NULL DEFAULT 0,
+                            nextRetryAt INTEGER NOT NULL DEFAULT 0,
+                            createdAt INTEGER NOT NULL DEFAULT 0,
+                            updatedAt INTEGER NOT NULL DEFAULT 0,
+                            errorMessage TEXT
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfer_queue_cloudId ON cloud_transfer_queue(cloudId)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfer_queue_status_nextRetryAt ON cloud_transfer_queue(status, nextRetryAt)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfer_queue_transferType_status ON cloud_transfer_queue(transferType, status)")
+
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS cloud_album_rules (
+                            bucketName TEXT NOT NULL PRIMARY KEY,
+                            syncEnabled INTEGER NOT NULL DEFAULT 1,
+                            isPinnedOffline INTEGER NOT NULL DEFAULT 0,
+                            retentionDaysOverride INTEGER,
+                            photoOffloadPolicy TEXT,
+                            videoOffloadPolicy TEXT
+                        )
+                        """.trimIndent()
+                    )
+                }
+            }
+
+            val MIGRATION_32_33 = object : androidx.room.migration.Migration(32, 33) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE cloud_album_rules ADD COLUMN remoteFolderOverride TEXT DEFAULT NULL")
+                }
+            }
+
             val instance = Room.databaseBuilder(
                 context.applicationContext,
                 GalleryDatabase::class.java,
@@ -505,7 +596,7 @@ object DatabaseProvider {
                 MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_22_24,
                 MIGRATION_24_25, MIGRATION_23_25, MIGRATION_22_25, MIGRATION_25_26,
                 MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
-                MIGRATION_30_31
+                MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33
             )
             .fallbackToDestructiveMigrationOnDowngrade(true)
             .fallbackToDestructiveMigration(true)
