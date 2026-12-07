@@ -74,7 +74,10 @@ class MainActivity : FragmentActivity() {
         }
         super.onCreate(savedInstanceState)
         
-        forcePeakDisplayRefreshRate()
+        // Note: Do NOT force preferredDisplayModeId / preferredMinDisplayRefreshRate here or in onResume().
+        // On LTPO / multi-resolution displays (e.g. Pixel 9 Pro), forcing a display mode ID triggers a
+        // SurfaceFlinger mode reconfiguration stall (~50-100ms freeze) on both app open and app exit,
+        // whereas Android's native Smooth Display / ARR already runs at 120Hz seamlessly during interaction.
 
         enableEdgeToEdge()
 
@@ -280,7 +283,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        forcePeakDisplayRefreshRate()
         triggerSyncOnResume()
     }
 
@@ -291,28 +293,6 @@ class MainActivity : FragmentActivity() {
             // start another full reconcile on every return to the app.
             galleryViewModel.runFastInitialSync()
         } catch (_: Exception) {}
-    }
-
-    private fun forcePeakDisplayRefreshRate() {
-        try {
-            val peakMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
-            if (peakMode != null && peakMode.refreshRate > 60f) {
-                val layoutParams = window.attributes
-                layoutParams.preferredDisplayModeId = peakMode.modeId
-                layoutParams.preferredRefreshRate = peakMode.refreshRate
-                try {
-                    val minField = layoutParams.javaClass.getField("preferredMinDisplayRefreshRate")
-                    val maxField = layoutParams.javaClass.getField("preferredMaxDisplayRefreshRate")
-                    minField.set(layoutParams, peakMode.refreshRate)
-                    maxField.set(layoutParams, peakMode.refreshRate)
-                } catch (_: Throwable) {
-                    // Fallback if hidden fields are absent on specific OEM Android builds
-                }
-                window.attributes = layoutParams
-            }
-        } catch (e: Exception) {
-            android.util.Log.e("MainActivity", "Failed to force peak refresh rate", e)
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
