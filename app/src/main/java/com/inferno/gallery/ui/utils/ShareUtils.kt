@@ -126,7 +126,17 @@ object ShareUtils {
         uris: List<Uri>,
         stripMetadata: Boolean
     ): Boolean {
-        val validUris = uris.filterNotNull()
+        val rawValidUris = uris.filterNotNull()
+        if (rawValidUris.isEmpty()) return false
+
+        // Automatically download full-resolution originals for any remote cloud items before sharing
+        val validUris = rawValidUris.mapNotNull { u ->
+            if (com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(u.toString())) {
+                com.inferno.gallery.data.cloud.CloudMediaResolver.resolveForShareOrEdit(context, u)
+            } else {
+                u
+            }
+        }
         if (validUris.isEmpty()) return false
 
         val urisToShare: List<Uri> = if (stripMetadata) {

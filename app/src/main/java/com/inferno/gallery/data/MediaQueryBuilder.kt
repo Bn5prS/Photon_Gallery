@@ -55,7 +55,8 @@ object MediaQueryBuilder {
         ftsIds: List<String> = emptyList(),
         smartIds: List<String> = emptyList(),
         albumMediaFilter: AlbumMediaFilter = AlbumMediaFilter.ALL,
-        excludedPaths: List<ExcludedPathRule> = emptyList()
+        excludedPaths: List<ExcludedPathRule> = emptyList(),
+        homepageAlbums: Set<String> = emptySet()
     ): QueryConditions {
         val conditions = mutableListOf<String>()
         val args = mutableListOf<Any>()
@@ -75,6 +76,13 @@ object MediaQueryBuilder {
             bucket == BucketNames.ALL || (bucket == null && folderName == null) -> {
                 if (filterIndex == 1) {
                     conditions.add("(cm.bucketName = 'Camera' OR cm.bucketName = '100MEDIA' OR cm.filePath LIKE '%/DCIM/Camera/%' OR cm.filePath LIKE '%/DCIM/%')")
+                } else if (homepageAlbums.isNotEmpty()) {
+                    val distinctAlbums = homepageAlbums.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                    if (distinctAlbums.isNotEmpty()) {
+                        val placeholders = distinctAlbums.joinToString(",") { "?" }
+                        conditions.add("cm.bucketName IN ($placeholders)")
+                        args.addAll(distinctAlbums)
+                    }
                 }
                 conditions.add("cm.bucketName != 'Trash'")
             }

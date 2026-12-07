@@ -240,6 +240,12 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val noMediaCache = HashMap<String, Boolean>()
 
                 for (dbItem in dbList) {
+                    if (com.inferno.gallery.data.cloud.CloudUriContract.isSyntheticMediaId(dbItem.id) ||
+                        com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(dbItem.uriString)
+                    ) {
+                        // Cloud remote-only / offloaded items are managed by CloudSyncManager, never pruned by local MediaStore sync
+                        continue
+                    }
                     if (dbItem.bucketName == "Trash") {
                         // Trash items are reconciled authoritatively via MediaStore trashedMediaIds below
                         // because Android renames trashed files on disk to .trashed-<ts>-<name>.
@@ -433,6 +439,11 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 // Find deletions & restored items: compare DB against MediaStore, disk existence, and .nomedia
                 val restoredByBucket = mutableMapOf<String, MutableList<Long>>()
                 for (dbItem in dbList) {
+                    if (com.inferno.gallery.data.cloud.CloudUriContract.isSyntheticMediaId(dbItem.id) ||
+                        com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(dbItem.uriString)
+                    ) {
+                        continue
+                    }
                     if (dbItem.bucketName == "Trash") {
                         val trashDirHidden = !showHiddenAlbums && dbItem.filePath.isNotBlank() &&
                             NoMediaUtils.isDirectoryHiddenByNoMedia(File(dbItem.filePath).parentFile, noMediaCache)
