@@ -67,6 +67,16 @@ class NativeFastScroller @JvmOverloads constructor(
     // ── Data & State ────────────────────────────────────────────────────────
 
     var timelineItems: List<NativeTimelineItem>? = null
+        set(value) {
+            if (field !== value) {
+                field = value
+                yearMarkers = if (value != null && value.size >= 2) {
+                    YearScrubberHelper.extractYearMarkers(value)
+                } else {
+                    emptyList()
+                }
+            }
+        }
     var genericItems: List<*>? = null
     var dateLookup: ((position: Int) -> String?)? = null
     var totalEstimatedItems: Int? = null
@@ -116,6 +126,22 @@ class NativeFastScroller @JvmOverloads constructor(
     private var grabOffsetY = 0f
     private var lastScrolledIndex = -1
     private var lastDateText: String? = null
+    private var currentDragProgress = 0f
+    private var yearMarkers: List<YearMarker> = emptyList()
+    private var yearOverlayAlpha: Float = 0f
+    private var yearAlphaAnimator: ValueAnimator? = null
+
+    private val yearChipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val yearChipBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dpToPx(1f)
+    }
+    private val yearTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = dpToPx(10.5f)
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+    }
+    private val yearChipRect = RectF()
 
     // ── Theming Colors ──────────────────────────────────────────────────────
 
@@ -511,8 +537,71 @@ class NativeFastScroller @JvmOverloads constructor(
     private fun updateBubbleHorizontalPosition() {
         val marginEndPx = paddingRight.toFloat()
         val thumbWidthPx = thumbView.measuredWidth.toFloat()
-        val gapPx = dpToPx(10f)
-        bubbleView.translationX = -(marginEndPx + thumbWidthPx + gapPx)
+        val yearOffsetPx = if (isDragging && yearMarkers.isNotEmpty()) dpToPx(64f) else dpToPx(10f)
+        bubbleView.translationX = -(marginEndPx + thumbWidthPx + yearOffsetPx)
+    }
+
+    private fun animateYearOverlayAlpha(target: Float) {
+        yearAlphaAnimator?.cancel()
+        if (yearOverlayAlpha == target) return
+        yearAlphaAnimator = ValueAnimator.ofFloat(yearOverlayAlpha, target).apply {
+            duration = if (target > 0f) 130L else 150L
+            addUpdateListener { anim ->
+                yearOverlayAlpha = anim.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val alphaFactor = yearOverlayAlpha
+        val markers = yearMarkers
+        if (alphaFactor <= 0.01f || markers.isEmpty() || !isFastScrollEnabled) return
+
+        val scrollableH = (height - effectiveTop - effectiveBottom - thumbView.height).coerceAtLeast(1f)
+        val thumbCenterOffset = thumbView.height / 2f
+        val activeIdx = YearScrubberHelper.activeMarkerIndex(markers, currentDragProgress)
+        val chipW = dpToPx(44f)
+        val chipH = dpToPx(20f)
+        val chipRadius = chipH / 2f
+        val chipRight = width - paddingRight - thumbView.width.toFloat() - dpToPx(8f)
+        val chipLeft = chipRight - chipW
+        val textMetrics = yearTextPaint.fontMetrics
+        val textCenterOffset = -(textMetrics.ascent + textMetrics.descent) / 2f
+        val baseAlpha = (alphaFactor * 255f).toInt().coerceIn(0, 255)
+
+        for (i in markers.indices) {
+            val marker = markers[i]
+            val isActive = i == activeIdx
+            val centerY = effectiveTop + thumbCenterOffset + (marker.fraction * scrollableH)
+            val top = (centerY - chipH / 2f).coerceIn(effectiveTop, height - effectiveBottom - chipH)
+            yearChipRect.set(chipLeft, top, chipRight, top + chipH)
+
+            if (isActive) {
+                yearChipPaint.color = primaryColor
+                yearChipPaint.alpha = baseAlpha
+                yearTextPaint.color = onPrimaryColor
+                yearTextPaint.alpha = baseAlpha
+                canvas.drawRoundRect(yearChipRect, chipRadius, chipRadius, yearChipPaint)
+            } else {
+                yearChipPaint.color = surfaceContainerHighestColor
+                yearChipPaint.alpha = (alphaFactor * 225f).toInt().coerceIn(0, 225)
+                yearChipBorderPaint.color = onSurfaceColor
+                yearChipBorderPaint.alpha = (alphaFactor * 36f).toInt().coerceIn(0, 36)
+                yearTextPaint.color = onSurfaceColor
+                yearTextPaint.alpha = (alphaFactor * 220f).toInt().coerceIn(0, 220)
+                canvas.drawRoundRect(yearChipRect, chipRadius, chipRadius, yearChipPaint)
+                canvas.drawRoundRect(yearChipRect, chipRadius, chipRadius, yearChipBorderPaint)
+            }
+            canvas.drawText(
+                marker.year,
+                yearChipRect.centerX(),
+                yearChipRect.centerY() + textCenterOffset,
+                yearTextPaint
+            )
+        }
     }
 
     private fun updateBubbleVerticalPosition() {
@@ -728,6 +817,10 @@ class NativeFastScroller @JvmOverloads constructor(
         thumbView.setInteracting(true)
         ThumbnailScrollThrottle.isFastScrolling = true
         onFastScrollStateChanged?.invoke(true)
+        updateBubbleHorizontalPosition()
+        if (yearMarkers.isNotEmpty()) {
+            animateYearOverlayAlpha(1f)
+        }
         tick()
         updateScrubbing(touchY)
     }
@@ -736,8 +829,12 @@ class NativeFastScroller @JvmOverloads constructor(
         val scrollableH = (height - effectiveTop - effectiveBottom - thumbView.height).coerceAtLeast(1f)
         val relativeY = touchY - effectiveTop - grabOffsetY
         val progress = (relativeY / scrollableH).coerceIn(0f, 1f)
+        currentDragProgress = progress
 
         thumbView.translationY = effectiveTop + (progress * scrollableH)
+        if (yearOverlayAlpha > 0.01f) {
+            invalidate()
+        }
 
         val totalItems = resolveTotalItemCount()
         if (totalItems > 0) {
@@ -793,6 +890,8 @@ class NativeFastScroller @JvmOverloads constructor(
         parent?.requestDisallowInterceptTouchEvent(false)
         lastScrolledIndex = -1
         lastDateText = null
+        updateBubbleHorizontalPosition()
+        animateYearOverlayAlpha(0f)
 
         bubbleView.animate().cancel()
         bubbleView.animate()

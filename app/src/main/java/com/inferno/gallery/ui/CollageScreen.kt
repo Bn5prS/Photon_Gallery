@@ -492,8 +492,14 @@ fun CollageScreen(
     val settingsRepo = remember { com.inferno.gallery.data.SettingsRepository.getInstance(context) }
     val allMediaList by remember { database.mediaDao().observeAllMedia() }.collectAsState(initial = emptyList())
     val excludedFolders by remember { settingsRepo.excludedFoldersFlow }.collectAsState(initial = emptySet())
-    val imageMedia = remember(allMediaList, excludedFolders) {
-        allMediaList.filter { !it.isVideo && it.bucketName != "Trash" && it.bucketName !in excludedFolders }
+    val excludedPathRules by remember { settingsRepo.excludedPathRulesFlow }.collectAsState(initial = emptyList())
+    val imageMedia = remember(allMediaList, excludedFolders, excludedPathRules) {
+        allMediaList.filter {
+            !it.isVideo &&
+                it.bucketName != "Trash" &&
+                it.bucketName !in excludedFolders &&
+                !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPathRules)
+        }
     }
 
     BackHandler {

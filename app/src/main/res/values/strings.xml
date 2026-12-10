@@ -364,7 +364,16 @@
     <string name="exif_strip_button_label">Strip EXIF Metadata</string>
     <string name="setting_excluded_folders_title">Excluded Folders</string>
     <string name="setting_folder_visibility_title">Folder Visibility</string>
-    <string name="setting_excluded_folders_desc">Excluded folders are hidden from Photos, Albums, and Search. You can unhide them here anytime.</string>
+    <string name="setting_excluded_folders_desc">Excluded folders and sub-folders are hidden from Photos, Albums, Memories, and Smart Processing. You can unhide them here anytime.</string>
+    <string name="excluded_add_folder">Exclude Folder</string>
+    <string name="excluded_pick_system_folder">Pick from system folder browser</string>
+    <string name="excluded_pick_system_folder_sub">Select any directory to exclude it and all future sub-folders</string>
+    <string name="excluded_folder_paths_title">Excluded Folder Paths</string>
+    <string name="excluded_include_subfolders">Include sub-folders</string>
+    <string name="excluded_direct_files_only">Direct files only (sub-folders shown)</string>
+    <string name="excluded_browse_folders_title">Media Folders on Device</string>
+    <string name="excluded_folder_tree_sub">%1$d sub-folders · %2$d items</string>
+    <string name="excluded_folder_items_sub">%1$d items</string>
     <string name="about_developer">DEVELOPER</string>
     <string name="about_creator_maintainer">Lead Maintainer</string>
     <string name="about_star_project">Star Project</string>

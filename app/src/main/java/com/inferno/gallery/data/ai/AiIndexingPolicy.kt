@@ -108,7 +108,8 @@ data class AiFeatureFolderRule(
 data class AiIndexingFolderConfig(
     val respectGalleryExcluded: Boolean = true,
     val rules: Map<AiIndexingFeature, AiFeatureFolderRule> = emptyMap(),
-    val scanFaceVideos: Boolean = false
+    val scanFaceVideos: Boolean = false,
+    val galleryExcludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
 ) {
     fun ruleFor(feature: AiIndexingFeature): AiFeatureFolderRule {
         return rules[feature] ?: AiFeatureFolderRule()
@@ -194,7 +195,8 @@ object AiIndexingQueryBuilder {
         alias: String,
         rule: AiFeatureFolderRule,
         galleryExcluded: Set<String>,
-        respectGalleryExcluded: Boolean
+        respectGalleryExcluded: Boolean,
+        galleryExcludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
     ): SqlQuerySpec {
         val clauses = mutableListOf<String>()
         val args = mutableListOf<Any>()
@@ -209,6 +211,14 @@ object AiIndexingQueryBuilder {
                 clauses.add("$alias.bucketName NOT IN ($placeholders)")
                 args.addAll(chunk)
             }
+        }
+        if (respectGalleryExcluded && galleryExcludedPaths.isNotEmpty()) {
+            com.inferno.gallery.data.ExcludedFolderMatcher.appendExcludedPathSql(
+                clauses = clauses,
+                args = args,
+                columnName = "$alias.filePath",
+                rules = galleryExcludedPaths
+            )
         }
 
         when (rule.mode) {
@@ -267,7 +277,8 @@ object AiIndexingQueryBuilder {
             alias = "cm",
             rule = config.ruleFor(feature),
             galleryExcluded = galleryExcluded,
-            respectGalleryExcluded = config.respectGalleryExcluded
+            respectGalleryExcluded = config.respectGalleryExcluded,
+            galleryExcludedPaths = config.galleryExcludedPaths
         )
         val mediaPredicate = if (feature == AiIndexingFeature.FACE_RECOGNITION && config.scanFaceVideos) {
             FACE_MEDIA_PREDICATE
@@ -295,7 +306,8 @@ object AiIndexingQueryBuilder {
             alias = "cm",
             rule = config.ruleFor(AiIndexingFeature.SMART_SEARCH),
             galleryExcluded = galleryExcluded,
-            respectGalleryExcluded = config.respectGalleryExcluded
+            respectGalleryExcluded = config.respectGalleryExcluded,
+            galleryExcludedPaths = config.galleryExcludedPaths
         )
         val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.id"
         val args = mutableListOf<Any>()
@@ -333,7 +345,8 @@ object AiIndexingQueryBuilder {
             alias = "cm",
             rule = config.ruleFor(AiIndexingFeature.FACE_RECOGNITION),
             galleryExcluded = galleryExcluded,
-            respectGalleryExcluded = config.respectGalleryExcluded
+            respectGalleryExcluded = config.respectGalleryExcluded,
+            galleryExcludedPaths = config.galleryExcludedPaths
         )
         val mediaPredicate = if (config.scanFaceVideos) FACE_MEDIA_PREDICATE else BASE_MEDIA_PREDICATE
         val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.id"
@@ -360,7 +373,8 @@ object AiIndexingQueryBuilder {
             alias = "cm",
             rule = config.ruleFor(AiIndexingFeature.OCR_TEXT),
             galleryExcluded = galleryExcluded,
-            respectGalleryExcluded = config.respectGalleryExcluded
+            respectGalleryExcluded = config.respectGalleryExcluded,
+            galleryExcludedPaths = config.galleryExcludedPaths
         )
         val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.*"
         val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
@@ -390,7 +404,8 @@ object AiIndexingQueryBuilder {
             alias = "cm",
             rule = config.ruleFor(AiIndexingFeature.OCR_TEXT),
             galleryExcluded = galleryExcluded,
-            respectGalleryExcluded = config.respectGalleryExcluded
+            respectGalleryExcluded = config.respectGalleryExcluded,
+            galleryExcludedPaths = config.galleryExcludedPaths
         )
         val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.*"
         val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"

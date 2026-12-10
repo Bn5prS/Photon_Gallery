@@ -57,7 +57,8 @@ data class BucketMetadata(
     val totalSizeBytes: Long,
     val maxDate: Long,
     val coverUriString: String?,
-    val isVideo: Boolean?
+    val isVideo: Boolean?,
+    val sampleFilePath: String? = null
 )
 
 data class MediaAggregateStats(

@@ -31,7 +31,8 @@ object MemoriesManager {
         mediaDao: MediaDao,
         excludedFolders: Set<String> = emptySet(),
         favoriteIds: Set<String> = emptySet(),
-        uriResolver: ((uriString: String, filePath: String) -> Uri)? = null
+        uriResolver: ((uriString: String, filePath: String) -> Uri)? = null,
+        excludedPaths: List<ExcludedPathRule> = emptyList()
     ): List<MemoryDayGroup> = withContext(Dispatchers.IO) {
         val calendar = Calendar.getInstance()
         val currentYear = calendar.get(Calendar.YEAR)
@@ -59,7 +60,7 @@ object MemoriesManager {
         }.distinct()
 
         val rangeMedia = mediaDao.getOnThisDayRangeMedia(windowDays, currentYearStr)
-            .filter { it.bucketName !in excludedFolders }
+            .filter { it.bucketName !in excludedFolders && !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) }
 
         if (rangeMedia.isNotEmpty()) {
             val yearGroups = rangeMedia.groupBy { entity ->
@@ -123,7 +124,7 @@ object MemoriesManager {
         // 2. THIS MONTH IN PAST YEARS (e.g. November 2024, November 2023)
         // ─────────────────────────────────────────────────────────────
         val monthMedia = mediaDao.getPastYearsMonthMedia(currentMonthStr, currentYearStr, limit = 350)
-            .filter { it.bucketName !in excludedFolders && it.id !in usedMediaIds }
+            .filter { it.bucketName !in excludedFolders && !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) && it.id !in usedMediaIds }
 
         if (monthMedia.isNotEmpty()) {
             val monthYearGroups = monthMedia.groupBy { entity ->
@@ -177,7 +178,7 @@ object MemoriesManager {
         if (finalMemoryGroups.size < 8) {
             val sixMonthsAgoSec = (System.currentTimeMillis() / 1000L) - (180L * 24 * 3600)
             val historicalMedia = mediaDao.getHistoricalMedia(sixMonthsAgoSec, limit = 500)
-                .filter { it.bucketName !in excludedFolders && it.id !in usedMediaIds }
+                .filter { it.bucketName !in excludedFolders && !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) && it.id !in usedMediaIds }
 
             if (historicalMedia.isNotEmpty()) {
                 val historicalGroups = historicalMedia.groupBy { entity ->
@@ -238,7 +239,7 @@ object MemoriesManager {
         // 4. RECENT HIGHLIGHTS (Capped at exactly 1 card)
         // ─────────────────────────────────────────────────────────────
         val recentCandidates = mediaDao.getRecentHighlightMedia(limit = 40)
-            .filter { it.bucketName !in excludedFolders && it.id !in usedMediaIds }
+            .filter { it.bucketName !in excludedFolders && !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) && it.id !in usedMediaIds }
 
         if (recentCandidates.isNotEmpty()) {
             val galleryItems = recentCandidates.map { entityToGalleryItem(it, uriResolver) }
@@ -262,7 +263,7 @@ object MemoriesManager {
         // Safety fallback: if database is tiny and has no past memories at all
         if (finalMemoryGroups.isEmpty()) {
             val anyRecent = mediaDao.getAnyRecentMedia(limit = 30)
-                .filter { it.bucketName !in excludedFolders }
+                .filter { it.bucketName !in excludedFolders && !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) }
             if (anyRecent.isNotEmpty()) {
                 val galleryItems = anyRecent.map { entityToGalleryItem(it, uriResolver) }
                 val coverItem = galleryItems.firstOrNull { favoriteIds.contains(it.id) } ?: galleryItems.first()

@@ -120,6 +120,7 @@ class SettingsRepository private constructor(private val context: Context) {
         
 
         val EXCLUDED_FOLDERS = stringPreferencesKey("excluded_folders")
+        val EXCLUDED_PATH_RULES = stringPreferencesKey("excluded_path_rules")
         val AI_RESPECT_GALLERY_EXCLUDED = booleanPreferencesKey("ai_respect_gallery_excluded")
         val AI_SMART_FOLDER_MODE = stringPreferencesKey("ai_smart_folder_mode")
         val AI_SMART_EXCLUDED_FOLDERS = stringSetPreferencesKey("ai_smart_excluded_folders")
@@ -1261,6 +1262,17 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
+    val excludedPathRulesFlow: Flow<List<ExcludedPathRule>> = context.dataStore.data
+        .map { preferences ->
+            ExcludedFolderMatcher.deserializeRules(preferences[EXCLUDED_PATH_RULES])
+        }
+
+    suspend fun updateExcludedPathRules(rules: List<ExcludedPathRule>) {
+        context.dataStore.edit { preferences ->
+            preferences[EXCLUDED_PATH_RULES] = ExcludedFolderMatcher.serializeRules(rules)
+        }
+    }
+
     val aiIndexingFolderConfigFlow: Flow<AiIndexingFolderConfig> = context.dataStore.data
         .map { prefs ->
             val rules = AiIndexingFeature.entries.associateWith { feature ->
@@ -1274,7 +1286,8 @@ class SettingsRepository private constructor(private val context: Context) {
             AiIndexingFolderConfig(
                 respectGalleryExcluded = prefs[AI_RESPECT_GALLERY_EXCLUDED] ?: true,
                 rules = rules,
-                scanFaceVideos = prefs[FACE_SCAN_VIDEOS_ENABLED] ?: false
+                scanFaceVideos = prefs[FACE_SCAN_VIDEOS_ENABLED] ?: false,
+                galleryExcludedPaths = ExcludedFolderMatcher.deserializeRules(prefs[EXCLUDED_PATH_RULES])
             )
         }
 

@@ -98,13 +98,15 @@ internal fun filterPickerMediaItems(
     filterIndex: Int,
     excludedFolders: Set<String>,
     vaultOriginalUris: Set<String>,
-    vaultOriginalPaths: Set<String>
+    vaultOriginalPaths: Set<String>,
+    excludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
 ): List<PickerMediaItem> {
     val isVideoOnly = mimeType.startsWith("video/", ignoreCase = true)
     val isImageOnly = mimeType.startsWith("image/", ignoreCase = true)
     return items.filter { item ->
         if (item.bucketName == "Trash") return@filter false
         if (item.bucketName in excludedFolders) return@filter false
+        if (com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(item.path, excludedPaths)) return@filter false
         val uriStr = item.uri.toString()
         val normUri = MediaUriUtils.normalizeUriString(uriStr)
         if (uriStr in vaultOriginalUris || normUri in vaultOriginalUris) return@filter false
@@ -196,14 +198,16 @@ fun PickerScreen(
         }
     }
 
-    val filteredMedia = remember(sourceItems, mimeType, filterIndex, excludedFolders, vaultOriginalUris, vaultOriginalPaths) {
+    val excludedPathRules by remember { settingsRepository.excludedPathRulesFlow }.collectAsState(initial = emptyList())
+    val filteredMedia = remember(sourceItems, mimeType, filterIndex, excludedFolders, excludedPathRules, vaultOriginalUris, vaultOriginalPaths) {
         filterPickerMediaItems(
             items = sourceItems,
             mimeType = mimeType,
             filterIndex = filterIndex,
             excludedFolders = excludedFolders,
             vaultOriginalUris = vaultOriginalUris,
-            vaultOriginalPaths = vaultOriginalPaths
+            vaultOriginalPaths = vaultOriginalPaths,
+            excludedPaths = excludedPathRules
         )
     }
 

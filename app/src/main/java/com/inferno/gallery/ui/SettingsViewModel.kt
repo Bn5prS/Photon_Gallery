@@ -556,6 +556,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = emptySet()
     )
 
+    val galleryExcludedPathRules: StateFlow<List<com.inferno.gallery.data.ExcludedPathRule>> = repository.excludedPathRulesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     val imageBucketCounts: StateFlow<Map<String, Int>> = db.mediaDao().observeImageBucketCounts()
         .map { list -> list.associate { it.bucketName to it.photoCount } }
         .flowOn(Dispatchers.IO)

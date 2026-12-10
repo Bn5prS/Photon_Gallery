@@ -319,11 +319,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val excluded = settingsRepository.excludedFoldersFlow.first()
+                val excludedPaths = settingsRepository.excludedPathRulesFlow.first()
                 val favs = favoritesManager.favoritesFlow.first()
                 val groups = com.inferno.gallery.data.MemoriesManager.loadOnThisDayMemories(
                     mediaDao = database.mediaDao(),
                     excludedFolders = excluded,
-                    favoriteIds = favs
+                    favoriteIds = favs,
+                    excludedPaths = excludedPaths
                 )
                 _onThisDayMemories.value = groups
             } catch (e: Exception) {
@@ -487,12 +489,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             settingsRepository.updateSelectedFilterIndex(0)
         }
 
-        // Collect place clusters (excluding vault media and user-excluded folders)
+        // Collect place clusters (excluding vault media and user-excluded folders & paths)
         viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.excludedFoldersFlow
-                .flatMapLatest { excluded ->
+            combine(
+                settingsRepository.excludedFoldersFlow,
+                settingsRepository.excludedPathRulesFlow
+            ) { excluded, excludedPaths -> excluded to excludedPaths }
+                .flatMapLatest { (excluded, excludedPaths) ->
                     database.placesDao().observePlaceClustersRaw(
-                        com.inferno.gallery.data.db.PlaceClusterQueryBuilder.buildPlaceClustersQuery(excluded)
+                        com.inferno.gallery.data.db.PlaceClusterQueryBuilder.buildPlaceClustersQuery(excluded, excludedPaths)
                     )
                 }
                 .collect { clusters ->
@@ -563,16 +568,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             combine(
                 settingsRepository.excludedFoldersFlow,
+                settingsRepository.excludedPathRulesFlow,
                 favoritesManager.favoritesFlow,
                 database.mediaDao().observeTotalImageCount()
-            ) { excluded, favs, _ ->
-                excluded to favs
-            }.debounce(500L).collectLatest { (excluded, favs) ->
+            ) { excluded, excludedPaths, favs, _ ->
+                Triple(excluded, excludedPaths, favs)
+            }.debounce(500L).collectLatest { (excluded, excludedPaths, favs) ->
                 try {
                     val groups = com.inferno.gallery.data.MemoriesManager.loadOnThisDayMemories(
                         mediaDao = database.mediaDao(),
                         excludedFolders = excluded,
-                        favoriteIds = favs
+                        favoriteIds = favs,
+                        excludedPaths = excludedPaths
                     )
                     _onThisDayMemories.value = groups
                 } catch (e: Exception) {
@@ -688,9 +695,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         favIds: Set<String> = emptySet(),
         ftsIds: List<String> = emptyList(),
         smartIds: List<String> = emptyList(),
-        albumMediaFilter: com.inferno.gallery.data.AlbumMediaFilter = com.inferno.gallery.data.AlbumMediaFilter.ALL
+        albumMediaFilter: com.inferno.gallery.data.AlbumMediaFilter = com.inferno.gallery.data.AlbumMediaFilter.ALL,
+        excludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = excludedPathRules.value
     ): MediaQueryBuilder.QueryConditions {
-        return MediaQueryBuilder.buildMediaConditions(bucket, filterIndex, excluded, favIds, ftsIds, smartIds, albumMediaFilter)
+        return MediaQueryBuilder.buildMediaConditions(bucket, filterIndex, excluded, favIds, ftsIds, smartIds, albumMediaFilter, excludedPaths)
     }
 
     private fun buildWhereClause(qc: MediaQueryBuilder.QueryConditions): String {
@@ -703,11 +711,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         MediaQueryBuilder.buildOrderClause(order.name, bucket, smartIds)
 
 
-    // ── Excluded Folders ──
+    // ── Excluded Folders & Path Rules ──
     val excludedFolders: StateFlow<Set<String>> = settingsRepository.excludedFoldersFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptySet()
+    )
+
+    val excludedPathRules: StateFlow<List<com.inferno.gallery.data.ExcludedPathRule>> = settingsRepository.excludedPathRulesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
     )
 
     fun toggleExcludedFolder(bucketName: String) {
@@ -715,6 +729,36 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             val current = excludedFolders.value.toMutableSet()
             if (current.contains(bucketName)) current.remove(bucketName) else current.add(bucketName)
             settingsRepository.updateExcludedFolders(current)
+        }
+    }
+
+    fun addExcludedPathRule(path: String, includeSubfolders: Boolean = true) {
+        val norm = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(path)
+        if (norm.isEmpty()) return
+        viewModelScope.launch {
+            val current = excludedPathRules.value.filterNot { it.path == norm }
+            settingsRepository.updateExcludedPathRules(
+                current + com.inferno.gallery.data.ExcludedPathRule(norm, includeSubfolders)
+            )
+        }
+    }
+
+    fun toggleExcludedPathSubfolders(path: String) {
+        val norm = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(path)
+        viewModelScope.launch {
+            val updated = excludedPathRules.value.map { rule ->
+                if (rule.path == norm) rule.copy(includeSubfolders = !rule.includeSubfolders) else rule
+            }
+            settingsRepository.updateExcludedPathRules(updated)
+        }
+    }
+
+    fun removeExcludedPathRule(path: String) {
+        val norm = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(path)
+        viewModelScope.launch {
+            settingsRepository.updateExcludedPathRules(
+                excludedPathRules.value.filterNot { it.path == norm }
+            )
         }
     }
 
@@ -1491,8 +1535,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 combine(_currentBucket, selectedFilterIndex, sortOrder, albumMediaFilter) { b, f, o, af ->
                     Triple(b, f, Pair(o, af))
                 },
-                combine(viewMode, timelineGroupBy, excludedFolders, favoritesManager.favoritesFlow) { m, g, e, fav ->
-                    listOf(m, g, e, fav)
+                combine(viewMode, timelineGroupBy, excludedFolders, excludedPathRules, favoritesManager.favoritesFlow) { m, g, e, ep, fav ->
+                    listOf(m, g, e, ep, fav)
                 },
                 combine(ftsSearchResults, smartSearchResults) { fts, smart -> Pair(fts, smart) }
             ) { (b, f, orderAndFilter), viewConfig, (fts, smart) ->
@@ -1502,7 +1546,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 @Suppress("UNCHECKED_CAST")
                 val e = viewConfig[2] as Set<String>
                 @Suppress("UNCHECKED_CAST")
-                val fav = viewConfig[3] as Set<String>
+                val ep = viewConfig[3] as List<com.inferno.gallery.data.ExcludedPathRule>
+                @Suppress("UNCHECKED_CAST")
+                val fav = viewConfig[4] as Set<String>
                 nativeTimelineRepository.updatePipeline(
                     bucket = b,
                     filterIndex = f,
@@ -1513,7 +1559,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     favIds = fav,
                     ftsIds = fts.map { it.id },
                     smartIds = smart.map { it.id },
-                    albumMediaFilter = af
+                    albumMediaFilter = af,
+                    excludedPaths = ep
                 )
             }.collect()
         }
@@ -1630,7 +1677,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         val filterIndex: Int,
         val order: SortOrder,
         val albumMediaFilter: com.inferno.gallery.data.AlbumMediaFilter,
-        val excluded: Set<String>
+        val excluded: Set<String>,
+        val excludedPaths: List<com.inferno.gallery.data.ExcludedPathRule>
     )
 
     private var currentDetailQueryKey: DetailQueryKey? = null
@@ -1650,7 +1698,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             nativeTimelineRepository.filterIndex.value == queryKey.filterIndex &&
             nativeTimelineRepository.sortOrder.value == queryKey.order &&
             nativeTimelineRepository.albumMediaFilter.value == queryKey.albumMediaFilter &&
-            nativeTimelineRepository.excludedFolders.value == queryKey.excluded
+            nativeTimelineRepository.excludedFolders.value == queryKey.excluded &&
+            nativeTimelineRepository.excludedPathRules.value == queryKey.excludedPaths
 
         val timelineSource = when {
             snapshotExact -> snapshot.items
@@ -1700,7 +1749,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             filterIndex = selectedFilterIndex.value,
             order = sortOrder.value,
             albumMediaFilter = albumMediaFilter.value,
-            excluded = excludedFolders.value
+            excluded = excludedFolders.value,
+            excludedPaths = excludedPathRules.value
         )
         val isSameQuery = currentDetailQueryKey == queryKey
 
@@ -1754,12 +1804,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         val order = sortOrder.value
         val albumFilter = albumMediaFilter.value
         val excluded = excludedFolders.value
+        val excludedPaths = excludedPathRules.value
         val queryKey = DetailQueryKey(
             bucket = bucketName,
             filterIndex = filterIndex,
             order = order,
             albumMediaFilter = albumFilter,
-            excluded = excluded
+            excluded = excluded,
+            excludedPaths = excludedPaths
         )
         val isSameQuery = currentDetailQueryKey == queryKey
 
@@ -2589,7 +2641,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val allAlbums: StateFlow<List<AlbumBucket>> = combine(
         database.mediaDao().observeBuckets(),
         albumSortOrder,
-        excludedFolders,
+        combine(excludedFolders, excludedPathRules) { e, ep -> e to ep },
         settingsRepository.showHiddenAlbumsFlow,
         combine(
             settingsRepository.showEmptyAlbumsFlow,
@@ -2598,12 +2650,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         ) { showEmpty, customCovers, _ ->
             Pair(showEmpty, customCovers)
         }
-    ) { buckets, order, excluded, showHidden, (showEmpty, customCovers) ->
+    ) { buckets, order, (excluded, excludedPaths), showHidden, (showEmpty, customCovers) ->
         val excludedKeywords = setOf(BucketNames.TRASH, BucketNames.ALL, BucketNames.FAVORITES)
 
         val existingBuckets = buckets.filter { bucket ->
             !excludedKeywords.contains(bucket.bucketName) &&
             !excluded.contains(bucket.bucketName) &&
+            !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(bucket.sampleFilePath, excludedPaths) &&
             (showHidden || !bucket.bucketName.startsWith("."))
         }.map { b ->
             val defaultUri = if (b.coverUriString != null) Uri.parse(b.coverUriString) else Uri.EMPTY
@@ -2672,6 +2725,21 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // All bucket names for the Settings "Excluded Folders" UI (includes all folders)
+    val folderTreeNodes: StateFlow<List<com.inferno.gallery.data.FolderTreeNode>> = database.mediaDao().observeBuckets()
+        .map { buckets ->
+            val dirCounts = linkedMapOf<String, Int>()
+            for (b in buckets) {
+                if (b.bucketName == "Trash") continue
+                val dir = com.inferno.gallery.data.ExcludedFolderMatcher.parentDirectoryOf(b.sampleFilePath)
+                if (dir.isNotEmpty()) {
+                    dirCounts[dir] = (dirCounts[dir] ?: 0) + b.itemCount
+                }
+            }
+            com.inferno.gallery.data.ExcludedFolderMatcher.buildFolderTree(dirCounts)
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val allBucketNames: StateFlow<List<String>> = combine(
         database.mediaDao().observeBuckets(),
         settingsRepository.showHiddenAlbumsFlow,
@@ -2692,9 +2760,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     val duplicates: StateFlow<List<DuplicateGroup>> = combine(
         database.mediaDao().observeExactDuplicates(),
-        excludedFolders
-    ) { entities, excluded ->
-        entities.filter { !excluded.contains(it.bucketName) && it.bucketName != "Trash" }
+        excludedFolders,
+        excludedPathRules
+    ) { entities, excluded, excludedPaths ->
+        entities.filter {
+            !excluded.contains(it.bucketName) &&
+                !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) &&
+                it.bucketName != "Trash"
+        }
             .map { entity ->
                 val uri = Uri.parse(entity.uriString)
                 val exists = java.io.File(entity.filePath).exists()
@@ -2726,15 +2799,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val cleanupAnalysis: StateFlow<Pair<List<SimilarPhotoGroup>, List<BlurryPhotoItem>>> = combine(
         database.mediaDao().observeImagesWithPHash(),
         excludedFolders,
+        excludedPathRules,
         _qualityCacheTick
-    ) { entities, excluded, _ ->
+    ) { entities, excluded, excludedPaths, _ ->
         val app = getApplication<Application>()
         val qualityCache = com.inferno.gallery.data.PhotoQualityCache.getInstance(app)
         qualityCache.ensureLoaded()
         val qualitySnapshot = qualityCache.snapshot()
 
         val filtered = entities.filter {
-            !excluded.contains(it.bucketName) && it.bucketName != "Trash" && it.pHash != null
+            !excluded.contains(it.bucketName) &&
+                !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) &&
+                it.bucketName != "Trash" &&
+                it.pHash != null
         }
         if (filtered.isEmpty()) return@combine Pair(emptyList(), emptyList())
 

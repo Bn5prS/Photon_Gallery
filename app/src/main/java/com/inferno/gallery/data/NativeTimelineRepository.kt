@@ -95,6 +95,9 @@ class NativeTimelineRepository(
     private val _excludedFolders = MutableStateFlow<Set<String>>(emptySet())
     val excludedFolders: StateFlow<Set<String>> = _excludedFolders.asStateFlow()
 
+    private val _excludedPathRules = MutableStateFlow<List<ExcludedPathRule>>(emptyList())
+    val excludedPathRules: StateFlow<List<ExcludedPathRule>> = _excludedPathRules.asStateFlow()
+
     private val _favIds = MutableStateFlow<Set<String>>(emptySet())
     val favIds: StateFlow<Set<String>> = _favIds.asStateFlow()
 
@@ -203,7 +206,8 @@ class NativeTimelineRepository(
         favIds: Set<String> = _favIds.value,
         ftsIds: List<String> = _ftsIds.value,
         smartIds: List<String> = _smartIds.value,
-        albumMediaFilter: AlbumMediaFilter = _albumMediaFilter.value
+        albumMediaFilter: AlbumMediaFilter = _albumMediaFilter.value,
+        excludedPaths: List<ExcludedPathRule> = _excludedPathRules.value
     ) {
         if (_currentBucket.value == bucket &&
             _filterIndex.value == filterIndex &&
@@ -211,6 +215,7 @@ class NativeTimelineRepository(
             _viewMode.value == viewMode &&
             _groupBy.value == groupBy &&
             _excludedFolders.value == excluded &&
+            _excludedPathRules.value == excludedPaths &&
             _favIds.value == favIds &&
             _ftsIds.value == ftsIds &&
             _smartIds.value == smartIds &&
@@ -222,6 +227,7 @@ class NativeTimelineRepository(
             _viewMode.value != viewMode ||
             _groupBy.value != groupBy ||
             _excludedFolders.value != excluded ||
+            _excludedPathRules.value != excludedPaths ||
             _albumMediaFilter.value != albumMediaFilter) {
             bucketCache.clear()
         }
@@ -231,6 +237,7 @@ class NativeTimelineRepository(
         _viewMode.value = viewMode
         _groupBy.value = groupBy
         _excludedFolders.value = excluded
+        _excludedPathRules.value = excludedPaths
         _favIds.value = favIds
         _ftsIds.value = ftsIds
         _smartIds.value = smartIds
@@ -257,7 +264,8 @@ class NativeTimelineRepository(
         favIds: Set<String> = _favIds.value,
         ftsIds: List<String> = _ftsIds.value,
         smartIds: List<String> = _smartIds.value,
-        albumMediaFilter: AlbumMediaFilter = _albumMediaFilter.value
+        albumMediaFilter: AlbumMediaFilter = _albumMediaFilter.value,
+        excludedPaths: List<ExcludedPathRule> = _excludedPathRules.value
     ): List<MediaStub> = withContext(ioDispatcher) {
         val db = database ?: return@withContext emptyList()
         val qc = MediaQueryBuilder.buildMediaConditions(
@@ -267,7 +275,8 @@ class NativeTimelineRepository(
             favIds = favIds,
             ftsIds = ftsIds,
             smartIds = smartIds,
-            albumMediaFilter = albumMediaFilter
+            albumMediaFilter = albumMediaFilter,
+            excludedPaths = excludedPaths
         )
         val whereClause = MediaQueryBuilder.buildWhereClause(qc)
         val orderClause = MediaQueryBuilder.buildOrderClause(sortOrder.name, bucket, smartIds)
@@ -337,7 +346,8 @@ class NativeTimelineRepository(
         ftsIds: List<String> = _ftsIds.value,
         smartIds: List<String> = _smartIds.value,
         albumMediaFilter: AlbumMediaFilter = _albumMediaFilter.value,
-        groupBy: TimelineGroupBy = _groupBy.value
+        groupBy: TimelineGroupBy = _groupBy.value,
+        excludedPaths: List<ExcludedPathRule> = _excludedPathRules.value
     ): List<NativeTimelineItem> = withContext(ioDispatcher) {
         val db = database ?: return@withContext emptyList()
         val qc = MediaQueryBuilder.buildMediaConditions(
@@ -347,7 +357,8 @@ class NativeTimelineRepository(
             favIds = favIds,
             ftsIds = ftsIds,
             smartIds = smartIds,
-            albumMediaFilter = albumMediaFilter
+            albumMediaFilter = albumMediaFilter,
+            excludedPaths = excludedPaths
         )
         val whereClause = MediaQueryBuilder.buildWhereClause(qc)
         val orderClause = MediaQueryBuilder.buildOrderClause(sortOrder.name, bucket, smartIds)
@@ -459,7 +470,8 @@ class NativeTimelineRepository(
                 ftsIds = _ftsIds.value,
                 smartIds = _smartIds.value,
                 albumMediaFilter = _albumMediaFilter.value,
-                groupBy = _groupBy.value
+                groupBy = _groupBy.value,
+                excludedPaths = _excludedPathRules.value
             )
             bucketCache[cacheKey(targetBucket)] = items
             _timelineSnapshot.value = TimelineSnapshot(bucket = targetBucket, items = items, isLoaded = true)

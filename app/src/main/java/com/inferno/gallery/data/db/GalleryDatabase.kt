@@ -98,7 +98,7 @@ interface MediaDao {
     suspend fun getMediaByIdsList(ids: List<Long>): List<CoreMediaEntity>
 
     @Query("""
-        SELECT bucketName, COUNT(*) as itemCount, SUM(size) as totalSizeBytes, MAX(dateAdded) as maxDate, 
+        SELECT bucketName, COUNT(*) as itemCount, SUM(size) as totalSizeBytes, MAX(dateAdded) as maxDate, MAX(filePath) as sampleFilePath,
         (SELECT uriString FROM core_media c2 WHERE c2.bucketName = c1.bucketName AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString, 
         (SELECT isVideo FROM core_media c2 WHERE c2.bucketName = c1.bucketName AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as isVideo 
         FROM core_media c1 

@@ -776,79 +776,19 @@ fun VideoTrimmerScreen(
                     }
                 }
 
-                // Top floating status chips: Active edits summary + Reset button
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = activeEditSummary.isNotEmpty() && !isTrimming,
-                        enter = fadeIn(MotionTokens.fastEffectsSpec()),
-                        exit = fadeOut(MotionTokens.fastEffectsSpec())
-                    ) {
-                        Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ) {
-                            Text(
-                                text = activeEditSummary.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = isModified && !isTrimming,
-                        enter = fadeIn(MotionTokens.fastEffectsSpec()),
-                        exit = fadeOut(MotionTokens.fastEffectsSpec())
-                    ) {
-                        Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .clip(ShapeFull)
-                                .clickable { resetAllEdits() }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.video_trim_reset),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Play indicator overlay when paused
+                // Play indicator overlay when paused (hidden in Crop mode so handles stay unobstructed)
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = !isPlaying && !isTrimming,
+                    visible = !isPlaying && !isTrimming && activeTab != VideoEditorTab.CROP,
                     enter = fadeIn(MotionTokens.fastEffectsSpec()),
                     exit = fadeOut(MotionTokens.fastEffectsSpec())
                 ) {
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                        modifier = Modifier.size(58.dp)
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .clickable { togglePlayPause() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -856,6 +796,111 @@ fun VideoTrimmerScreen(
                                 contentDescription = stringResource(R.string.cd_play),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ── Dedicated Transport & Status Bar (outside video frame, works in all modes) ──
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = ShapeFull,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .clip(ShapeFull)
+                        .clickable(enabled = durationMs > 0L && !isTrimming) { togglePlayPause() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(
+                                    if (isPlaying) R.drawable.ic_ms_pause else R.drawable.ic_ms_play_arrow
+                                ),
+                                contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = VideoTrimMath.formatTrimTime(currentPosMs),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!isTrimming) {
+                        activeEditSummary.forEach { badge ->
+                            Surface(
+                                shape = ShapeFull,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ) {
+                                Text(
+                                    text = badge,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isModified && !isTrimming,
+                    enter = fadeIn(MotionTokens.fastEffectsSpec()),
+                    exit = fadeOut(MotionTokens.fastEffectsSpec())
+                ) {
+                    Surface(
+                        shape = ShapeFull,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .clip(ShapeFull)
+                            .clickable { resetAllEdits() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.video_trim_reset),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
                     }

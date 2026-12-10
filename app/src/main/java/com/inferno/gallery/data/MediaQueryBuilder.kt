@@ -54,7 +54,8 @@ object MediaQueryBuilder {
         favIds: Set<String> = emptySet(),
         ftsIds: List<String> = emptyList(),
         smartIds: List<String> = emptyList(),
-        albumMediaFilter: AlbumMediaFilter = AlbumMediaFilter.ALL
+        albumMediaFilter: AlbumMediaFilter = AlbumMediaFilter.ALL,
+        excludedPaths: List<ExcludedPathRule> = emptyList()
     ): QueryConditions {
         val conditions = mutableListOf<String>()
         val args = mutableListOf<Any>()
@@ -186,6 +187,14 @@ object MediaQueryBuilder {
                 conditions.add("cm.bucketName NOT IN ($placeholders)")
                 args.addAll(chunk)
             }
+        }
+        if (!isSpecificAlbum && excludedPaths.isNotEmpty()) {
+            ExcludedFolderMatcher.appendExcludedPathSql(
+                clauses = conditions,
+                args = args,
+                columnName = "cm.filePath",
+                rules = excludedPaths
+            )
         }
 
         when (albumMediaFilter) {
