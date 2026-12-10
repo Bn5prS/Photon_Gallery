@@ -578,12 +578,15 @@ fun PhotoMapScreen(
                     }
 
                     // Edge-to-edge 2dp photo grid matching main Photos timeline
+                    val mapScreenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+                    val mapCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(4, mapScreenWidthDp)
+                    val mapSpacing = if (mapScreenWidthDp >= 600) 5.dp else 2.dp
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
+                        columns = GridCells.Fixed(mapCols),
                         state = gridState,
-                        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(start = mapSpacing, end = mapSpacing, top = 4.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(mapSpacing),
+                        verticalArrangement = Arrangement.spacedBy(mapSpacing),
                         modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                     ) {
                         items(

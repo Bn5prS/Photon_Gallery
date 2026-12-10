@@ -153,6 +153,7 @@ fun PhotonGrid(
 ) {
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val gridSpacing = if (com.inferno.gallery.ui.utils.isWideScreen()) 5.dp else ThumbnailGridSpacing
 
     // Hoisted static image vectors resolved once per grid, avoiding per-cell recomposition lookups
     val videoIconVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow)
@@ -253,7 +254,7 @@ fun PhotonGrid(
             when (timelineLayoutMode) {
                 TimelineLayoutMode.EDITORIAL_MOSAIC -> {
                     // ── Editorial Mosaic Layout (Date-Grid Hero Architecture) ──
-                    val mosaicCols = gridCellsCount.coerceIn(2, 6)
+                    val mosaicCols = gridCellsCount.coerceIn(2, 8)
                     val mosaicDisplayItems = remember(
                         pagedMedia.itemSnapshotList,
                         mosaicCols,
@@ -299,8 +300,8 @@ fun PhotonGrid(
                         columns = GridCells.Fixed(mosaicCols),
                         state = lazyGridState,
                         contentPadding = contentPadding,
-                        verticalArrangement = Arrangement.spacedBy(ThumbnailGridSpacing),
-                        horizontalArrangement = Arrangement.spacedBy(ThumbnailGridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(gridSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                         modifier = Modifier
                             .fillMaxSize()
                             .gridDragSelectGesture(
@@ -390,11 +391,11 @@ fun PhotonGrid(
                                     Box(modifier = Modifier.aspectRatio(1.0f)) {
                                         Column(
                                             modifier = Modifier.fillMaxSize(),
-                                            verticalArrangement = Arrangement.spacedBy(ThumbnailGridSpacing)
+                                            verticalArrangement = Arrangement.spacedBy(gridSpacing)
                                         ) {
                                             Row(
                                                 modifier = Modifier.weight(1f),
-                                                horizontalArrangement = Arrangement.spacedBy(ThumbnailGridSpacing)
+                                                horizontalArrangement = Arrangement.spacedBy(gridSpacing)
                                             ) {
                                                 for (i in 0..1) {
                                                     val subItem = item.items.getOrNull(i)
@@ -433,7 +434,7 @@ fun PhotonGrid(
                                             }
                                             Row(
                                                 modifier = Modifier.weight(1f),
-                                                horizontalArrangement = Arrangement.spacedBy(ThumbnailGridSpacing)
+                                                horizontalArrangement = Arrangement.spacedBy(gridSpacing)
                                             ) {
                                                 for (i in 2..3) {
                                                     val subItem = item.items.getOrNull(i)
@@ -481,7 +482,7 @@ fun PhotonGrid(
                                     }
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(ThumbnailGridSpacing)
+                                        verticalArrangement = Arrangement.spacedBy(gridSpacing)
                                     ) {
                                         for (i in 0..1) {
                                             val subItem = item.items.getOrNull(i)
@@ -561,8 +562,8 @@ fun PhotonGrid(
                     columns = GridCells.Fixed(gridCellsCount),
                     state = lazyGridState,
                     contentPadding = contentPadding,
-                    verticalArrangement = Arrangement.spacedBy(ThumbnailGridSpacing),
-                    horizontalArrangement = Arrangement.spacedBy(ThumbnailGridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(gridSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     modifier = Modifier
                         .fillMaxSize()
                         .gridDragSelectGesture(

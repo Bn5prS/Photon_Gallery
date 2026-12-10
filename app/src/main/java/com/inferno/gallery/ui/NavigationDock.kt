@@ -162,9 +162,13 @@ fun FloatingNavigationPill(
         Surface(
             modifier = Modifier.height(dockHeight),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.80f),
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            ),
             tonalElevation = 0.dp,
-            shadowElevation = 2.dp
+            shadowElevation = 6.dp
         ) {
             Box(
                 modifier = Modifier
@@ -268,7 +272,11 @@ fun FloatingNavigationPill(
 
         // ── Satellite Circular Search Pill ──
         val searchContainerColor by animateColorAsState(
-            targetValue = if (isSearchSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+            targetValue = if (isSearchSelected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.80f)
+            },
             animationSpec = MotionTokens.fastEffectsSpec(),
             label = "searchContainerColor"
         )
@@ -282,8 +290,12 @@ fun FloatingNavigationPill(
             modifier = Modifier.size(dockHeight),
             shape = CircleShape,
             color = searchContainerColor,
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            ),
             tonalElevation = 0.dp,
-            shadowElevation = 2.dp
+            shadowElevation = 6.dp
         ) {
             val searchInteractionSource = remember { MutableInteractionSource() }
             val isSearchPressed by searchInteractionSource.collectIsPressedAsState()

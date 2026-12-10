@@ -211,10 +211,12 @@ fun PinnedAlbumsScreen(
             }
         } else {
             val lazyGridState = rememberLazyGridState()
+            val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+            val effectiveAlbumsCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveAlbumGridColumns(albumsGridCellsCount, screenWidthDp)
 
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
-                columns = if (albumLayoutMode == AlbumLayoutMode.LIST) GridCells.Fixed(1) else GridCells.Fixed(albumsGridCellsCount),
+                columns = if (albumLayoutMode == AlbumLayoutMode.LIST) GridCells.Fixed(1) else GridCells.Fixed(effectiveAlbumsCols),
                 state = lazyGridState,
                 contentPadding = PaddingValues(
                     start = SpacingTokens.L,

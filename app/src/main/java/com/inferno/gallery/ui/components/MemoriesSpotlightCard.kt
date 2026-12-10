@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -470,6 +471,7 @@ private fun MultiBrowsePeekContent(
     val haptic = LocalHapticFeedback.current
     val pagerState = rememberPagerState(pageCount = { memoryGroups.size })
     val coroutineScope = rememberCoroutineScope()
+    val wideScreen = com.inferno.gallery.ui.utils.isWideScreen()
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -477,8 +479,9 @@ private fun MultiBrowsePeekContent(
     ) {
         HorizontalPager(
             state = pagerState,
+            pageSize = if (wideScreen) PageSize.Fixed(272.dp) else PageSize.Fill,
             contentPadding = PaddingValues(horizontal = 24.dp),
-            pageSpacing = 12.dp,
+            pageSpacing = if (wideScreen) 14.dp else 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(196.dp)

@@ -608,8 +608,12 @@ fun MemoryReelViewer(
                         }
                     }
 
+                    val reelCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(
+                        3,
+                        com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+                    )
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
+                        columns = GridCells.Fixed(reelCols),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier

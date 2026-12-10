@@ -1016,17 +1016,21 @@ fun MainAppLayout(
                 }
 
                 if (dockStyle == DockStyle.PILL) {
-                    val useRightAlignedDock = wideScreen && dockPosition == DockPosition.BOTTOM_RIGHT
+                    val effectivePos = if (wideScreen) dockPosition else DockPosition.BOTTOM_CENTER
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .padding(
-                                start = if (useRightAlignedDock) 16.dp else 0.dp,
-                                end = if (useRightAlignedDock) 24.dp else 0.dp,
+                                start = if (effectivePos == DockPosition.BOTTOM_LEFT) 24.dp else 16.dp,
+                                end = if (effectivePos == DockPosition.BOTTOM_RIGHT) 24.dp else 16.dp,
                                 bottom = 14.dp
                             ),
-                        contentAlignment = if (useRightAlignedDock) Alignment.BottomEnd else Alignment.BottomCenter
+                        contentAlignment = when (effectivePos) {
+                            DockPosition.BOTTOM_LEFT -> Alignment.BottomStart
+                            DockPosition.BOTTOM_CENTER -> Alignment.BottomCenter
+                            DockPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+                        }
                     ) {
                         FloatingNavigationPill(
                             currentRoute = currentRoute,

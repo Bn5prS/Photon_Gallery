@@ -291,10 +291,16 @@ fun AlbumsScreen(
                         ),
                         verticalArrangement = if (albumLayoutMode == AlbumLayoutMode.LIST) {
                             Arrangement.spacedBy(SpacingTokens.S)
+                        } else if (screenWidthDp >= 600) {
+                            Arrangement.spacedBy(18.dp)
                         } else {
                             Arrangement.spacedBy(SpacingTokens.L)
                         },
-                        horizontalArrangement = Arrangement.spacedBy(if (albumsGridCellsCount >= 4) SpacingTokens.S else SpacingTokens.M),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (screenWidthDp >= 600) SpacingTokens.M
+                            else if (albumsGridCellsCount >= 4) SpacingTokens.S
+                            else SpacingTokens.M
+                        ),
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -328,7 +334,11 @@ fun AlbumsScreen(
                             onChangeShape = { bucket -> shapePickerBucket = bucket },
                             onResetShape = { bucketName -> viewModel.removeAlbumCustomShape(bucketName) },
                             onRename = { bucketName -> albumToRename = bucketName },
-                            onDelete = { bucket -> albumToDelete = bucket }
+                            onDelete = { bucket -> albumToDelete = bucket },
+                            onHideAlbum = { bucketName ->
+                                viewModel.toggleExcludedFolder(bucketName)
+                                Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucketName), Toast.LENGTH_SHORT).show()
+                            }
                         )
                     }
 
@@ -414,7 +424,11 @@ fun AlbumsScreen(
                                     onChangeShape = { shapePickerBucket = bucket },
                                     onResetShape = { viewModel.removeAlbumCustomShape(bucket.bucketName) },
                                     onRename = { albumToRename = bucket.bucketName },
-                                    onDelete = { albumToDelete = bucket }
+                                    onDelete = { albumToDelete = bucket },
+                                    onHideAlbum = {
+                                        viewModel.toggleExcludedFolder(bucket.bucketName)
+                                        Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucket.bucketName), Toast.LENGTH_SHORT).show()
+                                    }
                                 )
                             }
                         }
@@ -474,7 +488,11 @@ fun AlbumsScreen(
                                     onChangeShape = { shapePickerBucket = bucket },
                                     onResetShape = { viewModel.removeAlbumCustomShape(bucket.bucketName) },
                                     onRename = { albumToRename = bucket.bucketName },
-                                    onDelete = { albumToDelete = bucket }
+                                    onDelete = { albumToDelete = bucket },
+                                    onHideAlbum = {
+                                        viewModel.toggleExcludedFolder(bucket.bucketName)
+                                        Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucket.bucketName), Toast.LENGTH_SHORT).show()
+                                    }
                                 )
                             }
                         }
@@ -1065,6 +1083,7 @@ fun PinnedAlbumsShelf(
     onResetShape: (String) -> Unit,
     onRename: ((String) -> Unit)? = null,
     onDelete: ((AlbumBucket) -> Unit)? = null,
+    onHideAlbum: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val cardWidth = when {
@@ -1159,6 +1178,7 @@ fun PinnedAlbumsShelf(
                             onChangeShape = onChangeShape,
                             onResetShape = onResetShape,
                             onRename = onRename,
+                            onHideAlbum = onHideAlbum,
                             modifier = Modifier
                                 .width(116.dp)
                                 .height(160.dp)
@@ -1173,8 +1193,10 @@ fun PinnedAlbumsShelf(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val wideShelf = com.inferno.gallery.ui.utils.isWideScreen()
                     androidx.compose.foundation.pager.HorizontalPager(
                         state = pagerState,
+                        pageSize = if (wideShelf) androidx.compose.foundation.pager.PageSize.Fixed(272.dp) else androidx.compose.foundation.pager.PageSize.Fill,
                         contentPadding = PaddingValues(horizontal = 24.dp),
                         pageSpacing = 12.dp,
                         modifier = Modifier
@@ -1195,6 +1217,7 @@ fun PinnedAlbumsShelf(
                             onChangeShape = onChangeShape,
                             onResetShape = onResetShape,
                             onRename = onRename,
+                            onHideAlbum = onHideAlbum,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -1269,7 +1292,8 @@ fun PinnedAlbumsShelf(
                             onChangeShape = { onChangeShape(bucket) },
                             onResetShape = { onResetShape(bucket.bucketName) },
                             onRename = onRename?.let { cb -> { cb(bucket.bucketName) } },
-                            onDelete = onDelete?.let { cb -> { cb(bucket) } }
+                            onDelete = onDelete?.let { cb -> { cb(bucket) } },
+                            onHideAlbum = onHideAlbum?.let { cb -> { cb(bucket.bucketName) } }
                         )
                     }
                 }
@@ -1295,6 +1319,7 @@ private fun PinnedAlbumOverlayCard(
     onResetShape: (String) -> Unit,
     onRename: ((String) -> Unit)?,
     onDelete: ((AlbumBucket) -> Unit)? = null,
+    onHideAlbum: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1410,7 +1435,8 @@ private fun PinnedAlbumOverlayCard(
             onChangeShape = { onChangeShape(bucket) },
             onResetShape = { onResetShape(bucket.bucketName) },
             onRename = onRename?.let { cb -> { cb(bucket.bucketName) } },
-            onDelete = onDelete?.let { cb -> { cb(bucket) } }
+            onDelete = onDelete?.let { cb -> { cb(bucket) } },
+            onHideAlbum = onHideAlbum?.let { cb -> { cb(bucket.bucketName) } }
         )
     }
 }
@@ -1593,7 +1619,8 @@ fun AlbumDropdownMenu(
     onChangeShape: () -> Unit,
     onResetShape: () -> Unit,
     onRename: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    onHideAlbum: (() -> Unit)? = null
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -1695,6 +1722,22 @@ fun AlbumDropdownMenu(
                 onClick = {
                     onDismissRequest()
                     onResetShape()
+                }
+            )
+        }
+        if (bucketName != "All" && onHideAlbum != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_hide_album), style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_visibility_off),
+                        contentDescription = null,
+                        modifier = Modifier.size(IconSizeTokens.M)
+                    )
+                },
+                onClick = {
+                    onDismissRequest()
+                    onHideAlbum()
                 }
             )
         }

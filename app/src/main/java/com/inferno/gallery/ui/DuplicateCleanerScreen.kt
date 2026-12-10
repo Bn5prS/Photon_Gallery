@@ -28,6 +28,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -666,6 +667,7 @@ fun DuplicateCleanerScreen(
                 ) { currentCategory ->
                     if (currentCategory == null) {
                         // Category Suggestion Cards Hub (inspired by clean card-per-category layout)
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         LazyColumn(
                             contentPadding = PaddingValues(
                                 start = 16.dp,
@@ -674,7 +676,9 @@ fun DuplicateCleanerScreen(
                                 bottom = paddingValues.calculateBottomPadding() + 24.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletContentMaxWidth)
+                                .fillMaxSize()
                         ) {
                             if (similarGroups.isNotEmpty()) {
                                 item(key = "card_similar") {
@@ -713,8 +717,10 @@ fun DuplicateCleanerScreen(
                                 }
                             }
                         }
+                        }
                     } else {
                         // Category Detail Review List
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         LazyColumn(
                             contentPadding = PaddingValues(
                                 start = 16.dp,
@@ -723,7 +729,9 @@ fun DuplicateCleanerScreen(
                                 bottom = paddingValues.calculateBottomPadding() + if (selectedItemIds.isNotEmpty()) 96.dp else 24.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletContentMaxWidth)
+                                .fillMaxSize()
                         ) {
                             when (currentCategory) {
                                 CleanerCategory.SIMILAR -> {
@@ -776,6 +784,7 @@ fun DuplicateCleanerScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

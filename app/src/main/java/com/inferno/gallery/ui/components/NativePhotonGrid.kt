@@ -383,8 +383,9 @@ fun NativePhotonGrid(
                     }
                     gridLayoutManager.spanSizeLookup.isSpanIndexCacheEnabled = true
 
-                    // Clean 2dp tile spacing item decoration
-                    val spacingPx = (2f * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                    // Clean 2dp on phones, 5dp breathable spacing on tablets/wide screens
+                    val targetSpacingDp = if (ctx.resources.configuration.screenWidthDp >= 600) 5f else 2f
+                    val spacingPx = (targetSpacingDp * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
                     addItemDecoration(GridSpacingItemDecoration(spacingPx) { gridLayoutManager.spanCount })
 
                     // Scroll state and position tracking

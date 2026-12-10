@@ -305,11 +305,17 @@ fun PlacesListScreen(
             val placesGridState = rememberLazyGridState()
             val showProgressBanner = isScanning && scanState != null && scanState.total > 0
             val headerItemCount = if (showProgressBanner) 3 else 2
+            val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+            val placeColumns = when {
+                screenWidthDp >= 840 -> 4
+                screenWidthDp >= 600 -> 3
+                else -> 2
+            }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
                     state = placesGridState,
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Fixed(placeColumns),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
@@ -321,7 +327,7 @@ fun PlacesListScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (showProgressBanner && scanState != null) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(placeColumns) }) {
                             val progress = (scanState.processed.toFloat() / scanState.total.toFloat()).coerceIn(0f, 1f)
                             Surface(
                                 shape = RoundedCornerShape(24.dp),

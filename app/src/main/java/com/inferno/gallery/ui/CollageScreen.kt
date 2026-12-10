@@ -1756,8 +1756,12 @@ fun LocalGalleryChooser(
                     )
                 }
             } else {
+                val collagePickerCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(
+                    3,
+                    com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+                )
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(collagePickerCols),
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)

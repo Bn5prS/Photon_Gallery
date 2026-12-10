@@ -22,7 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class DockStyle { PILL, FULL_WIDTH }
-enum class DockPosition { BOTTOM_CENTER, BOTTOM_RIGHT }
+enum class DockPosition { BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT }
 enum class TimelineLayoutMode { STANDARD_GRID, EDITORIAL_MOSAIC }
 enum class AlbumLayoutMode { GRID, LIST }
 enum class MemoriesCarouselStyle(val id: String) {
@@ -121,6 +121,7 @@ class SettingsRepository private constructor(private val context: Context) {
 
         val EXCLUDED_FOLDERS = stringPreferencesKey("excluded_folders")
         val EXCLUDED_PATH_RULES = stringPreferencesKey("excluded_path_rules")
+        val MEMORIES_EXCLUDED_FOLDERS = stringPreferencesKey("memories_excluded_folders")
         val AI_RESPECT_GALLERY_EXCLUDED = booleanPreferencesKey("ai_respect_gallery_excluded")
         val AI_SMART_FOLDER_MODE = stringPreferencesKey("ai_smart_folder_mode")
         val AI_SMART_EXCLUDED_FOLDERS = stringSetPreferencesKey("ai_smart_excluded_folders")
@@ -1270,6 +1271,18 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateExcludedPathRules(rules: List<ExcludedPathRule>) {
         context.dataStore.edit { preferences ->
             preferences[EXCLUDED_PATH_RULES] = ExcludedFolderMatcher.serializeRules(rules)
+        }
+    }
+
+    val memoriesExcludedFoldersFlow: Flow<Set<String>> = context.dataStore.data
+        .map { preferences ->
+            val raw = preferences[MEMORIES_EXCLUDED_FOLDERS] ?: ""
+            if (raw.isBlank()) emptySet() else raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
+
+    suspend fun updateMemoriesExcludedFolders(folders: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[MEMORIES_EXCLUDED_FOLDERS] = folders.joinToString(",")
         }
     }
 

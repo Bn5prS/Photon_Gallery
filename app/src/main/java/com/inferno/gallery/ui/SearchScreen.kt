@@ -1014,17 +1014,21 @@ private fun SearchResultsList(
 
     val showMixedMatchBadges = categories.size > 2
 
+    val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+    val searchCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(4, screenWidthDp)
+    val searchSpacing = if (screenWidthDp >= 600) 5.dp else 2.dp
+
     Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
+        columns = GridCells.Fixed(searchCols),
         state = lazyGridState,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(searchSpacing),
+        horizontalArrangement = Arrangement.spacedBy(searchSpacing),
+        contentPadding = PaddingValues(start = searchSpacing, end = searchSpacing, top = 4.dp, bottom = 96.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // Quiet single-line result count (no heavy banner card)
-        item(span = { GridItemSpan(4) }) {
+        item(span = { GridItemSpan(searchCols) }) {
             Text(
                 text = summaryText,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),

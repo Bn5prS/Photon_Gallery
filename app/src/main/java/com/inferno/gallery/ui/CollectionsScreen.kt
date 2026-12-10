@@ -697,7 +697,8 @@ private fun CollectionsSegmentedUtilityGrid(
     accentSubtitleIndices: Set<Int> = emptySet(),
     modifier: Modifier = Modifier
 ) {
-    val rows = items.chunked(2)
+    val isExpanded = com.inferno.gallery.ui.utils.rememberScreenWidthDp() >= 840
+    val rows = items.chunked(if (isExpanded) 4 else 2)
     val iconShape = if (accentIcons) RoundedCornerShape(12.dp) else ShapeFull
     val iconContainer = if (accentIcons) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
     val iconTint = if (accentIcons) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant

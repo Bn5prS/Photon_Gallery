@@ -318,7 +318,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun refreshMemories() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val excluded = settingsRepository.excludedFoldersFlow.first()
+                val excluded = settingsRepository.excludedFoldersFlow.first() + settingsRepository.memoriesExcludedFoldersFlow.first()
                 val excludedPaths = settingsRepository.excludedPathRulesFlow.first()
                 val favs = favoritesManager.favoritesFlow.first()
                 val groups = com.inferno.gallery.data.MemoriesManager.loadOnThisDayMemories(
@@ -567,7 +567,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             combine(
-                settingsRepository.excludedFoldersFlow,
+                combine(
+                    settingsRepository.excludedFoldersFlow,
+                    settingsRepository.memoriesExcludedFoldersFlow
+                ) { galleryExcl, memExcl -> galleryExcl + memExcl },
                 settingsRepository.excludedPathRulesFlow,
                 favoritesManager.favoritesFlow,
                 database.mediaDao().observeTotalImageCount()
@@ -729,6 +732,20 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             val current = excludedFolders.value.toMutableSet()
             if (current.contains(bucketName)) current.remove(bucketName) else current.add(bucketName)
             settingsRepository.updateExcludedFolders(current)
+        }
+    }
+
+    val memoriesExcludedFolders: StateFlow<Set<String>> = settingsRepository.memoriesExcludedFoldersFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptySet()
+    )
+
+    fun toggleMemoriesExcludedFolder(bucketName: String) {
+        viewModelScope.launch {
+            val current = memoriesExcludedFolders.value.toMutableSet()
+            if (current.contains(bucketName)) current.remove(bucketName) else current.add(bucketName)
+            settingsRepository.updateMemoriesExcludedFolders(current)
         }
     }
 

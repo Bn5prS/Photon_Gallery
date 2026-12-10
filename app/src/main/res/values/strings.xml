@@ -182,6 +182,7 @@
     <string name="setting_dock_pill_labels_sub">Display compact labels beneath icons in the floating navigation pill</string>
     <string name="setting_dock_position">Wide-Screen Pill Position</string>
     <string name="setting_dock_position_sub">Choose where the floating navigation pill sits on tablets and large screens</string>
+    <string name="dock_position_left">Bottom Left</string>
     <string name="dock_position_center">Bottom Center</string>
     <string name="dock_position_right">Bottom Right</string>
     <string name="setting_grid_columns">Grid Density</string>
@@ -365,6 +366,13 @@
     <string name="setting_excluded_folders_title">Excluded Folders</string>
     <string name="setting_folder_visibility_title">Folder Visibility</string>
     <string name="setting_excluded_folders_desc">Excluded folders and sub-folders are hidden from Photos, Albums, Memories, and Smart Processing. You can unhide them here anytime.</string>
+    <string name="setting_memories_excluded_folders">Spotlights &amp; Stories Folders</string>
+    <string name="setting_memories_excluded_all">All gallery folders shown</string>
+    <string name="setting_memories_excluded_count_one">1 folder excluded from Memories</string>
+    <string name="setting_memories_excluded_count_many">%1$d folders excluded from Memories</string>
+    <string name="setting_memories_excluded_desc">Toggle folders off to keep Screenshots, Downloads, or web folders out of Stories and Spotlights.</string>
+    <string name="action_hide_album">Hide album</string>
+    <string name="toast_album_hidden">%1$s hidden from gallery</string>
     <string name="excluded_add_folder">Exclude Folder</string>
     <string name="excluded_pick_system_folder">Pick from system folder browser</string>
     <string name="excluded_pick_system_folder_sub">Select any directory to exclude it and all future sub-folders</string>

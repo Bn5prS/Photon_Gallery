@@ -210,6 +210,7 @@ fun SettingsScreen(
     val dockStyle by viewModel.dockStyle.collectAsState()
     val dockPosition by viewModel.dockPosition.collectAsState()
     val wideScreen = com.inferno.gallery.ui.utils.isWideScreen()
+    val isExpandedTablet = com.inferno.gallery.ui.utils.rememberScreenWidthDp() >= 840
     val showVideosInDock by viewModel.showVideosInDock.collectAsState()
     val showPillLabels by viewModel.showPillLabels.collectAsState()
     val defaultStartupTab by viewModel.defaultStartupTab.collectAsState()
@@ -932,19 +933,31 @@ fun SettingsScreen(
                 }
             }
 
+            val topLevelSections = remember {
+                setOf(
+                    "General", "Look & Feel", "Timeline & Albums", "Media Viewer",
+                    "Navigation & Toolbars", "Smart Search & OCR",
+                    "Privacy & Security", "Backup & Reset", "About"
+                )
+            }
+            val section = activeSection
+            val showTwoPane = isExpandedTablet && (section == null || section in topLevelSections)
+            val detailSection = if (showTwoPane && section == null) "General" else section
+
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletSettingsMaxWidth)
+                    .widthIn(
+                        max = if (showTwoPane) 1080.dp
+                        else com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletSettingsMaxWidth
+                    )
                     .fillMaxWidth()
                     .align(Alignment.CenterHorizontally)
             ) {
-                val section = activeSection
-            if (section == null) {
+                val categoriesPane: @Composable (Modifier) -> Unit = { paneModifier ->
                 // ── Main Settings Categories View (9 Categories: 4 + 4 + 1) ────
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
+                    modifier = paneModifier
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1071,16 +1084,17 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.navigationBarsPadding())
                 }
-            } else {
+                }
+
+                val detailPane: @Composable (Modifier, String) -> Unit = { paneModifier, activeDetail ->
                 // ── Sub-Screens (Connected Segmented Cards) ────────────────────
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
+                    modifier = paneModifier
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    when (section) {
+                    when (activeDetail) {
                         "Look & Feel" -> {
                             // ── Card 1: Theme & Colors ──
                             SettingsGroupCard(
@@ -1721,6 +1735,71 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
+                                    if (showMemories) {
+                                        add {
+                                            val allFolders by galleryViewModel.allBucketNames.collectAsState()
+                                            val memExcluded by galleryViewModel.memoriesExcludedFolders.collectAsState()
+                                            var showMemoriesFilterSheet by remember { mutableStateOf(false) }
+
+                                            ClickableSettingItem(
+                                                title = stringResource(R.string.setting_memories_excluded_folders),
+                                                subtitle = when (memExcluded.size) {
+                                                    0 -> stringResource(R.string.setting_memories_excluded_all)
+                                                    1 -> stringResource(R.string.setting_memories_excluded_count_one)
+                                                    else -> stringResource(R.string.setting_memories_excluded_count_many, memExcluded.size)
+                                                },
+                                                icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
+                                                onClick = { showMemoriesFilterSheet = true }
+                                            )
+
+                                            if (showMemoriesFilterSheet) {
+                                                androidx.compose.material3.ModalBottomSheet(
+                                                    onDismissRequest = { showMemoriesFilterSheet = false }
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 16.dp)
+                                                            .padding(bottom = 24.dp)
+                                                            .verticalScroll(rememberScrollState()),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = stringResource(R.string.setting_memories_excluded_folders),
+                                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = stringResource(R.string.setting_memories_excluded_desc),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        allFolders.forEach { folderName ->
+                                                            val included = folderName !in memExcluded
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .padding(vertical = 4.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                            ) {
+                                                                Text(
+                                                                    text = folderName,
+                                                                    style = MaterialTheme.typography.bodyLarge,
+                                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                                    modifier = Modifier.weight(1f)
+                                                                )
+                                                                Switch(
+                                                                    checked = included,
+                                                                    onCheckedChange = { galleryViewModel.toggleMemoriesExcludedFolder(folderName) }
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     if (showMemories && memoriesDismissed) {
                                         add {
                                             ClickableSettingItem(
@@ -1884,6 +1963,7 @@ fun SettingsScreen(
                                         if (wideScreen) {
                                             add {
                                                 val positionOptions = listOf(
+                                                    com.inferno.gallery.data.DockPosition.BOTTOM_LEFT to stringResource(R.string.dock_position_left),
                                                     com.inferno.gallery.data.DockPosition.BOTTOM_CENTER to stringResource(R.string.dock_position_center),
                                                     com.inferno.gallery.data.DockPosition.BOTTOM_RIGHT to stringResource(R.string.dock_position_right)
                                                 )
@@ -3281,7 +3361,21 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(32.dp))
                     Spacer(modifier = Modifier.navigationBarsPadding())
                 }
-            }
+                }
+
+                if (showTwoPane) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        categoriesPane(Modifier.width(300.dp).fillMaxHeight())
+                        detailPane(Modifier.weight(1f).fillMaxHeight(), detailSection ?: "General")
+                    }
+                } else if (section == null) {
+                    categoriesPane(Modifier.fillMaxSize())
+                } else {
+                    detailPane(Modifier.fillMaxSize(), section)
+                }
             }
         }
     }

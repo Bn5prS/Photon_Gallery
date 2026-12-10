@@ -118,6 +118,8 @@ fun CustomizeToolbarsScreen(
     ) {
         Column(
             modifier = Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletSettingsMaxWidth)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
