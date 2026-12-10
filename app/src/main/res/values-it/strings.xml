@@ -1464,7 +1464,7 @@
     <string name="onboarding_preview_mode_scenes">Scene</string>
     <string name="onboarding_preview_query_scenes">tramonto sulla spiaggia</string>
     <string name="onboarding_preview_search_hint">Cerca…</string>
-    <string name="ai_privacy_banner_title">100% sul dispositivo e open source</string>
+    <string name="ai_privacy_banner_title" formatted="false">100% sul dispositivo e open source</string>
     <string name="ai_privacy_banner_desc">Questi modelli IA sono open source e del tutto facoltativi. Devi scaricarli una sola volta. Tutta la scansione delle foto, il riconoscimento del testo e il raggruppamento dei volti avvengono interamente sul tuo dispositivo: nessuna immagine o dato personale viene mai inviato a un cloud o a un server esterno.</string>
     <string name="ai_indexing_scope_title">Ambito di indicizzazione</string>
     <string name="ai_scope_all_folders">Tutte le cartelle (%1$d foto) · Tocca per includere o escludere cartelle per ogni modello</string>
@@ -1493,7 +1493,7 @@
     <string name="ai_spec_engine">Motore</string>
     <string name="ai_spec_engine_play_services">ONNX Runtime CPU</string>
     <string name="ai_spec_execution">Esecuzione</string>
-    <string name="ai_spec_execution_on_device">100% sul dispositivo</string>
+    <string name="ai_spec_execution_on_device" formatted="false">100% sul dispositivo</string>
     <string name="ai_spec_download_size">Dimensione del download</string>
     <string name="ai_spec_download_preinstalled">0 MB (preinstallato)</string>
     <string name="ai_spec_ocr_size">~20,4 MB</string>
@@ -1752,7 +1752,7 @@
     <string name="people_downloading_model_title">Download del modello dei volti…</string>
     <string name="people_downloading_model_sub">Download del modello MobileFaceNet (~13 MB) per il riconoscimento dei volti sul dispositivo. La scansione inizierà automaticamente al termine.</string>
     <string name="people_model_required_title">Modello di riconoscimento dei volti necessario</string>
-    <string name="people_model_required_sub">Il raggruppamento dei volti avviene al 100% sul dispositivo per la massima privacy, ma richiede il download del modello di riconoscimento dei volti (~13 MB).</string>
+    <string name="people_model_required_sub" formatted="false">Il raggruppamento dei volti avviene al 100% sul dispositivo per la massima privacy, ma richiede il download del modello di riconoscimento dei volti (~13 MB).</string>
     <string name="people_download_in_settings">Scarica nelle Impostazioni</string>
     <string name="people_empty_title">Nessuna persona riconosciuta</string>
     <string name="people_empty_sub">Photon Gallery raggruppa i volti automaticamente in background durante la ricarica. Qui compaiono solo le persone presenti in almeno 3 foto, per evitare disordine.</string>
