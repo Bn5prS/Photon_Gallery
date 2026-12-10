@@ -209,6 +209,7 @@ fun SettingsScreen(
     val isSystemDark = isSystemInDarkTheme()
     val dockStyle by viewModel.dockStyle.collectAsState()
     val dockPosition by viewModel.dockPosition.collectAsState()
+    val wideScreen = com.inferno.gallery.ui.utils.isWideScreen()
     val showVideosInDock by viewModel.showVideosInDock.collectAsState()
     val showPillLabels by viewModel.showPillLabels.collectAsState()
     val defaultStartupTab by viewModel.defaultStartupTab.collectAsState()
@@ -1880,11 +1881,12 @@ fun SettingsScreen(
                                                 onCheckedChange = { viewModel.setShowPillLabels(it) }
                                             )
                                         }
-                                        add {
-                                            val positionOptions = listOf(
-                                                com.inferno.gallery.data.DockPosition.BOTTOM_CENTER to stringResource(R.string.dock_position_center),
-                                                com.inferno.gallery.data.DockPosition.BOTTOM_RIGHT to stringResource(R.string.dock_position_right)
-                                            )
+                                        if (wideScreen) {
+                                            add {
+                                                val positionOptions = listOf(
+                                                    com.inferno.gallery.data.DockPosition.BOTTOM_CENTER to stringResource(R.string.dock_position_center),
+                                                    com.inferno.gallery.data.DockPosition.BOTTOM_RIGHT to stringResource(R.string.dock_position_right)
+                                                )
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -1957,6 +1959,7 @@ fun SettingsScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                        }
                                         }
                                     }
                                     add {
