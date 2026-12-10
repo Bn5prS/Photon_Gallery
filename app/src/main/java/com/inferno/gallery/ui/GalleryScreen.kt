@@ -266,7 +266,12 @@ fun GalleryScreen(
     val selectedUrisRaw by viewModel.selectedUris.collectAsState()
     // Re-wrap so the grid receives a stable, content-comparable type. See StableUriSet.
     val selectedUris = remember(selectedUrisRaw) { StableUriSet(selectedUrisRaw) }
-    val gridCellsCount by viewModel.gridCellsCount.collectAsState()
+    val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+    val baseGridCellsCount by viewModel.gridCellsCount.collectAsState()
+    val gridCellsCount = remember(baseGridCellsCount, screenWidthDp) {
+        com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(baseGridCellsCount, screenWidthDp)
+    }
+    val tabletColumnBoost = gridCellsCount - baseGridCellsCount
     val thumbnailCornerRadius by viewModel.thumbnailCornerRadius.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
     val totalMediaCount by viewModel.currentMediaCount.collectAsState()
@@ -304,8 +309,8 @@ fun GalleryScreen(
         }
     }
 
-    val onGridCountChange = remember(viewModel) {
-        { count: Int -> viewModel.setGridCellsCount(count) }
+    val onGridCountChange = remember(viewModel, tabletColumnBoost) {
+        { count: Int -> viewModel.setGridCellsCount((count - tabletColumnBoost).coerceIn(2, 8)) }
     }
     val onToggleSelectionStable = remember(viewModel) {
         { media: com.inferno.gallery.data.NativeTimelineItem.Media -> viewModel.toggleSelection(media.uriString) }

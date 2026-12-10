@@ -219,7 +219,7 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             }
             .memoryCache {
                 coil3.memory.MemoryCache.Builder()
-                    .maxSizePercent(context, 0.40) // 40% — extra headroom for large galleries; GPU-resident HARDWARE bitmaps live in GPU memory, so Java heap stays healthy
+                    .maxSizePercent(context, 0.15) // Cap RAM cache at 15% of heap (~115MB on 768MB devices) to preserve headroom for UI & Compose
                     .build()
             }
             .diskCache {
@@ -232,5 +232,14 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             // crossfade animation frames during fast scroll, flooding the main thread.
             // Per-request crossfade is already disabled in GalleryGridItem (crossfade=false).
             .build()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_UI_HIDDEN) {
+            try {
+                SingletonImageLoader.get(this).memoryCache?.clear()
+            } catch (_: Throwable) {}
+        }
     }
 }

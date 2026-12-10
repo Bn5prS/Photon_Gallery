@@ -200,5 +200,44 @@ class VideoTrimMathTest {
                 sourceWidth = 720, sourceHeight = 1280
             )
         )
+        assertTrue(
+            VideoTrimMath.isEditModified(
+                startMs = 0L, endMs = 10_000L, totalDurationMs = 10_000L, muteAudio = false,
+                crop = VideoCropRect(0.1f, 0.1f, 0.9f, 0.9f)
+            )
+        )
+        assertTrue(
+            VideoTrimMath.isEditModified(
+                startMs = 0L, endMs = 10_000L, totalDurationMs = 10_000L, muteAudio = false,
+                colorAdjustments = VideoColorAdjustments(contrast = 0.25f)
+            )
+        )
+        assertTrue(
+            VideoTrimMath.isEditModified(
+                startMs = 0L, endMs = 10_000L, totalDurationMs = 10_000L, muteAudio = false,
+                audioVolume = 1.3f
+            )
+        )
+    }
+
+    @Test
+    fun toMedia3CropNdc_mapsTopDownNormalizedRectToOpenGlNdc() {
+        val ndc = VideoTrimMath.toMedia3CropNdc(VideoCropRect(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f))
+        assertEquals(-0.5f, ndc[0], 0.001f) // left
+        assertEquals(0.5f, ndc[1], 0.001f)  // right
+        assertEquals(-0.5f, ndc[2], 0.001f) // bottom
+        assertEquals(0.5f, ndc[3], 0.001f)  // top
+    }
+
+    @Test
+    fun computeCroppedDimensions_returnsEvenAlignedRotatedCropSize() {
+        val (w, h) = VideoTrimMath.computeCroppedDimensions(
+            sourceWidth = 1920,
+            sourceHeight = 1080,
+            rotationDegreesCw = 0,
+            crop = VideoCropRect(left = 0.25f, top = 0f, right = 0.75f, bottom = 1f)
+        )
+        assertEquals(960, w)
+        assertEquals(1080, h)
     }
 }

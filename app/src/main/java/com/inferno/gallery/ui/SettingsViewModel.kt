@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.model.ExifStripAction
 import com.inferno.gallery.data.DockStyle
+import com.inferno.gallery.data.DockPosition
 import com.inferno.gallery.data.MemoriesCarouselStyle
 import com.inferno.gallery.data.PinnedAlbumsStyle
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -482,6 +483,24 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setDockStyle(style: DockStyle) {
         viewModelScope.launch {
             repository.updateDockStyle(style)
+        }
+    }
+
+    val dockPosition: StateFlow<DockPosition> = repository.dockPositionFlow.map { posString ->
+        try {
+            DockPosition.valueOf(posString)
+        } catch (e: IllegalArgumentException) {
+            DockPosition.BOTTOM_CENTER
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DockPosition.BOTTOM_CENTER
+    )
+
+    fun setDockPosition(position: DockPosition) {
+        viewModelScope.launch {
+            repository.updateDockPosition(position)
         }
     }
 

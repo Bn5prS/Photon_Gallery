@@ -1,7 +1,10 @@
 package com.inferno.gallery.data
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -54,5 +57,34 @@ class ChunkedGcmCodecTest {
         assertThrows(AEADBadTagException::class.java) {
             ChunkedGcmCodec.decryptStream(ByteArrayInputStream(bytes), ByteArrayOutputStream(), key)
         }
+    }
+
+    @Test
+    fun `isEncryptedHeader recognizes PVENC1, PVENC2, and PVENC3`() {
+        assertTrue(VaultRepository.isEncryptedHeader("PVENC1".toByteArray(), 6))
+        assertTrue(VaultRepository.isEncryptedHeader("PVENC2".toByteArray(), 6))
+        assertTrue(VaultRepository.isEncryptedHeader("PVENC3".toByteArray(), 6))
+        assertFalse(VaultRepository.isEncryptedHeader("PVENC3".toByteArray(), 5))
+        assertFalse(VaultRepository.isEncryptedHeader("ftypmp".toByteArray(), 6))
+    }
+
+    @Test
+    fun `resolveRestoreRelativePath keeps video restores in valid video directories`() {
+        assertEquals(
+            "Movies/Camera",
+            VaultRepository.resolveRestoreRelativePath("", "Camera", isVideo = true)
+        )
+        assertEquals(
+            "Movies/Screenshots",
+            VaultRepository.resolveRestoreRelativePath("Pictures/Screenshots", "Screenshots", isVideo = true)
+        )
+        assertEquals(
+            "DCIM/Camera/",
+            VaultRepository.resolveRestoreRelativePath("DCIM/Camera/", "Camera", isVideo = true)
+        )
+        assertEquals(
+            "Pictures/Camera",
+            VaultRepository.resolveRestoreRelativePath("", "Camera", isVideo = false)
+        )
     }
 }

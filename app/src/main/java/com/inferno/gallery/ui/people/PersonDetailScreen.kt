@@ -148,11 +148,16 @@ fun PersonDetailScreen(
         mediaList.filter { it.id in selectedMediaIds }
     }
 
+    val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
     val savedGridCols by viewModel.personDetailGridCellsCount.collectAsState()
     var gridCols by rememberSaveable(savedGridCols) { mutableIntStateOf(savedGridCols) }
     LaunchedEffect(savedGridCols) {
         gridCols = savedGridCols
     }
+    val effectiveGridCols = remember(gridCols, screenWidthDp) {
+        com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(gridCols, screenWidthDp)
+    }
+    val personDetailColumnBoost = effectiveGridCols - gridCols
     var isPinching by remember { mutableStateOf(false) }
     val livePinchScaleAnim = remember { Animatable(1f) }
     val pinchScaleScope = rememberCoroutineScope()
@@ -984,9 +989,9 @@ fun PersonDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .peopleGridPinchZoom(
-                    gridCellsCount = gridCols,
+                    gridCellsCount = effectiveGridCols,
                     onGridCountChange = { newCols ->
-                        val clamped = newCols.coerceIn(2, 5)
+                        val clamped = (newCols - personDetailColumnBoost).coerceIn(2, 5)
                         gridCols = clamped
                         viewModel.updatePersonDetailGridCellsCount(clamped)
                     },
@@ -1034,7 +1039,7 @@ fun PersonDetailScreen(
             }
             LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Fixed(gridCols),
+                columns = GridCells.Fixed(effectiveGridCols),
                 contentPadding = PaddingValues(
                     start = 0.dp,
                     end = 0.dp,
@@ -1051,7 +1056,7 @@ fun PersonDetailScreen(
                     }
             ) {
                 // Compact Editorial Horizontal Hero Header
-                item(span = { GridItemSpan(gridCols) }) {
+                item(span = { GridItemSpan(effectiveGridCols) }) {
                     val photoCountText = if (mediaList.size == 1) {
                         stringResource(R.string.photo_count_single, mediaList.size)
                     } else {

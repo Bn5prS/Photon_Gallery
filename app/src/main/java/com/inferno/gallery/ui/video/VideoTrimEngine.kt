@@ -11,9 +11,15 @@ import androidx.annotation.OptIn
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.Crop
+import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.Presentation
+import java.nio.ByteBuffer
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.transformer.Composition
@@ -61,6 +67,40 @@ enum class VideoExportResolution(
     P1080("1080p", 1080),
     P720("720p", 720),
     P480("480p", 480)
+}
+
+/**
+ * Display-space normalized crop bounds in `[0f, 1f]` where `(0, 0)` is top-left and
+ * `(1, 1)` is bottom-right after any UI rotation/flip.
+ */
+data class VideoCropRect(
+    val left: Float = 0f,
+    val top: Float = 0f,
+    val right: Float = 1f,
+    val bottom: Float = 1f
+) {
+    val isUncropped: Boolean
+        get() = abs(left) < 0.005f && abs(top) < 0.005f && abs(1f - right) < 0.005f && abs(1f - bottom) < 0.005f
+
+    fun normalized(minSpan: Float = 0.1f): VideoCropRect {
+        val l = left.coerceIn(0f, 1f - minSpan)
+        val t = top.coerceIn(0f, 1f - minSpan)
+        val r = right.coerceIn(l + minSpan, 1f)
+        val b = bottom.coerceIn(t + minSpan, 1f)
+        return VideoCropRect(l, t, r, b)
+    }
+}
+
+/**
+ * Color & exposure adjustments in `[-1f, 1f]` (where `0f` is neutral/unchanged).
+ */
+data class VideoColorAdjustments(
+    val brightness: Float = 0f,
+    val contrast: Float = 0f,
+    val saturation: Float = 0f
+) {
+    val isNeutral: Boolean
+        get() = abs(brightness) < 0.01f && abs(contrast) < 0.01f && abs(saturation) < 0.01f
 }
 
 /**
@@ -131,21 +171,50 @@ object VideoTrimMath {
         return shortSide > targetShort
     }
 
+    fun computeCroppedDimensions(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        rotationDegreesCw: Int,
+        crop: VideoCropRect = VideoCropRect()
+    ): Pair<Int, Int> {
+        if (sourceWidth <= 0 || sourceHeight <= 0) return 0 to 0
+        val normalizedRot = ((rotationDegreesCw % 360) + 360) % 360
+        val effectiveW = if (normalizedRot == 90 || normalizedRot == 270) sourceHeight else sourceWidth
+        val effectiveH = if (normalizedRot == 90 || normalizedRot == 270) sourceWidth else sourceHeight
+        val safeCrop = crop.normalized()
+        if (safeCrop.isUncropped) return effectiveW to effectiveH
+        val croppedW = roundToEven((effectiveW * (safeCrop.right - safeCrop.left)).roundToInt())
+        val croppedH = roundToEven((effectiveH * (safeCrop.bottom - safeCrop.top)).roundToInt())
+        return croppedW to croppedH
+    }
+
     /**
-     * Computes even-aligned target `(width, height)` after applying [rotationDegreesCw] and
+     * Converts display-space `[0, 1]` top-down crop bounds into Media3 OpenGL NDC `[left, right, bottom, top]`
+     * in `[-1, 1]` where `bottom < top`.
+     */
+    fun toMedia3CropNdc(crop: VideoCropRect): FloatArray {
+        val c = crop.normalized()
+        val ndcLeft = (c.left * 2f - 1f).coerceIn(-1f, 1f)
+        val ndcRight = (c.right * 2f - 1f).coerceIn(-1f, 1f)
+        val ndcTop = (1f - c.top * 2f).coerceIn(-1f, 1f)
+        val ndcBottom = (1f - c.bottom * 2f).coerceIn(-1f, 1f)
+        return floatArrayOf(ndcLeft, ndcRight, ndcBottom, ndcTop)
+    }
+
+    /**
+     * Computes even-aligned target `(width, height)` after applying [rotationDegreesCw], [crop], and
      * downscaling to [preset]. Returns `null` if no scaling is needed (original or source is already smaller).
      */
     fun computeTargetResolution(
         sourceWidth: Int,
         sourceHeight: Int,
         rotationDegreesCw: Int,
-        preset: VideoExportResolution
+        preset: VideoExportResolution,
+        crop: VideoCropRect = VideoCropRect()
     ): Pair<Int, Int>? {
         val targetShort = preset.maxShortSide ?: return null
-        if (sourceWidth <= 0 || sourceHeight <= 0) return null
-        val normalizedRot = ((rotationDegreesCw % 360) + 360) % 360
-        val effectiveW = if (normalizedRot == 90 || normalizedRot == 270) sourceHeight else sourceWidth
-        val effectiveH = if (normalizedRot == 90 || normalizedRot == 270) sourceWidth else sourceHeight
+        val (effectiveW, effectiveH) = computeCroppedDimensions(sourceWidth, sourceHeight, rotationDegreesCw, crop)
+        if (effectiveW <= 0 || effectiveH <= 0) return null
         val shortSide = minOf(effectiveW, effectiveH)
         if (shortSide <= targetShort) return null
 
@@ -187,19 +256,24 @@ object VideoTrimMath {
         sourceHeight: Int = 0,
         rotationDegreesCw: Int = 0,
         resolution: VideoExportResolution = VideoExportResolution.ORIGINAL,
-        muteAudio: Boolean = false
+        muteAudio: Boolean = false,
+        crop: VideoCropRect = VideoCropRect()
     ): Long {
         if (originalSizeBytes <= 0L || totalDurationMs <= 0L || trimmedDurationMs <= 0L) return 0L
         val safeSpeed = speed.coerceIn(0.25f, 4.0f)
         val durationRatio = (trimmedDurationMs.toDouble() / totalDurationMs.toDouble()).coerceIn(0.0, 1.0)
         val speedFactor = 1.0 / safeSpeed.toDouble()
-        val targetRes = computeTargetResolution(sourceWidth, sourceHeight, rotationDegreesCw, resolution)
+        val safeCrop = crop.normalized()
+        val cropAreaFactor = if (safeCrop.isUncropped) 1.0 else {
+            ((safeCrop.right - safeCrop.left) * (safeCrop.bottom - safeCrop.top)).toDouble().coerceIn(0.05, 1.0)
+        }
+        val targetRes = computeTargetResolution(sourceWidth, sourceHeight, rotationDegreesCw, resolution, safeCrop)
         val resolutionFactor = if (targetRes != null && sourceWidth > 0 && sourceHeight > 0) {
             val srcPixels = sourceWidth.toDouble() * sourceHeight.toDouble()
             val dstPixels = targetRes.first.toDouble() * targetRes.second.toDouble()
             (dstPixels / srcPixels).coerceIn(0.05, 1.0).pow(0.75)
         } else {
-            1.0
+            cropAreaFactor.pow(0.75)
         }
         val audioFactor = if (muteAudio) 0.95 else 1.0
         return (originalSizeBytes * durationRatio * speedFactor * resolutionFactor * audioFactor)
@@ -266,14 +340,20 @@ object VideoTrimMath {
         flipVertical: Boolean = false,
         resolution: VideoExportResolution = VideoExportResolution.ORIGINAL,
         sourceWidth: Int = 0,
-        sourceHeight: Int = 0
+        sourceHeight: Int = 0,
+        crop: VideoCropRect = VideoCropRect(),
+        colorAdjustments: VideoColorAdjustments = VideoColorAdjustments(),
+        audioVolume: Float = 1.0f
     ): Boolean {
         if (isTrimModified(startMs, endMs, totalDurationMs, muteAudio)) return true
         if (abs(speed - 1.0f) > 0.01f) return true
         if (((rotationDegreesCw % 360) + 360) % 360 != 0) return true
         if (flipHorizontal || flipVertical) return true
+        if (!crop.normalized().isUncropped) return true
+        if (!colorAdjustments.isNeutral) return true
+        if (!muteAudio && abs(audioVolume - 1.0f) > 0.01f) return true
         if (resolution != VideoExportResolution.ORIGINAL &&
-            computeTargetResolution(sourceWidth, sourceHeight, rotationDegreesCw, resolution) != null
+            computeTargetResolution(sourceWidth, sourceHeight, rotationDegreesCw, resolution, crop) != null
         ) {
             return true
         }
@@ -520,6 +600,9 @@ object VideoTrimEngine {
         resolution: VideoExportResolution = VideoExportResolution.ORIGINAL,
         sourceWidth: Int = 0,
         sourceHeight: Int = 0,
+        crop: VideoCropRect = VideoCropRect(),
+        colorAdjustments: VideoColorAdjustments = VideoColorAdjustments(),
+        audioVolume: Float = 1.0f,
         overwrite: Boolean = false,
         originalDisplayName: String? = null,
         onProgress: (Float) -> Unit = {}
@@ -545,6 +628,9 @@ object VideoTrimEngine {
                 resolution = resolution,
                 sourceWidth = sourceWidth,
                 sourceHeight = sourceHeight,
+                crop = crop,
+                colorAdjustments = colorAdjustments,
+                audioVolume = audioVolume,
                 outputPath = tempFile.absolutePath,
                 onProgress = onProgress
             )
@@ -586,6 +672,9 @@ object VideoTrimEngine {
         resolution: VideoExportResolution,
         sourceWidth: Int,
         sourceHeight: Int,
+        crop: VideoCropRect,
+        colorAdjustments: VideoColorAdjustments,
+        audioVolume: Float,
         outputPath: String,
         onProgress: (Float) -> Unit
     ) = withContext(Dispatchers.Main) {
@@ -637,12 +726,38 @@ object VideoTrimEngine {
                 )
             }
 
-            // 2. Resolution downscale (never upscales; preserves aspect ratio with even dimensions)
+            // 2. Crop (GPU NDC crop after rotation/flip)
+            val safeCrop = crop.normalized()
+            if (!safeCrop.isUncropped) {
+                val ndc = VideoTrimMath.toMedia3CropNdc(safeCrop)
+                videoEffects.add(Crop(ndc[0], ndc[1], ndc[2], ndc[3]))
+            }
+
+            // 3. Color & exposure adjustments (GPU RGB/HSL shaders)
+            val safeBri = colorAdjustments.brightness.coerceIn(-0.8f, 0.8f)
+            val safeCon = colorAdjustments.contrast.coerceIn(-0.8f, 0.8f)
+            val safeSat = colorAdjustments.saturation.coerceIn(-1f, 1f)
+            if (abs(safeBri) >= 0.01f) {
+                videoEffects.add(Brightness(safeBri * 0.5f))
+            }
+            if (abs(safeCon) >= 0.01f) {
+                videoEffects.add(Contrast(safeCon))
+            }
+            if (abs(safeSat) >= 0.01f) {
+                videoEffects.add(
+                    HslAdjustment.Builder()
+                        .adjustSaturation(safeSat * 100f)
+                        .build()
+                )
+            }
+
+            // 4. Resolution downscale (never upscales; preserves cropped aspect ratio with even dimensions)
             val targetRes = VideoTrimMath.computeTargetResolution(
                 sourceWidth = sourceWidth,
                 sourceHeight = sourceHeight,
                 rotationDegreesCw = normalizedCw,
-                preset = resolution
+                preset = resolution,
+                crop = safeCrop
             )
             if (targetRes != null) {
                 videoEffects.add(
@@ -665,6 +780,12 @@ object VideoTrimEngine {
                     }
                     audioProcessors.add(sonic)
                 }
+            }
+
+            // 6. Audio volume scaling (when not muted)
+            val safeGain = audioVolume.coerceIn(0f, 1.5f)
+            if (!muteAudio && abs(safeGain - 1.0f) > 0.01f) {
+                audioProcessors.add(VolumeGainAudioProcessor(safeGain))
             }
 
             val effects = if (videoEffects.isEmpty() && audioProcessors.isEmpty()) {
@@ -779,5 +900,30 @@ object VideoTrimEngine {
             } catch (_: Throwable) {}
             return destUri
         }
+    }
+}
+
+@OptIn(UnstableApi::class)
+private class VolumeGainAudioProcessor(
+    private val gain: Float
+) : BaseAudioProcessor() {
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        return if (inputAudioFormat.encoding == androidx.media3.common.C.ENCODING_PCM_16BIT) {
+            inputAudioFormat
+        } else {
+            AudioProcessor.AudioFormat.NOT_SET
+        }
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val remaining = inputBuffer.remaining()
+        if (remaining == 0) return
+        val out = replaceOutputBuffer(remaining)
+        while (inputBuffer.remaining() >= 2) {
+            val sample = inputBuffer.getShort().toInt()
+            val scaled = (sample * gain).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out.putShort(scaled.toShort())
+        }
+        out.flip()
     }
 }

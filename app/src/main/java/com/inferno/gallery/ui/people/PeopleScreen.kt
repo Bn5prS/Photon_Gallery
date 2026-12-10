@@ -231,11 +231,16 @@ fun PeopleScreen(
     var showNotFaceConfirmDialog by remember { mutableStateOf(false) }
     var showResetIgnoredDialog by remember { mutableStateOf(false) }
     val isMergeCardDismissedByUser by viewModel.isMergeCardDismissed.collectAsState()
+    val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
     val savedGridCols by viewModel.peopleGridCellsCount.collectAsState()
     var gridCols by rememberSaveable(savedGridCols) { mutableIntStateOf(savedGridCols) }
     LaunchedEffect(savedGridCols) {
         gridCols = savedGridCols
     }
+    val effectiveGridCols = remember(gridCols, screenWidthDp) {
+        com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptivePeopleGridColumns(gridCols, screenWidthDp)
+    }
+    val peopleColumnBoost = effectiveGridCols - gridCols
     var isPinching by remember { mutableStateOf(false) }
     val livePinchScaleAnim = remember { Animatable(1f) }
     val pinchScaleScope = rememberCoroutineScope()
@@ -1325,9 +1330,9 @@ fun PeopleScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .peopleGridPinchZoom(
-                            gridCellsCount = gridCols,
+                            gridCellsCount = effectiveGridCols,
                             onGridCountChange = { newCols ->
-                                val clamped = newCols.coerceIn(2, 5)
+                                val clamped = (newCols - peopleColumnBoost).coerceIn(2, 5)
                                 gridCols = clamped
                                 viewModel.updatePeopleGridCellsCount(clamped)
                             },
@@ -1354,13 +1359,13 @@ fun PeopleScreen(
                         )
                 ) {
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-                    val (edgePadF, colGapF) = computePersonGridSpacingDp(gridCols)
+                    val (edgePadF, colGapF) = computePersonGridSpacingDp(effectiveGridCols)
                     val edgePad = edgePadF.dp
                     val colGap = colGapF.dp
-                    val rowGap = if (gridCols <= 3) 18.dp else 14.dp
+                    val rowGap = if (effectiveGridCols <= 3) 18.dp else 14.dp
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Fixed(gridCols),
+                        columns = GridCells.Fixed(effectiveGridCols),
                         contentPadding = PaddingValues(
                             start = edgePad,
                             end = edgePad,
@@ -1385,7 +1390,7 @@ fun PeopleScreen(
 
                             PersonGridCard(
                                 person = person,
-                                gridCols = gridCols,
+                                gridCols = effectiveGridCols,
                                 isSelected = isSelected,
                                 isSelectionMode = isSelectionMode,
                                 onClick = {

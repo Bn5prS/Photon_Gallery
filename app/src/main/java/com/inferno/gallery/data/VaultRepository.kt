@@ -77,6 +77,48 @@ class VaultRepository(
         private const val GCM_TAG_BITS = 128
         private const val FLAG_DEK: Byte = 1
         private const val FLAG_KEYSTORE: Byte = 0
+
+        internal fun isEncryptedHeader(header: ByteArray, readBytes: Int): Boolean =
+            readBytes == ENC_MAGIC.size && (
+                header.contentEquals(ENC_MAGIC) ||
+                    header.contentEquals(ENC_MAGIC_V2) ||
+                    header.contentEquals(ENC_MAGIC_V3)
+                )
+
+        internal fun resolveRestoreRelativePath(
+            originalRelativePath: String,
+            originalBucket: String,
+            isVideo: Boolean,
+            forceSafeFallback: Boolean = false
+        ): String {
+            val moviesRoot = Environment.DIRECTORY_MOVIES ?: "Movies"
+            val picturesRoot = Environment.DIRECTORY_PICTURES ?: "Pictures"
+            val defaultRoot = if (isVideo) moviesRoot else picturesRoot
+            val safeBucket = originalBucket.trim().ifBlank { "Restored" }.replace('/', '_').replace('\\', '_')
+            if (forceSafeFallback) return "$defaultRoot/$safeBucket"
+
+            val trimmed = originalRelativePath.trim()
+            if (trimmed.isBlank()) return "$defaultRoot/$safeBucket"
+
+            // MediaStore.Video.Media rejects Pictures/... on Android 11+ / OneUI.
+            if (isVideo && trimmed.startsWith("$picturesRoot/", ignoreCase = true)) {
+                return "$moviesRoot/${trimmed.substringAfter('/')}"
+            }
+            if (isVideo && trimmed.equals(picturesRoot, ignoreCase = true)) {
+                return moviesRoot
+            }
+            return trimmed
+        }
+
+        internal fun sanitizeRestoreMimeType(mimeType: String?, fileName: String, isVideo: Boolean): String {
+            val trimmed = mimeType?.trim().orEmpty()
+            if (trimmed.isNotBlank() && !trimmed.endsWith("/*")) return trimmed
+            val ext = fileName.substringAfterLast('.', "").lowercase()
+            if (ext.isNotBlank()) {
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
+            }
+            return if (isVideo) "video/mp4" else "image/jpeg"
+        }
     }
 
     private fun getOrCreateAesKey(): SecretKey {
@@ -177,8 +219,7 @@ class VaultRepository(
         val isEncrypted = try {
             vaultFile.inputStream().use { ins ->
                 val header = ByteArray(ENC_MAGIC.size)
-                ins.read(header) == ENC_MAGIC.size &&
-                    (header.contentEquals(ENC_MAGIC) || header.contentEquals(ENC_MAGIC_V2))
+                isEncryptedHeader(header, ins.read(header))
             }
         } catch (_: Exception) {
             false
@@ -515,8 +556,9 @@ class VaultRepository(
      * Returns the number of successfully restored items.
      */
     suspend fun unhideMedia(ids: List<Long>): Int = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext 0
         var count = 0
-        val items = vaultDao.getByIds(ids)
+        val items = vaultDao.getByIdsChunked(ids)
 
         for (item in items) {
             try {
@@ -530,17 +572,17 @@ class VaultRepository(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                 }
 
-                // Use original relative path if stored, otherwise fall back to bucket
-                val restorePath = if (item.originalRelativePath.isNotBlank()) {
-                    item.originalRelativePath
-                } else {
-                    "${Environment.DIRECTORY_PICTURES}/${item.originalBucket}"
-                }
+                val safeMime = sanitizeRestoreMimeType(item.mimeType, item.fileName, item.isVideo)
+                val restorePath = resolveRestoreRelativePath(
+                    originalRelativePath = item.originalRelativePath,
+                    originalBucket = item.originalBucket,
+                    isVideo = item.isVideo
+                )
 
-                val values = ContentValues().apply {
+                fun buildInsertValues(path: String): ContentValues = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, item.fileName)
-                    put(MediaStore.MediaColumns.MIME_TYPE, item.mimeType)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, restorePath)
+                    put(MediaStore.MediaColumns.MIME_TYPE, safeMime)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, path)
                     put(MediaStore.MediaColumns.DATE_ADDED, item.dateAdded)
                     put(MediaStore.MediaColumns.DATE_MODIFIED, item.dateModified)
                     // DATE_TAKEN is in milliseconds and is what galleries use for grouping
@@ -553,7 +595,17 @@ class VaultRepository(
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
 
-                val insertUri = context.contentResolver.insert(collection, values)
+                val insertUri = try {
+                    context.contentResolver.insert(collection, buildInsertValues(restorePath))
+                } catch (_: IllegalArgumentException) {
+                    val fallbackPath = resolveRestoreRelativePath(
+                        originalRelativePath = item.originalRelativePath,
+                        originalBucket = item.originalBucket,
+                        isVideo = item.isVideo,
+                        forceSafeFallback = true
+                    )
+                    context.contentResolver.insert(collection, buildInsertValues(fallbackPath))
+                }
                 if (insertUri != null) {
                     val wrotePlaintext = try {
                         context.contentResolver.openOutputStream(insertUri)?.use { output ->
@@ -581,7 +633,14 @@ class VaultRepository(
                             put(MediaStore.Images.Media.DATE_TAKEN, item.dateAdded * 1000L)
                         }
                     }
-                    context.contentResolver.update(insertUri, finalValues, null, null)
+                    try {
+                        context.contentResolver.update(insertUri, finalValues, null, null)
+                    } catch (_: Exception) {
+                        val pendingOnly = ContentValues().apply {
+                            put(MediaStore.MediaColumns.IS_PENDING, 0)
+                        }
+                        try { context.contentResolver.update(insertUri, pendingOnly, null, null) } catch (_: Exception) {}
+                    }
 
                     // Resolve actual MediaStore filePath so Room record is immediately complete
                     val resolvedFilePath = try {

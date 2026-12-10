@@ -22,6 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class DockStyle { PILL, FULL_WIDTH }
+enum class DockPosition { BOTTOM_CENTER, BOTTOM_RIGHT }
 enum class TimelineLayoutMode { STANDARD_GRID, EDITORIAL_MOSAIC }
 enum class AlbumLayoutMode { GRID, LIST }
 enum class MemoriesCarouselStyle(val id: String) {
@@ -82,6 +83,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val ALBUM_LAYOUT_MODE = stringPreferencesKey("album_layout_mode")
         val PINNED_ALBUMS_STYLE = stringPreferencesKey("pinned_albums_style")
         val DOCK_STYLE = stringPreferencesKey("dock_style")
+        val DOCK_POSITION = stringPreferencesKey("dock_position")
         val SHOW_VIDEOS_IN_DOCK = booleanPreferencesKey("show_videos_in_dock")
         val SHOW_PILL_LABELS = booleanPreferencesKey("show_pill_labels")
         val DEFAULT_STARTUP_TAB = stringPreferencesKey("default_startup_tab")
@@ -419,6 +421,11 @@ class SettingsRepository private constructor(private val context: Context) {
     val dockStyleFlow: Flow<String> = context.dataStore.data
         .map { preferences ->
             preferences[DOCK_STYLE] ?: DockStyle.PILL.name
+        }
+
+    val dockPositionFlow: Flow<String> = context.dataStore.data
+        .map { preferences ->
+            preferences[DOCK_POSITION] ?: DockPosition.BOTTOM_CENTER.name
         }
 
     val showVideosInDockFlow: Flow<Boolean> = context.dataStore.data
@@ -925,6 +932,12 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateDockStyle(style: DockStyle) {
         context.dataStore.edit { preferences ->
             preferences[DOCK_STYLE] = style.name
+        }
+    }
+
+    suspend fun updateDockPosition(position: DockPosition) {
+        context.dataStore.edit { preferences ->
+            preferences[DOCK_POSITION] = position.name
         }
     }
 

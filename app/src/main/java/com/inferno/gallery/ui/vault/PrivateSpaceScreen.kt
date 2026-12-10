@@ -845,9 +845,14 @@ fun PrivateSpaceScreen(
                             }
                         }
 
+                        val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+                        val effectiveVaultCols = remember(gridCellsCount, screenWidthDp) {
+                            com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(gridCellsCount, screenWidthDp)
+                        }
+                        val vaultColumnBoost = effectiveVaultCols - gridCellsCount
                         val livePinchScaleAnim = remember { Animatable(1f) }
                         val pinchScaleScope = rememberCoroutineScope()
-                        val targetThumbPx = remember(gridCellsCount) { thumbnailTargetPx(gridCellsCount) }
+                        val targetThumbPx = remember(effectiveVaultCols) { thumbnailTargetPx(effectiveVaultCols) }
                         val cellShape = remember(thumbnailCornerRadius) {
                             if (thumbnailCornerRadius > 0f) RoundedCornerShape(thumbnailCornerRadius.dp)
                             else androidx.compose.ui.graphics.RectangleShape
@@ -858,8 +863,8 @@ fun PrivateSpaceScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .vaultGridPinchZoom(
-                                    gridCellsCount = gridCellsCount,
-                                    onGridCountChange = { count -> viewModel.setGridCellsCount(count) },
+                                    gridCellsCount = effectiveVaultCols,
+                                    onGridCountChange = { count -> viewModel.setGridCellsCount((count - vaultColumnBoost).coerceIn(2, 8)) },
                                     isSelectionMode = isSelectionMode,
                                     haptic = haptic,
                                     onPinchScaleChange = { scale, _ ->
@@ -887,7 +892,7 @@ fun PrivateSpaceScreen(
                                 }
                         ) {
                             LazyVerticalGrid(
-                                columns = GridCells.Fixed(gridCellsCount),
+                                columns = GridCells.Fixed(effectiveVaultCols),
                                 state = lazyGridState,
                                 modifier = Modifier
                                     .fillMaxSize()

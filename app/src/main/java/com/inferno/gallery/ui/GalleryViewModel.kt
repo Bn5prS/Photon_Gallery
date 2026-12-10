@@ -14,6 +14,7 @@ import com.inferno.gallery.data.db.MediaFaceQuality
 import com.inferno.gallery.data.LocalMediaRepository
 import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.DockStyle
+import com.inferno.gallery.data.DockPosition
 import com.inferno.gallery.data.FavoritesManager
 import com.inferno.gallery.data.VaultAuthManager
 import com.inferno.gallery.data.BucketNames
@@ -944,6 +945,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = DockStyle.PILL
+    )
+
+    val dockPosition: StateFlow<DockPosition> = settingsRepository.dockPositionFlow.map {
+        try {
+            DockPosition.valueOf(it)
+        } catch (e: Exception) {
+            DockPosition.BOTTOM_CENTER
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DockPosition.BOTTOM_CENTER
     )
 
     val showVideosInDock: StateFlow<Boolean> = settingsRepository.showVideosInDockFlow.stateIn(

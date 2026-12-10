@@ -116,6 +116,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.inferno.gallery.data.AlbumLayoutMode
 import com.inferno.gallery.data.DockStyle
+import com.inferno.gallery.data.DockPosition
+import com.inferno.gallery.ui.utils.isWideScreen
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import com.inferno.gallery.ui.theme.EditorialPunchyHeadline
@@ -217,6 +219,8 @@ fun MainAppLayout(
     val albumSortOrder by viewModel.albumSortOrder.collectAsState()
     val albumLayoutMode by viewModel.albumLayoutMode.collectAsState()
     val dockStyle by viewModel.dockStyle.collectAsState()
+    val dockPosition by viewModel.dockPosition.collectAsState()
+    val wideScreen = isWideScreen()
     val showVideosInDock by viewModel.showVideosInDock.collectAsState()
     val showPillLabels by viewModel.showPillLabels.collectAsState()
     val defaultStartupTab by settingsViewModel.defaultStartupTab.collectAsState()
@@ -1012,12 +1016,17 @@ fun MainAppLayout(
                 }
 
                 if (dockStyle == DockStyle.PILL) {
+                    val useRightAlignedDock = wideScreen && dockPosition == DockPosition.BOTTOM_RIGHT
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(bottom = 14.dp),
-                        contentAlignment = Alignment.BottomCenter
+                            .padding(
+                                start = if (useRightAlignedDock) 16.dp else 0.dp,
+                                end = if (useRightAlignedDock) 24.dp else 0.dp,
+                                bottom = 14.dp
+                            ),
+                        contentAlignment = if (useRightAlignedDock) Alignment.BottomEnd else Alignment.BottomCenter
                     ) {
                         FloatingNavigationPill(
                             currentRoute = currentRoute,

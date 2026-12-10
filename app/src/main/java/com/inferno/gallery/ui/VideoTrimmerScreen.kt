@@ -24,7 +24,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.inferno.gallery.ui.video.VideoColorAdjustments
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -72,6 +83,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +128,7 @@ import com.inferno.gallery.ui.theme.ShapeLarge
 import com.inferno.gallery.ui.theme.ShapeLargeIncreased
 import com.inferno.gallery.ui.theme.ShapeMedium
 import com.inferno.gallery.ui.theme.WavyProgressTokens
+import com.inferno.gallery.ui.video.VideoCropRect
 import com.inferno.gallery.ui.video.VideoExportResolution
 import com.inferno.gallery.ui.video.VideoTrimEngine
 import com.inferno.gallery.ui.video.VideoTrimMath
@@ -132,7 +145,9 @@ import kotlin.math.roundToInt
 
 private enum class ActiveTrimDragTarget { START, END, PLAYHEAD }
 
-private enum class VideoEditorTab { TRIM, SPEED, TRANSFORM, QUALITY }
+private enum class VideoEditorTab { TRIM, CROP, ADJUST, SPEED, TRANSFORM, AUDIO, QUALITY }
+
+private enum class ColorAdjustParam { BRIGHTNESS, CONTRAST, SATURATION }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -165,6 +180,11 @@ fun VideoTrimmerScreen(
     var rotationTurns by remember { mutableIntStateOf(0) }
     var flipHorizontal by remember { mutableStateOf(false) }
     var flipVertical by remember { mutableStateOf(false) }
+    var cropRect by remember { mutableStateOf(VideoCropRect()) }
+    var cropAspectPreset by remember { mutableStateOf<Float?>(null) }
+    var colorAdjustments by remember { mutableStateOf(VideoColorAdjustments()) }
+    var activeColorParam by remember { mutableStateOf(ColorAdjustParam.BRIGHTNESS) }
+    var audioVolume by remember { mutableFloatStateOf(1.0f) }
     var selectedResolution by remember { mutableStateOf(VideoExportResolution.ORIGINAL) }
     var activeTab by remember { mutableStateOf(VideoEditorTab.TRIM) }
 
@@ -247,8 +267,8 @@ fun VideoTrimmerScreen(
         }
     }
 
-    LaunchedEffect(muteAudio) {
-        exoPlayer.volume = if (muteAudio) 0f else 1f
+    LaunchedEffect(muteAudio, audioVolume) {
+        exoPlayer.volume = if (muteAudio) 0f else audioVolume.coerceIn(0f, 1.0f)
     }
 
     LaunchedEffect(playbackSpeed) {
@@ -368,6 +388,10 @@ fun VideoTrimmerScreen(
         rotationTurns = 0
         flipHorizontal = false
         flipVertical = false
+        cropRect = VideoCropRect()
+        cropAspectPreset = null
+        colorAdjustments = VideoColorAdjustments()
+        audioVolume = 1.0f
         selectedResolution = VideoExportResolution.ORIGINAL
         exoPlayer.pause()
         seekPreview(0L, exact = true)
@@ -397,6 +421,9 @@ fun VideoTrimmerScreen(
                     resolution = selectedResolution,
                     sourceWidth = sourceWidth,
                     sourceHeight = sourceHeight,
+                    crop = cropRect,
+                    colorAdjustments = colorAdjustments,
+                    audioVolume = audioVolume,
                     overwrite = overwrite,
                     originalDisplayName = originalName,
                     onProgress = { progress -> trimProgress = progress }
@@ -456,12 +483,18 @@ fun VideoTrimmerScreen(
 
     val trimmedDurationMs = (endMs - startMs).coerceAtLeast(0L)
     val outputDurationMs = VideoTrimMath.computeOutputDurationMs(trimmedDurationMs, playbackSpeed)
-    val targetResolution = VideoTrimMath.computeTargetResolution(
-        sourceWidth = sourceWidth,
-        sourceHeight = sourceHeight,
-        rotationDegreesCw = rotationDegreesCw,
-        preset = selectedResolution
-    )
+    val targetResolution = remember(sourceWidth, sourceHeight, rotationDegreesCw, selectedResolution, cropRect) {
+        VideoTrimMath.computeTargetResolution(
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight,
+            rotationDegreesCw = rotationDegreesCw,
+            preset = selectedResolution,
+            crop = cropRect
+        )
+    }
+    val croppedDimensions = remember(sourceWidth, sourceHeight, rotationDegreesCw, cropRect) {
+        VideoTrimMath.computeCroppedDimensions(sourceWidth, sourceHeight, rotationDegreesCw, cropRect)
+    }
     val estimatedSizeBytes = VideoTrimMath.estimateEditedSizeBytes(
         originalSizeBytes = originalSizeBytes,
         trimmedDurationMs = trimmedDurationMs,
@@ -471,11 +504,15 @@ fun VideoTrimmerScreen(
         sourceHeight = sourceHeight,
         rotationDegreesCw = rotationDegreesCw,
         resolution = selectedResolution,
-        muteAudio = muteAudio
+        muteAudio = muteAudio,
+        crop = cropRect
     )
     val isTrimChanged = VideoTrimMath.isTrimModified(startMs, endMs, durationMs, muteAudio)
+    val isCropChanged = !cropRect.normalized().isUncropped
+    val isAdjustChanged = !colorAdjustments.isNeutral
     val isSpeedChanged = abs(playbackSpeed - 1.0f) > 0.01f
     val isTransformChanged = rotationDegreesCw != 0 || flipHorizontal || flipVertical
+    val isAudioChanged = muteAudio || abs(audioVolume - 1.0f) > 0.01f
     val isQualityChanged = targetResolution != null
     val isModified = VideoTrimMath.isEditModified(
         startMs = startMs,
@@ -488,34 +525,42 @@ fun VideoTrimmerScreen(
         flipVertical = flipVertical,
         resolution = selectedResolution,
         sourceWidth = sourceWidth,
-        sourceHeight = sourceHeight
+        sourceHeight = sourceHeight,
+        crop = cropRect,
+        colorAdjustments = colorAdjustments,
+        audioVolume = audioVolume
     )
 
     val flipHLabel = stringResource(R.string.video_trim_flip_h)
     val flipVLabel = stringResource(R.string.video_trim_flip_v)
     val mutedLabel = stringResource(R.string.video_trim_muted)
+    val cropLabel = stringResource(R.string.video_trim_crop_badge)
+    val adjLabel = stringResource(R.string.video_trim_adj_badge)
     // Summary badges for active edits (shown in viewport pill & save sheet)
     val activeEditSummary = remember(
-        playbackSpeed, rotationDegreesCw, flipHorizontal, flipVertical, targetResolution, selectedResolution, muteAudio,
-        flipHLabel, flipVLabel, mutedLabel
+        playbackSpeed, rotationDegreesCw, flipHorizontal, flipVertical, isCropChanged, isAdjustChanged,
+        targetResolution, selectedResolution, muteAudio, audioVolume,
+        flipHLabel, flipVLabel, mutedLabel, cropLabel, adjLabel
     ) {
         buildList {
+            if (isCropChanged) add(cropLabel)
+            if (isAdjustChanged) add(adjLabel)
             if (abs(playbackSpeed - 1.0f) > 0.01f) add(VideoTrimMath.formatSpeedLabel(playbackSpeed))
             if (rotationDegreesCw != 0) add("${rotationDegreesCw}°")
             if (flipHorizontal) add(flipHLabel)
             if (flipVertical) add(flipVLabel)
             if (targetResolution != null) add(selectedResolution.label)
-            if (muteAudio) add(mutedLabel)
+            if (muteAudio) add(mutedLabel) else if (abs(audioVolume - 1.0f) > 0.01f) add("${(audioVolume * 100).roundToInt()}%")
         }
     }
 
-    val subtitleText = remember(sourceWidth, sourceHeight, sourceFps, targetResolution) {
+    val subtitleText = remember(sourceWidth, sourceHeight, croppedDimensions, sourceFps, targetResolution) {
         if (sourceWidth > 0 && sourceHeight > 0) {
             val fpsStr = resources.getString(R.string.video_fps_format, sourceFps.roundToInt())
             if (targetResolution != null) {
                 "${targetResolution.first}×${targetResolution.second} · $fpsStr"
             } else {
-                "${sourceWidth}×${sourceHeight} · $fpsStr"
+                "${croppedDimensions.first}×${croppedDimensions.second} · $fpsStr"
             }
         } else {
             null
@@ -602,18 +647,15 @@ fun VideoTrimmerScreen(
                 }
             }
 
-            // ── Live Video Viewport (with real-time Rotation, Flip & Speed) ───
+            // ── Live Video Viewport (tightly fitted to video aspect — zero letterbox bars) ───
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(ShapeLargeIncreased)
-                    .clipToBounds()
-                    .background(MaterialTheme.colorScheme.background)
-                    .clickable { togglePlayPause() },
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
+                val density = LocalDensity.current
                 val boxW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                 val boxH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                 val videoAspect = if (sourceWidth > 0 && sourceHeight > 0) {
@@ -621,12 +663,23 @@ fun VideoTrimmerScreen(
                 } else {
                     16f / 9f
                 }
+                val isQuarterTurn = rotationDegreesCw == 90 || rotationDegreesCw == 270
+                val displayAspect = if (isQuarterTurn) (1f / videoAspect).coerceAtLeast(0.1f) else videoAspect
+                val (fittedW, fittedH) = remember(boxW, boxH, displayAspect) {
+                    if (boxW / boxH > displayAspect) {
+                        (boxH * displayAspect) to boxH
+                    } else {
+                        boxW to (boxW / displayAspect)
+                    }
+                }
+                val fittedWDp = with(density) { fittedW.toDp() }
+                val fittedHDp = with(density) { fittedH.toDp() }
 
-                val targetFitScale = remember(boxW, boxH, videoAspect, rotationDegreesCw) {
-                    if (rotationDegreesCw == 90 || rotationDegreesCw == 270) {
-                        val unrotW = min(boxW, boxH * videoAspect)
+                val targetFitScale = remember(fittedW, fittedH, videoAspect, rotationDegreesCw) {
+                    if (isQuarterTurn) {
+                        val unrotW = min(fittedW, fittedH * videoAspect)
                         val unrotH = (unrotW / videoAspect).coerceAtLeast(1f)
-                        min(boxW / unrotH, boxH / unrotW)
+                        min(fittedW / unrotH, fittedH / unrotW)
                     } else {
                         1f
                     }
@@ -653,29 +706,75 @@ fun VideoTrimmerScreen(
                     label = "video_trim_flip_y"
                 )
 
-                AndroidView(
-                    factory = { ctx ->
-                        val view = android.view.LayoutInflater.from(ctx)
-                            .inflate(R.layout.view_video_player, null, false) as PlayerView
-                        view.apply {
-                            useController = false
-                            controllerAutoShow = false
-                            hideController()
-                            player = exoPlayer
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        }
-                    },
-                    update = { view ->
-                        if (view.player != exoPlayer) view.player = exoPlayer
-                    },
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = animatedFitScale * animatedFlipX
-                            scaleY = animatedFitScale * animatedFlipY
-                            rotationZ = animatedRotation
+                        .size(fittedWDp, fittedHDp)
+                        .clip(ShapeLargeIncreased)
+                        .clipToBounds()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                        .clickable(enabled = activeTab != VideoEditorTab.CROP) { togglePlayPause() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val liveColorEffect = remember(colorAdjustments) {
+                        if (colorAdjustments.isNeutral) {
+                            null
+                        } else {
+                            val satMat = android.graphics.ColorMatrix().apply {
+                                setSaturation((1f + colorAdjustments.saturation).coerceIn(0f, 2f))
+                            }
+                            val c = (1f + colorAdjustments.contrast).coerceIn(0.2f, 2f)
+                            val t = 128f * (1f - c) + colorAdjustments.brightness * 127f
+                            val bcMat = android.graphics.ColorMatrix(
+                                floatArrayOf(
+                                    c, 0f, 0f, 0f, t,
+                                    0f, c, 0f, 0f, t,
+                                    0f, 0f, c, 0f, t,
+                                    0f, 0f, 0f, 1f, 0f
+                                )
+                            )
+                            satMat.postConcat(bcMat)
+                            android.graphics.RenderEffect.createColorFilterEffect(
+                                android.graphics.ColorMatrixColorFilter(satMat)
+                            ).asComposeRenderEffect()
                         }
-                )
+                    }
+
+                    AndroidView(
+                        factory = { ctx ->
+                            val view = android.view.LayoutInflater.from(ctx)
+                                .inflate(R.layout.view_video_player, null, false) as PlayerView
+                            view.apply {
+                                useController = false
+                                controllerAutoShow = false
+                                hideController()
+                                player = exoPlayer
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                        },
+                        update = { view ->
+                            if (view.player != exoPlayer) view.player = exoPlayer
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = animatedFitScale * animatedFlipX
+                                scaleY = animatedFitScale * animatedFlipY
+                                rotationZ = animatedRotation
+                                renderEffect = liveColorEffect
+                            }
+                    )
+
+                    if (activeTab == VideoEditorTab.CROP || isCropChanged) {
+                        VideoCropOverlay(
+                            crop = cropRect,
+                            interactive = activeTab == VideoEditorTab.CROP && !isTrimming,
+                            lockedAspectRatio = cropAspectPreset,
+                            frameAspectRatio = displayAspect,
+                            onCropChanged = { updated -> cropRect = updated },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
 
                 // Top floating status chips: Active edits summary + Reset button
                 Row(
@@ -955,6 +1054,166 @@ fun VideoTrimmerScreen(
                                 }
                             }
 
+                            VideoEditorTab.CROP -> {
+                                val safeAspect = remember(sourceWidth, sourceHeight, rotationDegreesCw) {
+                                    val raw = if (sourceWidth > 0 && sourceHeight > 0) {
+                                        sourceWidth.toFloat() / sourceHeight.toFloat()
+                                    } else 16f / 9f
+                                    if (rotationDegreesCw == 90 || rotationDegreesCw == 270) 1f / raw else raw
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val presets: List<Pair<String, Float?>> = listOf(
+                                        stringResource(R.string.video_trim_crop_free) to null,
+                                        "1:1" to 1f,
+                                        "4:5" to (4f / 5f),
+                                        "16:9" to (16f / 9f),
+                                        "9:16" to (9f / 16f)
+                                    )
+                                    presets.forEach { (label, ratio) ->
+                                        val isSelected = cropAspectPreset == ratio
+                                        SelectableToolPill(
+                                            label = label,
+                                            selected = isSelected,
+                                            enabled = durationMs > 0L,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                cropAspectPreset = ratio
+                                                if (ratio != null) {
+                                                    cropRect = fitCropToAspectRatio(ratio, safeAspect)
+                                                }
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        )
+                                    }
+                                    CompactActionChip(
+                                        label = stringResource(R.string.video_trim_crop_reset),
+                                        enabled = isCropChanged,
+                                        onClick = {
+                                            cropRect = VideoCropRect()
+                                            cropAspectPreset = null
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    )
+                                }
+                            }
+                            VideoEditorTab.ADJUST -> {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val params = listOf(
+                                            ColorAdjustParam.BRIGHTNESS to stringResource(R.string.video_trim_adj_brightness),
+                                            ColorAdjustParam.CONTRAST to stringResource(R.string.video_trim_adj_contrast),
+                                            ColorAdjustParam.SATURATION to stringResource(R.string.video_trim_adj_saturation)
+                                        )
+                                        params.forEach { (param, label) ->
+                                            SelectableToolPill(
+                                                label = label,
+                                                selected = activeColorParam == param,
+                                                enabled = durationMs > 0L,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = {
+                                                    activeColorParam = param
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            )
+                                        }
+                                        CompactActionChip(
+                                            label = stringResource(R.string.video_trim_crop_reset),
+                                            enabled = isAdjustChanged,
+                                            onClick = {
+                                                colorAdjustments = VideoColorAdjustments()
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        )
+                                    }
+                                    val sliderVal = when (activeColorParam) {
+                                        ColorAdjustParam.BRIGHTNESS -> colorAdjustments.brightness
+                                        ColorAdjustParam.CONTRAST -> colorAdjustments.contrast
+                                        ColorAdjustParam.SATURATION -> colorAdjustments.saturation
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Slider(
+                                            value = sliderVal,
+                                            onValueChange = { v ->
+                                                colorAdjustments = when (activeColorParam) {
+                                                    ColorAdjustParam.BRIGHTNESS -> colorAdjustments.copy(brightness = v)
+                                                    ColorAdjustParam.CONTRAST -> colorAdjustments.copy(contrast = v)
+                                                    ColorAdjustParam.SATURATION -> colorAdjustments.copy(saturation = v)
+                                                }
+                                            },
+                                            valueRange = -0.8f..0.8f,
+                                            modifier = Modifier.weight(1f).height(28.dp),
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = MaterialTheme.colorScheme.primary,
+                                                activeTrackColor = MaterialTheme.colorScheme.primary
+                                            )
+                                        )
+                                        Text(
+                                            text = "${(sliderVal * 100).roundToInt()}",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.width(34.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            VideoEditorTab.AUDIO -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TransformActionPill(
+                                        iconRes = if (muteAudio) R.drawable.ic_ms_volume_off else R.drawable.ic_ms_volume_up,
+                                        label = if (muteAudio) stringResource(R.string.video_trim_muted) else stringResource(R.string.video_trim_audio_volume),
+                                        selected = muteAudio,
+                                        modifier = Modifier.width(108.dp),
+                                        onClick = {
+                                            muteAudio = !muteAudio
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    )
+                                    Slider(
+                                        value = if (muteAudio) 0f else audioVolume,
+                                        onValueChange = { v ->
+                                            if (muteAudio && v > 0.01f) muteAudio = false
+                                            audioVolume = v
+                                        },
+                                        valueRange = 0f..1.5f,
+                                        modifier = Modifier.weight(1f),
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = MaterialTheme.colorScheme.primary,
+                                            activeTrackColor = MaterialTheme.colorScheme.primary
+                                        )
+                                    )
+                                    Text(
+                                        text = if (muteAudio) "0%" else "${(audioVolume * 100).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.width(42.dp)
+                                    )
+                                }
+                            }
                             VideoEditorTab.SPEED -> {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -1052,7 +1311,7 @@ fun VideoTrimmerScreen(
                         }
                     }
 
-                    // 4-Tab Studio Switcher (Trim | Speed | Transform | Quality)
+                    // 7-Tab Studio Switcher (Trim | Crop | Adjust | Speed | Transform | Audio | Export)
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1061,18 +1320,42 @@ fun VideoTrimmerScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
                                 .padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val tabModifier = Modifier.width(72.dp)
                             EditorTabPill(
                                 label = stringResource(R.string.video_trim_tab_trim),
                                 iconRes = R.drawable.ic_ms_movie,
                                 selected = activeTab == VideoEditorTab.TRIM,
                                 hasActiveEdit = isTrimChanged,
-                                modifier = Modifier.weight(1f),
+                                modifier = tabModifier,
                                 onClick = {
                                     activeTab = VideoEditorTab.TRIM
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            )
+                            EditorTabPill(
+                                label = stringResource(R.string.video_trim_tab_crop),
+                                iconRes = R.drawable.ic_ms_crop,
+                                selected = activeTab == VideoEditorTab.CROP,
+                                hasActiveEdit = isCropChanged,
+                                modifier = tabModifier,
+                                onClick = {
+                                    activeTab = VideoEditorTab.CROP
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            )
+                            EditorTabPill(
+                                label = stringResource(R.string.video_trim_tab_adjust),
+                                iconRes = R.drawable.ic_ms_tune,
+                                selected = activeTab == VideoEditorTab.ADJUST,
+                                hasActiveEdit = isAdjustChanged,
+                                modifier = tabModifier,
+                                onClick = {
+                                    activeTab = VideoEditorTab.ADJUST
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             )
@@ -1081,7 +1364,7 @@ fun VideoTrimmerScreen(
                                 iconRes = R.drawable.ic_ms_speed,
                                 selected = activeTab == VideoEditorTab.SPEED,
                                 hasActiveEdit = isSpeedChanged,
-                                modifier = Modifier.weight(1f),
+                                modifier = tabModifier,
                                 onClick = {
                                     activeTab = VideoEditorTab.SPEED
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1092,18 +1375,29 @@ fun VideoTrimmerScreen(
                                 iconRes = R.drawable.ic_ms_rotate_right,
                                 selected = activeTab == VideoEditorTab.TRANSFORM,
                                 hasActiveEdit = isTransformChanged,
-                                modifier = Modifier.weight(1f),
+                                modifier = tabModifier,
                                 onClick = {
                                     activeTab = VideoEditorTab.TRANSFORM
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             )
                             EditorTabPill(
+                                label = stringResource(R.string.video_trim_tab_audio),
+                                iconRes = R.drawable.ic_ms_volume_up,
+                                selected = activeTab == VideoEditorTab.AUDIO,
+                                hasActiveEdit = isAudioChanged,
+                                modifier = tabModifier,
+                                onClick = {
+                                    activeTab = VideoEditorTab.AUDIO
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            )
+                            EditorTabPill(
                                 label = stringResource(R.string.video_trim_tab_quality),
-                                iconRes = R.drawable.ic_ms_tune,
+                                iconRes = R.drawable.ic_ms_save,
                                 selected = activeTab == VideoEditorTab.QUALITY,
                                 hasActiveEdit = isQualityChanged,
-                                modifier = Modifier.weight(1f),
+                                modifier = tabModifier,
                                 onClick = {
                                     activeTab = VideoEditorTab.QUALITY
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1745,6 +2039,211 @@ private fun TrimRangeFilmstripBar(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+private enum class CropDragHandle {
+    NONE, MOVE, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT, LEFT, TOP, RIGHT, BOTTOM
+}
+
+private fun fitCropToAspectRatio(targetAspect: Float, frameAspect: Float): VideoCropRect {
+    if (targetAspect <= 0f || frameAspect <= 0f) return VideoCropRect()
+    // Normalized width/height ratio relative to frame: (wNorm * frameAspect) / hNorm = targetAspect
+    val rel = targetAspect / frameAspect
+    val w: Float
+    val h: Float
+    if (rel >= 1f) {
+        w = 1f
+        h = (1f / rel).coerceIn(0.15f, 1f)
+    } else {
+        h = 1f
+        w = rel.coerceIn(0.15f, 1f)
+    }
+    val l = (1f - w) / 2f
+    val t = (1f - h) / 2f
+    return VideoCropRect(l, t, l + w, t + h).normalized()
+}
+
+@Composable
+private fun VideoCropOverlay(
+    crop: VideoCropRect,
+    interactive: Boolean,
+    lockedAspectRatio: Float?,
+    frameAspectRatio: Float,
+    onCropChanged: (VideoCropRect) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val latestCrop by rememberUpdatedState(crop)
+    val latestLocked by rememberUpdatedState(lockedAspectRatio)
+    val latestFrameAspect by rememberUpdatedState(frameAspectRatio)
+    val latestOnChanged by rememberUpdatedState(onCropChanged)
+
+    var activeHandle by remember { mutableStateOf(CropDragHandle.NONE) }
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    Box(
+        modifier = modifier.then(
+            if (interactive) {
+                Modifier.pointerInput(Unit) {
+                    val touchSlopPx = 32.dp.toPx()
+                    detectDragGestures(
+                        onDragStart = { start ->
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val h = size.height.toFloat().coerceAtLeast(1f)
+                            val c = latestCrop.normalized()
+                            val lPx = c.left * w
+                            val tPx = c.top * h
+                            val rPx = c.right * w
+                            val bPx = c.bottom * h
+
+                            val nearL = abs(start.x - lPx) <= touchSlopPx
+                            val nearR = abs(start.x - rPx) <= touchSlopPx
+                            val nearT = abs(start.y - tPx) <= touchSlopPx
+                            val nearB = abs(start.y - bPx) <= touchSlopPx
+                            val insideX = start.x in (lPx - touchSlopPx)..(rPx + touchSlopPx)
+                            val insideY = start.y in (tPx - touchSlopPx)..(bPx + touchSlopPx)
+
+                            activeHandle = when {
+                                nearL && nearT -> CropDragHandle.TOP_LEFT
+                                nearR && nearT -> CropDragHandle.TOP_RIGHT
+                                nearL && nearB -> CropDragHandle.BOTTOM_LEFT
+                                nearR && nearB -> CropDragHandle.BOTTOM_RIGHT
+                                nearL && insideY -> CropDragHandle.LEFT
+                                nearR && insideY -> CropDragHandle.RIGHT
+                                nearT && insideX -> CropDragHandle.TOP
+                                nearB && insideX -> CropDragHandle.BOTTOM
+                                start.x in lPx..rPx && start.y in tPx..bPx -> CropDragHandle.MOVE
+                                else -> CropDragHandle.NONE
+                            }
+                        },
+                        onDragEnd = { activeHandle = CropDragHandle.NONE },
+                        onDragCancel = { activeHandle = CropDragHandle.NONE }
+                    ) { change, dragAmount ->
+                        if (activeHandle == CropDragHandle.NONE) return@detectDragGestures
+                        change.consume()
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val dx = dragAmount.x / w
+                        val dy = dragAmount.y / h
+                        val c = latestCrop.normalized()
+                        val minSpan = 0.15f
+
+                        var l = c.left
+                        var t = c.top
+                        var r = c.right
+                        var b = c.bottom
+
+                        when (activeHandle) {
+                            CropDragHandle.MOVE -> {
+                                val spanW = r - l
+                                val spanH = b - t
+                                l = (l + dx).coerceIn(0f, 1f - spanW)
+                                t = (t + dy).coerceIn(0f, 1f - spanH)
+                                r = l + spanW
+                                b = t + spanH
+                            }
+                            CropDragHandle.LEFT -> l = (l + dx).coerceIn(0f, r - minSpan)
+                            CropDragHandle.RIGHT -> r = (r + dx).coerceIn(l + minSpan, 1f)
+                            CropDragHandle.TOP -> t = (t + dy).coerceIn(0f, b - minSpan)
+                            CropDragHandle.BOTTOM -> b = (b + dy).coerceIn(t + minSpan, 1f)
+                            CropDragHandle.TOP_LEFT -> {
+                                l = (l + dx).coerceIn(0f, r - minSpan)
+                                t = (t + dy).coerceIn(0f, b - minSpan)
+                            }
+                            CropDragHandle.TOP_RIGHT -> {
+                                r = (r + dx).coerceIn(l + minSpan, 1f)
+                                t = (t + dy).coerceIn(0f, b - minSpan)
+                            }
+                            CropDragHandle.BOTTOM_LEFT -> {
+                                l = (l + dx).coerceIn(0f, r - minSpan)
+                                b = (b + dy).coerceIn(t + minSpan, 1f)
+                            }
+                            CropDragHandle.BOTTOM_RIGHT -> {
+                                r = (r + dx).coerceIn(l + minSpan, 1f)
+                                b = (b + dy).coerceIn(t + minSpan, 1f)
+                            }
+                            CropDragHandle.NONE -> {}
+                        }
+
+                        val locked = latestLocked
+                        if (locked != null && activeHandle != CropDragHandle.MOVE) {
+                            val rel = locked / latestFrameAspect.coerceAtLeast(0.1f)
+                            val newW = (r - l).coerceAtLeast(minSpan)
+                            val targetH = (newW / rel).coerceIn(minSpan, 1f)
+                            if (activeHandle == CropDragHandle.TOP || activeHandle == CropDragHandle.TOP_LEFT || activeHandle == CropDragHandle.TOP_RIGHT) {
+                                t = (b - targetH).coerceAtLeast(0f)
+                            } else {
+                                b = (t + targetH).coerceAtMost(1f)
+                            }
+                            val finalH = (b - t).coerceAtLeast(minSpan)
+                            val adjustedW = (finalH * rel).coerceIn(minSpan, 1f)
+                            if (activeHandle == CropDragHandle.LEFT || activeHandle == CropDragHandle.TOP_LEFT || activeHandle == CropDragHandle.BOTTOM_LEFT) {
+                                l = (r - adjustedW).coerceAtLeast(0f)
+                            } else {
+                                r = (l + adjustedW).coerceAtMost(1f)
+                            }
+                        }
+
+                        latestOnChanged(VideoCropRect(l, t, r, b).normalized(minSpan))
+                    }
+                }
+            } else Modifier
+        )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = crop.normalized()
+            val l = c.left * size.width
+            val t = c.top * size.height
+            val r = c.right * size.width
+            val b = c.bottom * size.height
+            val cw = (r - l).coerceAtLeast(1f)
+            val ch = (b - t).coerceAtLeast(1f)
+
+            val scrimColor = Color.Black.copy(alpha = if (interactive) 0.56f else 0.72f)
+            // Top, Bottom, Left, Right outside scrims
+            drawRect(scrimColor, Offset.Zero, Size(size.width, t))
+            drawRect(scrimColor, Offset(0f, b), Size(size.width, size.height - b))
+            drawRect(scrimColor, Offset(0f, t), Size(l, ch))
+            drawRect(scrimColor, Offset(r, t), Size(size.width - r, ch))
+
+            // Crop frame border
+            val borderColor = if (interactive) Color.White else primaryColor.copy(alpha = 0.85f)
+            drawRect(
+                color = borderColor,
+                topLeft = Offset(l, t),
+                size = Size(cw, ch),
+                style = Stroke(width = 2.dp.toPx())
+            )
+
+            if (interactive) {
+                // Rule-of-thirds gridlines
+                val gridColor = Color.White.copy(alpha = 0.35f)
+                val stroke = 1.dp.toPx()
+                for (i in 1..2) {
+                    val x = l + cw * (i / 3f)
+                    val y = t + ch * (i / 3f)
+                    drawLine(gridColor, Offset(x, t), Offset(x, b), strokeWidth = stroke)
+                    drawLine(gridColor, Offset(l, y), Offset(r, y), strokeWidth = stroke)
+                }
+
+                // Corner L-handles
+                val handleLen = min(20.dp.toPx(), min(cw, ch) * 0.35f)
+                val handleStroke = 3.5.dp.toPx()
+                val hc = primaryColor
+                // Top-left
+                drawLine(hc, Offset(l, t), Offset(l + handleLen, t), handleStroke)
+                drawLine(hc, Offset(l, t), Offset(l, t + handleLen), handleStroke)
+                // Top-right
+                drawLine(hc, Offset(r - handleLen, t), Offset(r, t), handleStroke)
+                drawLine(hc, Offset(r, t), Offset(r, t + handleLen), handleStroke)
+                // Bottom-left
+                drawLine(hc, Offset(l, b - handleLen), Offset(l, b), handleStroke)
+                drawLine(hc, Offset(l, b), Offset(l + handleLen, b), handleStroke)
+                // Bottom-right
+                drawLine(hc, Offset(r - handleLen, b), Offset(r, b), handleStroke)
+                drawLine(hc, Offset(r, b - handleLen), Offset(r, b), handleStroke)
             }
         }
     }

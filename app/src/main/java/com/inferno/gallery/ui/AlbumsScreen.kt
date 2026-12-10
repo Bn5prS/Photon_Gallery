@@ -177,7 +177,12 @@ fun AlbumsScreen(
     val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
     val showEmptyAlbums by viewModel.showEmptyAlbums.collectAsState()
-    val albumsGridCellsCount by viewModel.albumsGridCellsCount.collectAsState()
+    val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+    val baseAlbumsGridCellsCount by viewModel.albumsGridCellsCount.collectAsState()
+    val albumsGridCellsCount = remember(baseAlbumsGridCellsCount, screenWidthDp) {
+        com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveAlbumGridColumns(baseAlbumsGridCellsCount, screenWidthDp)
+    }
+    val albumColumnBoost = albumsGridCellsCount - baseAlbumsGridCellsCount
     val pinnedAlbumsStyle by viewModel.pinnedAlbumsStyle.collectAsState()
     var isPinching by remember { mutableStateOf(false) }
     val livePinchScaleAnim = remember { Animatable(1f) }
@@ -251,7 +256,7 @@ fun AlbumsScreen(
                         .albumsGridPinchZoom(
                             gridCellsCount = albumsGridCellsCount,
                             onGridCountChange = { newCols ->
-                                viewModel.updateAlbumsGridCellsCount(newCols.coerceIn(2, 4))
+                                viewModel.updateAlbumsGridCellsCount((newCols - albumColumnBoost).coerceIn(2, 4))
                             },
                             enabled = albumLayoutMode == AlbumLayoutMode.GRID,
                             haptic = haptic,
@@ -1062,9 +1067,10 @@ fun PinnedAlbumsShelf(
     onDelete: ((AlbumBucket) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val cardWidth = when (gridCellsCount) {
-        2 -> 160.dp
-        3 -> 116.dp
+    val cardWidth = when {
+        gridCellsCount <= 2 -> 160.dp
+        gridCellsCount == 3 -> 116.dp
+        gridCellsCount == 4 -> 96.dp
         else -> 88.dp
     }
 

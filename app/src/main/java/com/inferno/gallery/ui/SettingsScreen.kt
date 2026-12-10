@@ -27,6 +27,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -207,6 +208,7 @@ fun SettingsScreen(
     val pinnedAlbumsStyle by viewModel.pinnedAlbumsStyle.collectAsState()
     val isSystemDark = isSystemInDarkTheme()
     val dockStyle by viewModel.dockStyle.collectAsState()
+    val dockPosition by viewModel.dockPosition.collectAsState()
     val showVideosInDock by viewModel.showVideosInDock.collectAsState()
     val showPillLabels by viewModel.showPillLabels.collectAsState()
     val defaultStartupTab by viewModel.defaultStartupTab.collectAsState()
@@ -929,7 +931,13 @@ fun SettingsScreen(
                 }
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletSettingsMaxWidth)
+                    .fillMaxWidth()
+                    .align(Alignment.CenterHorizontally)
+            ) {
                 val section = activeSection
             if (section == null) {
                 // ── Main Settings Categories View (9 Categories: 4 + 4 + 1) ────
@@ -1871,6 +1879,84 @@ fun SettingsScreen(
                                                 checked = showPillLabels,
                                                 onCheckedChange = { viewModel.setShowPillLabels(it) }
                                             )
+                                        }
+                                        add {
+                                            val positionOptions = listOf(
+                                                com.inferno.gallery.data.DockPosition.BOTTOM_CENTER to stringResource(R.string.dock_position_center),
+                                                com.inferno.gallery.data.DockPosition.BOTTOM_RIGHT to stringResource(R.string.dock_position_right)
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.setting_dock_position),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Surface(
+                                                    shape = ShapeFull,
+                                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                                    tonalElevation = 0.dp,
+                                                    shadowElevation = 0.dp,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(44.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(4.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        positionOptions.forEachIndexed { index, (posValue, posLabel) ->
+                                                            val isSelected = posValue == dockPosition
+                                                            val shape = com.inferno.gallery.ui.theme.getSegmentShape(
+                                                                index = index,
+                                                                total = positionOptions.size,
+                                                                outerCorner = 20.dp,
+                                                                innerCorner = 6.dp
+                                                            )
+                                                            Surface(
+                                                                shape = shape,
+                                                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                                tonalElevation = 0.dp,
+                                                                shadowElevation = 0.dp,
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .fillMaxHeight()
+                                                                    .clip(shape)
+                                                                    .clickable { viewModel.setDockPosition(posValue) }
+                                                            ) {
+                                                                Box(
+                                                                    contentAlignment = Alignment.Center,
+                                                                    modifier = Modifier
+                                                                        .fillMaxSize()
+                                                                        .padding(horizontal = 8.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = posLabel,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                                        ),
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    text = stringResource(R.string.setting_dock_position_sub),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                     add {

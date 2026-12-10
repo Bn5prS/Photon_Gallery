@@ -487,7 +487,8 @@ fun DetailScreen(
             } else {
                 coil3.request.ImageRequest.Builder(context)
                     .data(prefetchUri)
-                    .size(coil3.size.Size.ORIGINAL)
+                    .size(2048, 2048)
+                    .precision(coil3.size.Precision.INEXACT)
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .build()
@@ -1847,7 +1848,8 @@ fun DetailScreen(
             val request: coil3.request.ImageRequest = remember(resolvedUri, item.id, item.dateModified, placeholderSizePx) {
                 ImageRequest.Builder(context)
                     .data(resolvedUri)
-                    .size(coil3.size.Size.ORIGINAL)
+                    .size(2560, 2560)
+                    .precision(coil3.size.Precision.INEXACT)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .diskCachePolicy(CachePolicy.ENABLED)
                     .memoryCacheKey("${resolvedUri}@${item.dateModified}")
