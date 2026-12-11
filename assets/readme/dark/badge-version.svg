@@ -3,5 +3,5 @@
   <svg x="11" y="8" width="16" height="16" viewBox="0 0 24 24">
     <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01" fill="none" stroke="#1E4E7F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
-  <text x="33" y="20" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="600" fill="#103154">v4.4.2</text>
+  <text x="33" y="20" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="600" fill="#103154">v4.4.3</text>
 </svg>
