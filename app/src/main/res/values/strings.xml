@@ -434,9 +434,16 @@
     <string name="setting_feed_organization_title">Feed Organization</string>
     <string name="setting_tap_to_set">Tap to set</string>
     <string name="setting_corner_sharp">Sharp</string>
+    <string name="setting_corner_subtle">Subtle</string>
     <string name="setting_corner_balanced">Balanced</string>
     <string name="setting_corner_rounded">Rounded</string>
     <string name="setting_corner_soft">Soft</string>
+    <string name="setting_dock_label_style">Pill Label Style</string>
+    <string name="setting_dock_label_icons">Icons Only</string>
+    <string name="setting_dock_label_active">Active Label</string>
+    <string name="setting_dock_label_all">All Labels</string>
+    <string name="setting_dock_label_active_sub">Expand only the selected tab with its label, keeping others icon-only</string>
+    <string name="setting_dock_preview_hint">Live Preview · Tap tabs to test</string>
     <string name="setting_grid_style_title">Main Gallery Grid Style</string>
     <string name="setting_grid_style_sub">Choose how photos and videos are arranged in your main timeline</string>
     <string name="setting_grid_items_per_row">Grid Items per Row</string>

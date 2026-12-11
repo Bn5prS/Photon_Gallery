@@ -23,6 +23,7 @@ import org.json.JSONObject
 
 enum class DockStyle { PILL, FULL_WIDTH }
 enum class DockPosition { BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT }
+enum class PillLabelMode { ICONS_ONLY, ACTIVE_LABEL, ALL_LABELS }
 enum class TimelineLayoutMode { STANDARD_GRID, EDITORIAL_MOSAIC }
 enum class AlbumLayoutMode { GRID, LIST }
 enum class MemoriesCarouselStyle(val id: String) {
@@ -86,6 +87,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val DOCK_POSITION = stringPreferencesKey("dock_position")
         val SHOW_VIDEOS_IN_DOCK = booleanPreferencesKey("show_videos_in_dock")
         val SHOW_PILL_LABELS = booleanPreferencesKey("show_pill_labels")
+        val PILL_LABEL_MODE = stringPreferencesKey("pill_label_mode")
         val DEFAULT_STARTUP_TAB = stringPreferencesKey("default_startup_tab")
         val VALID_STARTUP_TABS = setOf("photos", "videos", "albums", "collections")
         val VIEWER_TOOLBAR_ACTIONS = stringPreferencesKey("viewer_toolbar_actions")
@@ -438,6 +440,22 @@ class SettingsRepository private constructor(private val context: Context) {
     val showPillLabelsFlow: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
             preferences[SHOW_PILL_LABELS] ?: false
+        }
+
+    val pillLabelModeFlow: Flow<PillLabelMode> = context.dataStore.data
+        .map { preferences ->
+            val raw = preferences[PILL_LABEL_MODE]
+            if (raw != null) {
+                try {
+                    PillLabelMode.valueOf(raw)
+                } catch (_: IllegalArgumentException) {
+                    PillLabelMode.ICONS_ONLY
+                }
+            } else if (preferences[SHOW_PILL_LABELS] == true) {
+                PillLabelMode.ALL_LABELS
+            } else {
+                PillLabelMode.ICONS_ONLY
+            }
         }
 
     val viewerToolbarActionsFlow: Flow<List<String>> = context.dataStore.data
@@ -952,6 +970,14 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateShowPillLabels(show: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[SHOW_PILL_LABELS] = show
+            preferences[PILL_LABEL_MODE] = if (show) PillLabelMode.ALL_LABELS.name else PillLabelMode.ICONS_ONLY.name
+        }
+    }
+
+    suspend fun updatePillLabelMode(mode: PillLabelMode) {
+        context.dataStore.edit { preferences ->
+            preferences[PILL_LABEL_MODE] = mode.name
+            preferences[SHOW_PILL_LABELS] = (mode == PillLabelMode.ALL_LABELS)
         }
     }
 

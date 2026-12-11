@@ -1038,6 +1038,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         initialValue = false
     )
 
+    val pillLabelMode: StateFlow<com.inferno.gallery.data.PillLabelMode> = settingsRepository.pillLabelModeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = com.inferno.gallery.data.PillLabelMode.ICONS_ONLY
+    )
+
     val timelineLayoutMode: StateFlow<com.inferno.gallery.data.TimelineLayoutMode> = settingsRepository.timelineLayoutModeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),

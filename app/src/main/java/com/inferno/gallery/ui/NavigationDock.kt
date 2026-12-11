@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
+import com.inferno.gallery.data.PillLabelMode
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.theme.NavDockLabelStyle
 import com.inferno.gallery.ui.utils.tick
@@ -101,6 +103,7 @@ fun FloatingNavigationPill(
     onNavigateToSearch: () -> Unit,
     showVideosTab: Boolean = false,
     showLabels: Boolean = false,
+    labelMode: PillLabelMode = if (showLabels) PillLabelMode.ALL_LABELS else PillLabelMode.ICONS_ONLY,
     onNavigateToVideos: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -113,26 +116,32 @@ fun FloatingNavigationPill(
     }
 
     val isSearchSelected = currentRoute == "search"
+    val showStackedLabels = labelMode == PillLabelMode.ALL_LABELS
+    val isActiveExpandMode = labelMode == PillLabelMode.ACTIVE_LABEL
 
     val dockHeight by animateDpAsState(
-        targetValue = if (showLabels) 62.dp else 60.dp,
+        targetValue = if (showStackedLabels) 62.dp else 60.dp,
         animationSpec = MotionTokens.snappySpring(),
         label = "pillDockHeight"
     )
     val slotHeight by animateDpAsState(
-        targetValue = if (showLabels) 50.dp else 48.dp,
+        targetValue = if (showStackedLabels) 50.dp else 48.dp,
         animationSpec = MotionTokens.snappySpring(),
         label = "pillSlotHeight"
     )
     val slotGap by animateDpAsState(
-        targetValue = if (showLabels) 4.dp else 5.dp,
+        targetValue = when {
+            isActiveExpandMode && showVideosTab -> 3.dp
+            showStackedLabels -> 4.dp
+            else -> 5.dp
+        },
         animationSpec = MotionTokens.snappySpring(),
         label = "pillSlotGap"
     )
     val slotWidth by animateDpAsState(
         targetValue = when {
-            showLabels && showVideosTab -> 64.dp
-            showLabels -> 74.dp
+            showStackedLabels && showVideosTab -> 64.dp
+            showStackedLabels -> 74.dp
             showVideosTab -> 56.dp
             else -> 70.dp
         },
@@ -145,7 +154,7 @@ fun FloatingNavigationPill(
         label = "pillIndicatorOffsetX"
     )
     val indicatorAlpha by animateFloatAsState(
-        targetValue = if (selectedIndex >= 0) 1f else 0f,
+        targetValue = if (!isActiveExpandMode && selectedIndex >= 0) 1f else 0f,
         animationSpec = MotionTokens.fastEffectsSpec(),
         label = "pillIndicatorAlpha"
     )
@@ -195,7 +204,11 @@ fun FloatingNavigationPill(
                     horizontalArrangement = Arrangement.spacedBy(slotGap),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val iconSize = if (showLabels) 19.dp else 23.dp
+                    val iconSize = when {
+                        showStackedLabels -> 19.dp
+                        isActiveExpandMode -> 20.dp
+                        else -> 23.dp
+                    }
 
                     val photosLabel = stringResource(R.string.nav_photos)
                     PillDockSlotItem(
@@ -208,7 +221,8 @@ fun FloatingNavigationPill(
                         },
                         label = photosLabel,
                         isSelected = selectedIndex == 0,
-                        showLabel = showLabels,
+                        labelMode = labelMode,
+                        showVideosTab = showVideosTab,
                         slotWidth = slotWidth,
                         slotHeight = slotHeight,
                         onClick = onNavigateToPhotos
@@ -226,7 +240,8 @@ fun FloatingNavigationPill(
                             },
                             label = videosLabel,
                             isSelected = selectedIndex == 1,
-                            showLabel = showLabels,
+                            labelMode = labelMode,
+                            showVideosTab = showVideosTab,
                             slotWidth = slotWidth,
                             slotHeight = slotHeight,
                             onClick = onNavigateToVideos
@@ -244,7 +259,8 @@ fun FloatingNavigationPill(
                         },
                         label = albumsLabel,
                         isSelected = selectedIndex == if (showVideosTab) 2 else 1,
-                        showLabel = showLabels,
+                        labelMode = labelMode,
+                        showVideosTab = showVideosTab,
                         slotWidth = slotWidth,
                         slotHeight = slotHeight,
                         onClick = onNavigateToAlbums
@@ -261,7 +277,8 @@ fun FloatingNavigationPill(
                         },
                         label = collectionsLabel,
                         isSelected = selectedIndex == if (showVideosTab) 3 else 2,
-                        showLabel = showLabels,
+                        labelMode = labelMode,
+                        showVideosTab = showVideosTab,
                         slotWidth = slotWidth,
                         slotHeight = slotHeight,
                         onClick = onNavigateToCollections
@@ -367,7 +384,8 @@ fun FullWidthNavigationBar(
     showVideosTab: Boolean = false,
     onNavigateToVideos: () -> Unit = {},
     modifier: Modifier = Modifier,
-    barHeight: Dp = 60.dp
+    barHeight: Dp = 60.dp,
+    applyNavigationInsets: Boolean = true
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -377,7 +395,7 @@ fun FullWidthNavigationBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .then(if (applyNavigationInsets) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
         ) {
             Row(
                 modifier = Modifier
@@ -594,12 +612,15 @@ private fun PillDockSlotItem(
     icon: @Composable () -> Unit,
     label: String,
     isSelected: Boolean,
-    showLabel: Boolean,
+    labelMode: PillLabelMode,
+    showVideosTab: Boolean,
     slotWidth: Dp,
     slotHeight: Dp,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val showStackedLabel = labelMode == PillLabelMode.ALL_LABELS
+    val isActiveExpandMode = labelMode == PillLabelMode.ACTIVE_LABEL
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val view = LocalView.current
@@ -611,7 +632,7 @@ private fun PillDockSlotItem(
         label = "pillSlotTouchScale"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (isSelected) (if (showLabel) 1.04f else 1.08f) else 1f,
+        targetValue = if (isSelected) (if (showStackedLabel || isActiveExpandMode) 1.04f else 1.08f) else 1f,
         animationSpec = MotionTokens.snappySpring(),
         label = "pillSlotIconScale"
     )
@@ -624,15 +645,35 @@ private fun PillDockSlotItem(
         animationSpec = MotionTokens.fastEffectsSpec(),
         label = "pillSlotContentColor"
     )
+    val activeSlotBg by animateColorAsState(
+        targetValue = if (isActiveExpandMode && isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            Color.Transparent
+        },
+        animationSpec = MotionTokens.fastEffectsSpec(),
+        label = "pillSlotActiveBg"
+    )
+
+    val sizeModifier = if (isActiveExpandMode) {
+        val minW = if (showVideosTab) 42.dp else 48.dp
+        Modifier
+            .height(slotHeight)
+            .defaultMinSize(minWidth = minW)
+            .wrapContentWidth()
+    } else {
+        Modifier.size(width = slotWidth, height = slotHeight)
+    }
 
     Box(
         modifier = modifier
-            .size(width = slotWidth, height = slotHeight)
+            .then(sizeModifier)
             .graphicsLayer {
                 scaleX = touchScale
                 scaleY = touchScale
             }
             .clip(CircleShape)
+            .background(activeSlotBg, CircleShape)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = ripple(
@@ -645,7 +686,7 @@ private fun PillDockSlotItem(
                     onClick()
                 },
                 onLongClick = {
-                    if (!showLabel && label.isNotEmpty()) {
+                    if (!showStackedLabel && !(isActiveExpandMode && isSelected) && label.isNotEmpty()) {
                         view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                         showTooltip = true
                     }
@@ -654,12 +695,88 @@ private fun PillDockSlotItem(
         contentAlignment = Alignment.Center
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
-            if (showLabel) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                ) {
+            when (labelMode) {
+                PillLabelMode.ALL_LABELS -> {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            icon()
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        var labelFontSizeSp by remember(label, slotWidth) { androidx.compose.runtime.mutableFloatStateOf(10f) }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = labelFontSizeSp.sp,
+                                lineHeight = (labelFontSizeSp + 1f).sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { result ->
+                                if (result.hasVisualOverflow && labelFontSizeSp > 8.5f) {
+                                    labelFontSizeSp = (labelFontSizeSp - 0.4f).coerceAtLeast(8.5f)
+                                }
+                            }
+                        )
+                    }
+                }
+                PillLabelMode.ACTIVE_LABEL -> {
+                    val horizontalPad by animateDpAsState(
+                        targetValue = when {
+                            isSelected && showVideosTab -> 12.dp
+                            isSelected -> 15.dp
+                            else -> 10.dp
+                        },
+                        animationSpec = MotionTokens.snappySpring(),
+                        label = "activePad"
+                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = horizontalPad),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            icon()
+                        }
+                        AnimatedVisibility(
+                            visible = isSelected,
+                            enter = expandHorizontally(MotionTokens.snappySpring()) + fadeIn(MotionTokens.fastEffectsSpec()),
+                            exit = shrinkHorizontally(MotionTokens.snappySpring()) + fadeOut(MotionTokens.fastEffectsSpec())
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(if (showVideosTab) 5.dp else 6.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = if (showVideosTab) 12.sp else 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                PillLabelMode.ICONS_ONLY -> {
                     Box(
                         modifier = Modifier.graphicsLayer {
                             scaleX = iconScale
@@ -669,34 +786,6 @@ private fun PillDockSlotItem(
                     ) {
                         icon()
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    var labelFontSizeSp by remember(label, slotWidth) { androidx.compose.runtime.mutableFloatStateOf(10f) }
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = labelFontSizeSp.sp,
-                            lineHeight = (labelFontSizeSp + 1f).sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { result ->
-                            if (result.hasVisualOverflow && labelFontSizeSp > 8.5f) {
-                                labelFontSizeSp = (labelFontSizeSp - 0.4f).coerceAtLeast(8.5f)
-                            }
-                        }
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
-                    },
-                    contentAlignment = Alignment.Center
-                ) {
-                    icon()
                 }
             }
         }

@@ -222,7 +222,7 @@ fun MainAppLayout(
     val dockPosition by viewModel.dockPosition.collectAsState()
     val wideScreen = isWideScreen()
     val showVideosInDock by viewModel.showVideosInDock.collectAsState()
-    val showPillLabels by viewModel.showPillLabels.collectAsState()
+    val pillLabelMode by viewModel.pillLabelMode.collectAsState()
     val defaultStartupTab by settingsViewModel.defaultStartupTab.collectAsState()
     val initialStartDestination = remember {
         SettingsRepository.sanitizeStartupTab(defaultStartupTab, showVideosInDock)
@@ -1035,7 +1035,7 @@ fun MainAppLayout(
                         FloatingNavigationPill(
                             currentRoute = currentRoute,
                             showVideosTab = showVideosInDock,
-                            showLabels = showPillLabels,
+                            labelMode = pillLabelMode,
                             onNavigateToPhotos = onNavigateToPhotos,
                             onNavigateToVideos = onNavigateToVideos,
                             onNavigateToAlbums = onNavigateToAlbums,

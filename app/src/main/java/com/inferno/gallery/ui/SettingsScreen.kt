@@ -212,7 +212,7 @@ fun SettingsScreen(
     val wideScreen = com.inferno.gallery.ui.utils.isWideScreen()
     val isExpandedTablet = com.inferno.gallery.ui.utils.rememberScreenWidthDp() >= 840
     val showVideosInDock by viewModel.showVideosInDock.collectAsState()
-    val showPillLabels by viewModel.showPillLabels.collectAsState()
+    val pillLabelMode by viewModel.pillLabelMode.collectAsState()
     val defaultStartupTab by viewModel.defaultStartupTab.collectAsState()
     val timelineLayoutMode by viewModel.timelineLayoutMode.collectAsState()
     val photoStacksEnabled by viewModel.photoStacksEnabled.collectAsState()
@@ -1494,12 +1494,12 @@ fun SettingsScreen(
                                         }
                                     },
                                     {
-                                        // Tactile corner shape preset bar (0dp, 8dp, 12dp, 16dp)
+                                        // Full 0..16 dp thumbnail corner radius slider + 1dp steppers + quick presets (#94)
                                         val currentRadiusDp = thumbnailCornerRadius.coerceIn(0f, 16f).roundToInt()
-                                        val presets = listOf(0, 8, 12, 16)
-                                        val activePreset = presets.minByOrNull { kotlin.math.abs(it - currentRadiusDp) } ?: 8
+                                        val presets = listOf(0, 4, 8, 12, 16)
                                         val descriptor = when {
                                             currentRadiusDp == 0 -> stringResource(R.string.setting_corner_sharp)
+                                            currentRadiusDp <= 4 -> stringResource(R.string.setting_corner_subtle)
                                             currentRadiusDp <= 8 -> stringResource(R.string.setting_corner_balanced)
                                             currentRadiusDp <= 12 -> stringResource(R.string.setting_corner_rounded)
                                             else -> stringResource(R.string.setting_corner_soft)
@@ -1528,10 +1528,69 @@ fun SettingsScreen(
                                             }
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .pressScale()
+                                                        .clickable(enabled = currentRadiusDp > 0) {
+                                                            haptic.tick()
+                                                            viewModel.setThumbnailCornerRadius((currentRadiusDp - 1).coerceAtLeast(0).toFloat())
+                                                        }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            text = "−",
+                                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                            color = if (currentRadiusDp > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                                        )
+                                                    }
+                                                }
+                                                Slider(
+                                                    value = currentRadiusDp.toFloat(),
+                                                    onValueChange = { raw ->
+                                                        val snapped = raw.roundToInt().coerceIn(0, 16)
+                                                        if (snapped != currentRadiusDp) {
+                                                            haptic.tick()
+                                                            viewModel.setThumbnailCornerRadius(snapped.toFloat())
+                                                        }
+                                                    },
+                                                    valueRange = 0f..16f,
+                                                    steps = 15,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .pressScale()
+                                                        .clickable(enabled = currentRadiusDp < 16) {
+                                                            haptic.tick()
+                                                            viewModel.setThumbnailCornerRadius((currentRadiusDp + 1).coerceAtMost(16).toFloat())
+                                                        }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            text = "+",
+                                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                            color = if (currentRadiusDp < 16) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
                                                 presets.forEachIndexed { index, presetDp ->
-                                                    val isSelected = activePreset == presetDp
+                                                    val isSelected = currentRadiusDp == presetDp
                                                     val chipShape = com.inferno.gallery.ui.theme.getSegmentShape(
                                                         index = index,
                                                         total = presets.size,
@@ -1544,7 +1603,7 @@ fun SettingsScreen(
                                                         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier
                                                             .weight(1f)
-                                                            .height(38.dp)
+                                                            .height(34.dp)
                                                             .clip(chipShape)
                                                             .pressScale()
                                                             .clickable {
@@ -1552,44 +1611,10 @@ fun SettingsScreen(
                                                                 viewModel.setThumbnailCornerRadius(presetDp.toFloat())
                                                             }
                                                     ) {
-                                                        val glyphColor = if (isSelected) {
-                                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        }
-                                                        Row(
-                                                            modifier = Modifier.fillMaxSize(),
-                                                            horizontalArrangement = Arrangement.Center,
-                                                            verticalAlignment = Alignment.CenterVertically
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier.fillMaxSize()
                                                         ) {
-                                                            Canvas(modifier = Modifier.size(10.dp)) {
-                                                                val curveR = when (presetDp) {
-                                                                    0 -> 0f
-                                                                    8 -> size.minDimension * 0.42f
-                                                                    12 -> size.minDimension * 0.68f
-                                                                    else -> size.minDimension * 0.92f
-                                                                }
-                                                                val path = Path().apply {
-                                                                    moveTo(0f, size.height)
-                                                                    if (curveR <= 0.5f) {
-                                                                        lineTo(0f, 0f)
-                                                                        lineTo(size.width, 0f)
-                                                                    } else {
-                                                                        lineTo(0f, curveR)
-                                                                        quadraticTo(0f, 0f, curveR, 0f)
-                                                                        lineTo(size.width, 0f)
-                                                                    }
-                                                                }
-                                                                drawPath(
-                                                                    path = path,
-                                                                    color = glyphColor,
-                                                                    style = Stroke(
-                                                                        width = 1.8.dp.toPx(),
-                                                                        cap = StrokeCap.Round
-                                                                    )
-                                                                )
-                                                            }
-                                                            Spacer(modifier = Modifier.width(5.dp))
                                                             Text(
                                                                 text = "${presetDp}dp",
                                                                 style = MaterialTheme.typography.labelMedium.copy(
@@ -1939,6 +1964,65 @@ fun SettingsScreen(
                                 title = stringResource(R.string.setting_dock_navigation_title),
                                 items = buildList<@Composable () -> Unit> {
                                     add {
+                                        var previewRoute by remember(showVideosInDock) { mutableStateOf("photos") }
+                                        val isDockFullWidth = dockStyle == com.inferno.gallery.data.DockStyle.FULL_WIDTH
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(
+                                                        top = 12.dp,
+                                                        bottom = if (isDockFullWidth) 0.dp else 14.dp
+                                                    ),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.setting_dock_preview_hint),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                if (isDockFullWidth) {
+                                                    FullWidthNavigationBar(
+                                                        currentRoute = previewRoute,
+                                                        showVideosTab = showVideosInDock,
+                                                        onNavigateToPhotos = { previewRoute = "photos" },
+                                                        onNavigateToVideos = { previewRoute = "videos" },
+                                                        onNavigateToAlbums = { previewRoute = "albums" },
+                                                        onNavigateToCollections = { previewRoute = "collections" },
+                                                        onNavigateToSearch = { previewRoute = "search" },
+                                                        barHeight = 56.dp,
+                                                        applyNavigationInsets = false
+                                                    )
+                                                } else {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 6.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        FloatingNavigationPill(
+                                                            currentRoute = previewRoute,
+                                                            showVideosTab = showVideosInDock,
+                                                            labelMode = pillLabelMode,
+                                                            onNavigateToPhotos = { previewRoute = "photos" },
+                                                            onNavigateToVideos = { previewRoute = "videos" },
+                                                            onNavigateToAlbums = { previewRoute = "albums" },
+                                                            onNavigateToCollections = { previewRoute = "collections" },
+                                                            onNavigateToSearch = { previewRoute = "search" }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    add {
                                         val isDockFullWidth = dockStyle == com.inferno.gallery.data.DockStyle.FULL_WIDTH
                                         SwitchSettingItem(
                                             title = stringResource(R.string.setting_dock_classic),
@@ -1952,13 +2036,86 @@ fun SettingsScreen(
                                     }
                                     if (dockStyle == com.inferno.gallery.data.DockStyle.PILL) {
                                         add {
-                                            SwitchSettingItem(
-                                                title = stringResource(R.string.setting_dock_pill_labels),
-                                                subtitle = stringResource(R.string.setting_dock_pill_labels_sub),
-                                                icon = ImageVector.vectorResource(R.drawable.ic_ms_text_fields),
-                                                checked = showPillLabels,
-                                                onCheckedChange = { viewModel.setShowPillLabels(it) }
+                                            val labelOptions = listOf(
+                                                com.inferno.gallery.data.PillLabelMode.ICONS_ONLY to stringResource(R.string.setting_dock_label_icons),
+                                                com.inferno.gallery.data.PillLabelMode.ACTIVE_LABEL to stringResource(R.string.setting_dock_label_active),
+                                                com.inferno.gallery.data.PillLabelMode.ALL_LABELS to stringResource(R.string.setting_dock_label_all)
                                             )
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.setting_dock_label_style),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Surface(
+                                                    shape = ShapeFull,
+                                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                                    tonalElevation = 0.dp,
+                                                    shadowElevation = 0.dp,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(44.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(4.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        labelOptions.forEachIndexed { index, (modeValue, modeLabel) ->
+                                                            val isSelected = modeValue == pillLabelMode
+                                                            val shape = com.inferno.gallery.ui.theme.getSegmentShape(
+                                                                index = index,
+                                                                total = labelOptions.size,
+                                                                outerCorner = 20.dp,
+                                                                innerCorner = 6.dp
+                                                            )
+                                                            Surface(
+                                                                shape = shape,
+                                                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                                tonalElevation = 0.dp,
+                                                                shadowElevation = 0.dp,
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .fillMaxHeight()
+                                                                    .clip(shape)
+                                                                    .clickable {
+                                                                        haptic.tick()
+                                                                        viewModel.setPillLabelMode(modeValue)
+                                                                    }
+                                                            ) {
+                                                                Box(
+                                                                    contentAlignment = Alignment.Center,
+                                                                    modifier = Modifier
+                                                                        .fillMaxSize()
+                                                                        .padding(horizontal = 6.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = modeLabel,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                                        ),
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    text = stringResource(R.string.setting_dock_label_active_sub),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                         if (wideScreen) {
                                             add {
