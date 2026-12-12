@@ -356,23 +356,47 @@ fun GalleryScreen(
     val pullToRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     val haptic = LocalHapticFeedback.current
 
-    val memoriesHeaderContent = remember(shouldShowMemoriesHeader, onThisDayMemories, isMemoriesDismissed, memoriesCarouselStyle) {
-        if (shouldShowMemoriesHeader) {
+    val showCloudBannerSetting by viewModel.showCloudSyncBanner.collectAsState()
+    val cloudSyncProgress by viewModel.cloudSyncProgress.collectAsState()
+    val shouldShowCloudBanner = showCloudBannerSetting &&
+        (bucketName == null || bucketName == com.inferno.gallery.data.BucketNames.ALL) &&
+        (cloudSyncProgress.isRunning || !cloudSyncProgress.lastError.isNullOrBlank())
+
+    val memoriesHeaderContent = remember(
+        shouldShowMemoriesHeader,
+        shouldShowCloudBanner,
+        cloudSyncProgress,
+        onThisDayMemories,
+        isMemoriesDismissed,
+        memoriesCarouselStyle
+    ) {
+        if (shouldShowMemoriesHeader || shouldShowCloudBanner) {
             @Composable {
-                MemoriesSpotlightCard(
-                    memoryGroups = onThisDayMemories,
-                    isDismissed = isMemoriesDismissed,
-                    style = memoriesCarouselStyle,
-                    onOpenMemory = { group ->
-                        activeMemoryReelGroup = group
-                    },
-                    onDismiss = {
-                        viewModel.dismissMemories()
-                    },
-                    onRestore = {
-                        viewModel.uncollapseMemories()
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (shouldShowCloudBanner) {
+                        com.inferno.gallery.ui.components.CloudSyncStatusBanner(
+                            progress = cloudSyncProgress,
+                            onCancel = { viewModel.cancelCloudSync() },
+                            onRetry = { viewModel.retryCloudSync() }
+                        )
                     }
-                )
+                    if (shouldShowMemoriesHeader) {
+                        MemoriesSpotlightCard(
+                            memoryGroups = onThisDayMemories,
+                            isDismissed = isMemoriesDismissed,
+                            style = memoriesCarouselStyle,
+                            onOpenMemory = { group ->
+                                activeMemoryReelGroup = group
+                            },
+                            onDismiss = {
+                                viewModel.dismissMemories()
+                            },
+                            onRestore = {
+                                viewModel.uncollapseMemories()
+                            }
+                        )
+                    }
+                }
             }
         } else null
     }
@@ -439,6 +463,7 @@ fun GalleryScreen(
                 val nativeScrollToTopKey = remember(selectedFilterIndex, bucketName, sortOrder, viewMode) {
                     Triple(selectedFilterIndex, bucketName, sortOrder to viewMode)
                 }
+                val cloudBadges by viewModel.cloudBadges.collectAsState()
                 com.inferno.gallery.ui.components.NativePhotonGrid(
                     items = nativeTimelineItems,
                     initialFirstVisibleItemIndex = savedIndex,
@@ -448,6 +473,7 @@ fun GalleryScreen(
                     isSelectionMode = isSelectionMode,
                     selectedUris = selectedUris,
                     favoriteIds = favoriteIds,
+                    cloudBadges = cloudBadges,
                     onMediaClick = onNativeMediaClick,
                     onToggleSelection = onToggleSelectionStable,
                     onToggleDateGroup = onToggleDateGroupStable,

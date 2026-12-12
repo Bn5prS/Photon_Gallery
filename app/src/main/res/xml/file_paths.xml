@@ -4,6 +4,8 @@
     <cache-path name="shared_images" path="." />
     <!-- Private Space vault files -->
     <files-path name="vault_files" path="vault/" />
+    <!-- Persistent cloud WebP previews -->
+    <files-path name="cloud_previews" path="cloud_previews/" />
     <!-- Crash log files for sharing -->
     <files-path name="crash_logs" path="crash_logs/" />
     <!-- Downloaded APK updates for installation -->

@@ -1279,6 +1279,11 @@ fun DetailScreen(
         val item = pendingDeleteItem!!
         var dialogSkipConfirm by remember { mutableStateOf(viewModel.sessionSkipDeleteConfirmation) }
         var dialogSkipRecycleBin by remember { mutableStateOf(viewModel.sessionSkipRecycleBin) }
+        val isCloudEnabled by viewModel.cloudEnabled.collectAsState()
+        val isCloudOnlyItem = com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(item.uri.toString())
+        var dialogMoveToCloudTrash by remember {
+            mutableStateOf(if (isCloudOnlyItem) true else viewModel.sessionMoveToCloudTrash)
+        }
         val isPermanent = dialogSkipRecycleBin
 
         com.inferno.gallery.ui.components.PhotonDialog(
@@ -1286,9 +1291,13 @@ fun DetailScreen(
             title = stringResource(
                 if (isPermanent) R.string.dialog_delete_perm_one_title else R.string.dialog_move_trash_one_title
             ),
-            subtitle = stringResource(
-                if (isPermanent) R.string.dialog_delete_perm_one_sub else R.string.dialog_move_trash_30d_sub
-            ),
+            subtitle = if (isCloudOnlyItem && dialogMoveToCloudTrash) {
+                "Safely moves this cloud photo into .Trash on your cloud server."
+            } else {
+                stringResource(
+                    if (isPermanent) R.string.dialog_delete_perm_one_sub else R.string.dialog_move_trash_30d_sub
+                )
+            },
             icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_ms_delete),
             confirmText = stringResource(
                 if (isPermanent) R.string.action_delete_forever else R.string.stack_keep_best_confirm_action
@@ -1297,7 +1306,7 @@ fun DetailScreen(
             onConfirm = {
                 showDeleteConfirmDialog = false
                 pendingDeleteWasPermanent = isPermanent
-                viewModel.setTrashSessionOptions(dialogSkipConfirm, dialogSkipRecycleBin)
+                viewModel.setTrashSessionOptions(dialogSkipConfirm, dialogSkipRecycleBin, dialogMoveToCloudTrash)
                 if (dialogSkipConfirm) {
                     android.widget.Toast.makeText(
                         context,
@@ -1308,36 +1317,63 @@ fun DetailScreen(
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
-                coroutineScope.launch(Dispatchers.IO) {
-                    try {
-                        val normUri = com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(item.uri)
-                        val intentSender = if (isPermanent) {
-                            MediaStore.createDeleteRequest(
-                                context.contentResolver,
-                                listOf(normUri)
-                            ).intentSender
-                        } else {
-                            MediaStore.createTrashRequest(
-                                context.contentResolver,
-                                listOf(normUri),
-                                true
-                            ).intentSender
+                if (isCloudOnlyItem) {
+                    if (dialogMoveToCloudTrash) {
+                        viewModel.moveItemsToCloudTrash(
+                            mediaIds = listOfNotNull(item.id.toLongOrNull()),
+                            uriStrings = listOf(item.uri.toString())
+                        ) { moved ->
+                            android.widget.Toast.makeText(
+                                context,
+                                if (moved > 0) "Moved to Cloud Trash (.Trash)" else "Could not move to Cloud Trash",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
                         }
-                        val request = IntentSenderRequest.Builder(intentSender).build()
-                        withContext(Dispatchers.Main) {
-                            launcher.launch(request)
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
-                                viewModel.deleteMediaPermanentlyOptimistically(item.uri.toString())
-                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Cloud-only item: enable 'Also move to Cloud Trash' to move it on server",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                } else {
+                    if (isCloudEnabled && dialogMoveToCloudTrash) {
+                        viewModel.moveItemsToCloudTrash(
+                            mediaIds = listOfNotNull(item.id.toLongOrNull()),
+                            uriStrings = listOf(item.uri.toString())
+                        )
+                    }
+                    coroutineScope.launch(Dispatchers.IO) {
+                        try {
+                            val normUri = com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(item.uri)
+                            val intentSender = if (isPermanent) {
+                                MediaStore.createDeleteRequest(
+                                    context.contentResolver,
+                                    listOf(normUri)
+                                ).intentSender
                             } else {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    resources.getString(R.string.toast_unable_delete, e.message ?: ""),
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
+                                MediaStore.createTrashRequest(
+                                    context.contentResolver,
+                                    listOf(normUri),
+                                    true
+                                ).intentSender
+                            }
+                            val request = IntentSenderRequest.Builder(intentSender).build()
+                            withContext(Dispatchers.Main) {
+                                launcher.launch(request)
+                            }
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.Main) {
+                                if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
+                                    viewModel.deleteMediaPermanentlyOptimistically(item.uri.toString())
+                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        resources.getString(R.string.toast_unable_delete, e.message ?: ""),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
                         }
                     }
@@ -1350,7 +1386,10 @@ fun DetailScreen(
                     skipConfirm = dialogSkipConfirm,
                     onSkipConfirmChange = { dialogSkipConfirm = it },
                     skipRecycleBin = dialogSkipRecycleBin,
-                    onSkipRecycleBinChange = { dialogSkipRecycleBin = it }
+                    onSkipRecycleBinChange = { dialogSkipRecycleBin = it },
+                    showCloudTrashOption = isCloudEnabled,
+                    moveToCloudTrash = dialogMoveToCloudTrash,
+                    onMoveToCloudTrashChange = { dialogMoveToCloudTrash = it }
                 )
             }
         )
@@ -1841,8 +1880,56 @@ fun DetailScreen(
             pageSpacing = (12.dp * overviewProgress.coerceIn(0f, 1f)),
         ) { page ->
             val item = galleryItems.getOrNull(page) ?: return@HorizontalPager
-            val resolvedUri by produceState(initialValue = item.uri, key1 = item) {
-                value = item.uri
+            val isCloudRemote = remember(item.uriString) {
+                com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(item.uriString)
+            }
+            var cloudDownloadProgress by remember(item.id) { mutableStateOf<Float?>(null) }
+            var forceOriginalTrigger by remember(item.id) { mutableIntStateOf(0) }
+            val initialResolvedUri = remember(item.uriString, isCloudRemote) {
+                if (!isCloudRemote) {
+                    item.uri
+                } else {
+                    com.inferno.gallery.data.cloud.CloudMediaResolver.peekCachedOriginalUri(context, item.uri) ?: item.uri
+                }
+            }
+            val resolvedUri by produceState(
+                initialValue = initialResolvedUri,
+                key1 = item,
+                key2 = page == pagerState.currentPage,
+                key3 = forceOriginalTrigger
+            ) {
+                if (!isCloudRemote) {
+                    value = item.uri
+                    cloudDownloadProgress = null
+                } else {
+                    // 1. Immediately display cached original (usually already resolved on frame 1 via initialResolvedUri)
+                    val cached = com.inferno.gallery.data.cloud.CloudMediaResolver.getCachedOriginalUri(context, item.uri)
+                    if (cached != null) {
+                        value = cached
+                        cloudDownloadProgress = null
+                    } else {
+                        value = item.uri
+                        // 2. Seamlessly download full-resolution original when this page is active
+                        if (page == pagerState.currentPage && !item.isVideo) {
+                            val shouldForce = forceOriginalTrigger > 0
+                            cloudDownloadProgress = if (shouldForce) 0.01f else null
+                            val downloaded = com.inferno.gallery.data.cloud.CloudMediaResolver.downloadOriginalForViewer(
+                                context = context,
+                                uri = item.uri,
+                                forceDownload = shouldForce,
+                                onProgress = { done, total ->
+                                    if (total > 0L) {
+                                        cloudDownloadProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                    }
+                                }
+                            )
+                            cloudDownloadProgress = null
+                            if (downloaded != null) {
+                                value = downloaded
+                            }
+                        }
+                    }
+                }
             }
 
             val request: coil3.request.ImageRequest = remember(resolvedUri, item.id, item.dateModified, placeholderSizePx) {
@@ -2559,6 +2646,69 @@ fun DetailScreen(
                     }
                 }
 
+            // Subtle full-res original download / progress pill for remote cloud photos
+            val isShowingPreviewOnly = isCloudRemote && !item.isVideo && resolvedUri == item.uri
+            val hasStackStrip = showUi && activePhotoStack != null && activeStackMembers.size > 1 && !item.isVideo
+            val hasFilmstrip = showUi && viewerFilmstripEnabled && galleryItems.size > 1
+            val cloudPillBottomPadding = when {
+                !showUi -> 32.dp
+                hasStackStrip && hasFilmstrip -> 244.dp
+                hasStackStrip -> 184.dp
+                hasFilmstrip -> 172.dp
+                else -> 112.dp
+            }
+            AnimatedVisibility(
+                visible = isShowingPreviewOnly && page == pagerState.currentPage && (cloudDownloadProgress != null || showUi),
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = cloudPillBottomPadding)
+            ) {
+                val dlProg = cloudDownloadProgress
+                Surface(
+                    shape = ShapeFull,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+                    onClick = {
+                        if (dlProg == null) {
+                            forceOriginalTrigger++
+                        }
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (dlProg != null) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                progress = { dlProg },
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "Loading full-res · ${(dlProg * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        } else {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_download),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Load full-res original",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
             // Minimap Overlay — top-right corner
             AnimatedVisibility(
                 visible = viewerZoomMinimapEnabled && scale.floatValue >= 10f,
@@ -2728,13 +2878,30 @@ fun DetailScreen(
         }
 
         val onEditAction = {
-            if (currentItem != null) {
+            val item = currentItem
+            if (item != null) {
                 flushPendingRotation()
-                val uri = resolvedCurrentUri ?: currentItem.uri
-                if (!currentItem.isVideo) {
-                    onNavigateToEditor(uri)
+                val rawUri = resolvedCurrentUri ?: item.uri
+                if (com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(rawUri.toString())) {
+                    coroutineScope.launch {
+                        android.widget.Toast.makeText(context, "Downloading original…", android.widget.Toast.LENGTH_SHORT).show()
+                        val editableUri = com.inferno.gallery.data.cloud.CloudMediaResolver.resolveForShareOrEdit(context, rawUri)
+                        if (editableUri != null) {
+                            if (!item.isVideo) {
+                                onNavigateToEditor(editableUri)
+                            } else {
+                                onNavigateToVideoTrimmer(editableUri)
+                            }
+                        } else {
+                            android.widget.Toast.makeText(context, "Unable to download original from server", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 } else {
-                    onNavigateToVideoTrimmer(uri)
+                    if (!item.isVideo) {
+                        onNavigateToEditor(rawUri)
+                    } else {
+                        onNavigateToVideoTrimmer(rawUri)
+                    }
                 }
             }
         }
@@ -2912,22 +3079,70 @@ fun DetailScreen(
                         .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 12.dp)
                 ) {
                     // Left Island: Circular back button
-                    FilledTonalIconButton(
-                        onClick = safeOnBack,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(40.dp)
+                    val isCloudEnabled by viewModel.cloudEnabled.collectAsState()
+                    val cloudBadgeMap by viewModel.cloudBadges.collectAsState()
+                    val currentCloudBadge = currentItem?.id?.toLongOrNull()?.let { cloudBadgeMap[it] }
+                        ?: com.inferno.gallery.data.cloud.CloudBadgeState.NONE
+
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = stringResource(R.string.cd_back),
-                            modifier = Modifier.size(20.dp)
-                        )
+                        FilledTonalIconButton(
+                            onClick = safeOnBack,
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
+                                contentDescription = stringResource(R.string.cd_back),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (isCloudEnabled && currentItem != null) {
+                            val isPinnedOffline = currentCloudBadge == com.inferno.gallery.data.cloud.CloudBadgeState.PINNED
+                            val badgeIcon = when (currentCloudBadge) {
+                                com.inferno.gallery.data.cloud.CloudBadgeState.PINNED -> R.drawable.ic_ms_pin
+                                com.inferno.gallery.data.cloud.CloudBadgeState.CACHED -> R.drawable.ic_ms_download
+                                else -> R.drawable.ic_ms_thin_cloud
+                            }
+                            FilledTonalIconButton(
+                                onClick = {
+                                    userInteractionTrigger++
+                                    viewModel.toggleCloudPin(currentItem.id)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (isPinnedOffline) "Unpinned from offline storage" else "Pinned for offline availability",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = if (isPinnedOffline) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f)
+                                    },
+                                    contentColor = if (isPinnedOffline) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                ),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(badgeIcon),
+                                    contentDescription = if (isPinnedOffline) "Unpin offline" else "Pin offline",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
 
                     // Center Island: Mathematically dead-center tappable date/time & capability pill (opens EXIF)
@@ -2957,7 +3172,7 @@ fun DetailScreen(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.Center)
-                                .padding(horizontal = if (showTopTextIcon) 96.dp else 54.dp),
+                                .padding(horizontal = if (showTopTextIcon || isCloudEnabled) 96.dp else 54.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Surface(
@@ -3010,6 +3225,32 @@ fun DetailScreen(
                                                 text = highlightTag,
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 11.sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (isCloudEnabled) {
+                                            val cloudLabel = when (currentCloudBadge) {
+                                                com.inferno.gallery.data.cloud.CloudBadgeState.PINNED -> "Pinned"
+                                                com.inferno.gallery.data.cloud.CloudBadgeState.SYNCED -> "Synced"
+                                                com.inferno.gallery.data.cloud.CloudBadgeState.REMOTE_ONLY -> "Cloud"
+                                                com.inferno.gallery.data.cloud.CloudBadgeState.CACHED -> "Cached"
+                                                com.inferno.gallery.data.cloud.CloudBadgeState.SYNCING -> "Syncing"
+                                                com.inferno.gallery.data.cloud.CloudBadgeState.ERROR -> "Retry"
+                                                else -> "Local"
+                                            }
+                                            Text(
+                                                text = "·",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                            )
+                                            Text(
+                                                text = cloudLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Medium,
                                                     fontSize = 11.sp
                                                 ),
                                                 color = MaterialTheme.colorScheme.primary,

@@ -45,6 +45,7 @@ class PhotoCleanupIndexWorker(
                 WHERE isVideo = 0
                   AND bucketName != 'Trash'
                   AND pHash IS NULL
+                  AND uriString NOT LIKE 'photon-cloud://%'
                   AND uriString NOT IN (SELECT originalUri FROM vault_media)
                   AND filePath NOT IN (SELECT originalPath FROM vault_media)
                 """.trimIndent()

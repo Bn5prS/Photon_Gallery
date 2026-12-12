@@ -1283,6 +1283,24 @@ class SettingsRepository private constructor(private val context: Context) {
             if (foldersStr.isBlank()) emptySet() else foldersStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         }
 
+    private val HOMEPAGE_ALBUMS_KEY = androidx.datastore.preferences.core.stringSetPreferencesKey("homepage_albums")
+
+    /**
+     * Albums shown on the main "Fotos" / Images homepage.
+     * Empty set means all non-excluded albums are shown; non-empty restricts ONLY the main
+     * homepage feed to those albums while keeping all other albums visible in the Albums tab.
+     */
+    val homepageAlbumsFlow: Flow<Set<String>> = context.dataStore.data
+        .map { preferences ->
+            preferences[HOMEPAGE_ALBUMS_KEY]?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        }
+
+    suspend fun updateHomepageAlbums(albums: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[HOMEPAGE_ALBUMS_KEY] = albums.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
+    }
+
     suspend fun updateExcludedFolders(folders: Set<String>) {
         context.dataStore.edit { preferences ->
             preferences[EXCLUDED_FOLDERS] = folders.joinToString(",")

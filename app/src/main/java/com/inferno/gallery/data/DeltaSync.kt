@@ -135,12 +135,16 @@ object DeltaPlanner {
     }
 }
 
-/** Room ids that MediaStore no longer has (deleted in another app), trashed ones kept. */
+/** Room ids that MediaStore no longer has (deleted in another app), trashed ones and synthetic cloud ids kept. */
 fun goneIds(roomIds: Set<Long>, storeIds: Set<Long>, trashedIds: Set<Long>): List<Long> {
     // An empty MediaStore answer means the query failed (e.g. permission revoked),
     // not that every photo is gone: never empty the index because of it.
     if (storeIds.isEmpty()) return emptyList()
-    return roomIds.filter { !storeIds.contains(it) && !trashedIds.contains(it) }
+    return roomIds.filter {
+        !com.inferno.gallery.data.cloud.CloudUriContract.isSyntheticMediaId(it) &&
+            !storeIds.contains(it) &&
+            !trashedIds.contains(it)
+    }
 }
 
 /** Where the last applied generation is kept (SharedPreferences in the app). */

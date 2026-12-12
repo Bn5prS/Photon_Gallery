@@ -181,6 +181,7 @@ object AiIndexingQueryBuilder {
         "cm.isVideo = 0 " +
             "AND cm.bucketName IS NOT NULL " +
             "AND cm.bucketName != 'Trash' " +
+            "AND cm.uriString NOT LIKE 'photon-cloud://%' " +
             "AND cm.uriString NOT IN (SELECT originalUri FROM vault_media) " +
             "AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)"
 
@@ -188,6 +189,7 @@ object AiIndexingQueryBuilder {
         "(cm.isVideo = 0 OR (cm.isVideo = 1 AND (cm.durationMs IS NULL OR cm.durationMs <= $MAX_FACE_VIDEO_DURATION_MS))) " +
             "AND cm.bucketName IS NOT NULL " +
             "AND cm.bucketName != 'Trash' " +
+            "AND cm.uriString NOT LIKE 'photon-cloud://%' " +
             "AND cm.uriString NOT IN (SELECT originalUri FROM vault_media) " +
             "AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)"
 

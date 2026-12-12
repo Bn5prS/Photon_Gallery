@@ -860,6 +860,7 @@ fun SettingsScreen(
                         "AI Indexing Folders" -> stringResource(R.string.setting_folders_to_index)
                         "Excluded Folders" -> stringResource(R.string.setting_excluded_folders_category)
                         "Privacy & Security" -> stringResource(R.string.category_security_privacy)
+                        "Cloud & Storage" -> "Cloud & Storage"
                         "About" -> stringResource(R.string.category_about)
                         "Update Log" -> stringResource(R.string.setting_update_log)
                         null -> stringResource(R.string.settings_title)
@@ -1054,6 +1055,16 @@ fun SettingsScreen(
                                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     iconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     onClick = { onActiveSectionChange("Excluded Folders") }
+                                )
+                            },
+                            {
+                                SettingsCategoryRow(
+                                    title = "Cloud & Storage",
+                                    subtitle = "Self-hosted cloud sync, previews & storage optimization",
+                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_thin_cloud),
+                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = { onActiveSectionChange("Cloud & Storage") }
                                 )
                             }
                         )
@@ -1343,6 +1354,117 @@ fun SettingsScreen(
                         }
 
                         "Timeline & Albums" -> {
+                            // -- Homepage Albums Filter (Fotos tab only - other albums stay separate in Albums tab) --
+                            val homepageAlbums by galleryViewModel.homepageAlbums.collectAsState()
+                            val allBucketsForHome by galleryViewModel.allBucketNames.collectAsState()
+                            var showHomepageAlbumsDialog by remember { mutableStateOf(false) }
+
+                            SettingsGroupCard(
+                                title = "Homepage (Fotos)",
+                                items = listOf<@Composable () -> Unit>(
+                                    {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                text = "Albums shown on Fotos homepage",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = if (homepageAlbums.isEmpty()) {
+                                                    "Showing all albums. Pick specific albums (like Camera only) to keep other folders separate in the Albums tab."
+                                                } else {
+                                                    "Showing only: ${homepageAlbums.sorted().joinToString(", ")}. All other albums remain accessible in the Albums tab."
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                val isCameraOnly = homepageAlbums.size == 1 && homepageAlbums.first().equals("Camera", ignoreCase = true)
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        galleryViewModel.updateHomepageAlbums(
+                                                            if (isCameraOnly) emptySet() else setOf("Camera")
+                                                        )
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text(if (isCameraOnly) "Show All Albums" else "Camera Only")
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { showHomepageAlbumsDialog = true },
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text("Choose Albums")
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                            )
+
+                            if (showHomepageAlbumsDialog) {
+                                var tempSelected by remember(homepageAlbums) { mutableStateOf(homepageAlbums) }
+                                val sortedBuckets = remember(allBucketsForHome) {
+                                    allBucketsForHome.filter { it.isNotBlank() && it != "Trash" }
+                                        .distinct()
+                                        .sortedWith(compareByDescending<String> { it.equals("Camera", ignoreCase = true) }.thenBy { it.lowercase() })
+                                }
+                                AlertDialog(
+                                    onDismissRequest = { showHomepageAlbumsDialog = false },
+                                    title = { Text("Homepage Albums (Fotos)") },
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = "Uncheck all to show every album on the Fotos homepage. Other albums always stay visible in the Albums tab.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(Modifier.height(8.dp))
+                                            LazyColumn(modifier = Modifier.height(260.dp)) {
+                                                items(sortedBuckets) { bucket ->
+                                                    val checked = bucket in tempSelected
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable {
+                                                                tempSelected = if (checked) tempSelected - bucket else tempSelected + bucket
+                                                            }
+                                                            .padding(vertical = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        androidx.compose.material3.Checkbox(
+                                                            checked = checked,
+                                                            onCheckedChange = { isChecked ->
+                                                                tempSelected = if (isChecked) tempSelected + bucket else tempSelected - bucket
+                                                            }
+                                                        )
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text(bucket, style = MaterialTheme.typography.bodyMedium)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            galleryViewModel.updateHomepageAlbums(tempSelected)
+                                            showHomepageAlbumsDialog = false
+                                        }) { Text("Save") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showHomepageAlbumsDialog = false }) { Text("Cancel") }
+                                    }
+                                )
+                            }
+
                             // ── Card 1: Timeline Layout & Grid (Clean Live Stage + Borderless Toggle + One-Tap Chips) ──
                             SettingsGroupCard(
                                 title = stringResource(R.string.setting_timeline_grid_title),
@@ -3496,6 +3618,10 @@ fun SettingsScreen(
                                     }
                                 }
                             )
+                        }
+
+                        "Cloud & Storage" -> {
+                            com.inferno.gallery.ui.settings.CloudStorageSettingsContent()
                         }
 
                         "About" -> {

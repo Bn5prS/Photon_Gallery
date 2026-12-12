@@ -39,7 +39,10 @@ fun TrashSessionOptions(
     onSkipConfirmChange: (Boolean) -> Unit,
     skipRecycleBin: Boolean,
     onSkipRecycleBinChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showCloudTrashOption: Boolean = false,
+    moveToCloudTrash: Boolean = false,
+    onMoveToCloudTrashChange: (Boolean) -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -61,9 +64,24 @@ fun TrashSessionOptions(
             onCheckedChange = onSkipRecycleBinChange,
             title = stringResource(R.string.trash_skip_bin_title),
             subtitle = stringResource(R.string.trash_skip_bin_sub),
-            shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
+            shape = if (showCloudTrashOption) {
+                RoundedCornerShape(4.dp)
+            } else {
+                RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
+            },
             isDanger = true
         )
+
+        if (showCloudTrashOption) {
+            TrashOptionRow(
+                checked = moveToCloudTrash,
+                onCheckedChange = onMoveToCloudTrashChange,
+                title = "Also move to Cloud Trash",
+                subtitle = "Safely moves server copy to .Trash on your cloud server instead of deleting",
+                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
+                isDanger = false
+            )
+        }
     }
 }
 
