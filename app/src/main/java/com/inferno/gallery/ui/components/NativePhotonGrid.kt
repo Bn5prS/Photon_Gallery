@@ -420,11 +420,14 @@ fun NativePhotonGrid(
                         val firstPos = lm.findFirstVisibleItemPosition()
                         if (firstPos != RecyclerView.NO_POSITION && firstPos >= 0) {
                             val firstItem = adapterRef.getItem(firstPos)
-                            val secondItem = if (firstPos + 1 < adapterRef.itemCount) adapterRef.getItem(firstPos + 1) else null
-                            val secondView = if (secondItem is NativeTimelineItem.Header) lm.findViewByPosition(firstPos + 1) else null
-                            val inlineHeaderNearTop = firstItem is NativeTimelineItem.Header ||
-                                (secondView != null && secondView.top <= rv.paddingTop + (56f * density.density))
-                            if (inlineHeaderNearTop) {
+                            // Only hide when scrolled back to the very top / compose header area.
+                            // Do NOT hide on inline date headers during scroll/fling — that causes
+                            // the floating pill to constantly fade out, go transparent, vanish, and
+                            // reappear at every date boundary.
+                            val atTopArea = adapterRef.getItemViewType(firstPos) == VIEW_TYPE_COMPOSE_HEADER ||
+                                firstItem == null ||
+                                (firstPos <= 0 && !rv.canScrollVertically(-1))
+                            if (atTopArea) {
                                 if (lastEmittedVisible) {
                                     lastEmittedVisible = false
                                     lastPillFirstPos = -1
@@ -437,7 +440,7 @@ fun NativePhotonGrid(
                             val date = when (firstItem) {
                                 is NativeTimelineItem.Header -> firstItem.title
                                 is NativeTimelineItem.Media -> com.inferno.gallery.ui.GalleryViewModel.formatGroupHeader(firstItem.dateAdded)
-                                null -> ""
+                                else -> ""
                             }
                             if (date.isNotEmpty() && (!lastEmittedVisible || date != lastEmittedDate)) {
                                 lastEmittedVisible = true

@@ -599,7 +599,7 @@ fun GalleryScreen(
                     .align(Alignment.TopStart)
                     .padding(
                         top = topBarContentPadding + 12.dp,
-                        start = 12.dp
+                        start = 14.dp
                     )
                     .graphicsLayer {
                         translationY = -topBarCollapseFractionProvider() * maxUpwardShiftPx
@@ -747,13 +747,12 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
 
         @OptIn(kotlinx.coroutines.FlowPreview::class)
         snapshotFlow { lazyGridState.firstVisibleItemIndex to lazyGridState.isScrollInProgress }
-            .debounce(60L)
+            .debounce(40L)
             .collectLatest { (index, inProgress) ->
                 var emittedDate: String? = null
-                var isTopItemHeader = false
-                if (index in 0 until pagedMedia.itemCount) {
+                val atTop = index <= 0 && !lazyGridState.canScrollBackward
+                if (!atTop && index in 0 until pagedMedia.itemCount) {
                     val listItem = pagedMedia.peek(index)
-                    isTopItemHeader = listItem is GalleryListItem.Header
                     val dateStr = when (listItem) {
                         is GalleryListItem.Header -> listItem.title
                         is GalleryListItem.Item -> {
@@ -773,15 +772,17 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
                         emittedDate = dateStr
                     }
                 }
-                if (isTopItemHeader) {
+                if (atTop) {
                     badgeVisible = false
                     onDateBadgeChanged(false, null)
                 } else if (inProgress) {
-                    badgeVisible = true
-                    onDateBadgeChanged(true, emittedDate)
+                    if (emittedDate != null) {
+                        badgeVisible = true
+                        onDateBadgeChanged(true, emittedDate)
+                    }
                 } else if (badgeVisible) {
                     if (emittedDate != null) onDateBadgeChanged(true, emittedDate)
-                    delay(1200)
+                    delay(1000)
                     badgeVisible = false
                     onDateBadgeChanged(false, null)
                 }
@@ -940,7 +941,7 @@ private fun DynamicDateBadge(
     ) {
         Surface(
             shape = ShapeFull,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.95f),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
             shadowElevation = 3.dp,
             border = androidx.compose.foundation.BorderStroke(
                 width = 0.5.dp,
@@ -958,7 +959,7 @@ private fun DynamicDateBadge(
                 style = com.inferno.gallery.ui.theme.TimelineDateHeaderStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(
-                    horizontal = 14.dp,
+                    horizontal = 12.dp,
                     vertical = 6.dp
                 )
             )
