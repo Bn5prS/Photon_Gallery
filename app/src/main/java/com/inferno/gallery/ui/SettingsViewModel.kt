@@ -66,24 +66,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
-            repository.migrateThemeDefaultsIfNeeded()
-            repository.onboardingV210CompletedFlow.first()
-            repository.onboardingCompletedFlow.first()
-            val autoClean = repository.autoCleanTrashEnabledFlow.first()
-            val days = repository.autoCleanTrashDaysFlow.first()
-            setupAutoCleanTrashWorker(autoClean, days)
-            // Pre-warm theme and lock preferences so UI doesn't experience cold-start flips or flashes
+            // Read only the critical theme/lock preferences before dismissing the splash screen
+            // so cold start doesn't block on WorkManager initialization or redundant DataStore reads.
             _useAmoledBlack.value = repository.useAmoledBlackFlow.first()
             _appLockEnabled.value = repository.appLockEnabledFlow.first()
             _appLockBiometricEnabled.value = repository.appLockBiometricEnabledFlow.first()
             _appLockTimeoutSeconds.value = repository.appLockTimeoutSecondsFlow.first()
             _defaultStartupTab.value = repository.defaultStartupTabFlow.first()
-            repository.themeModeFlow.first()
-            repository.useMaterialYouFlow.first()
-            repository.colorPresetNameFlow.first()
-            repository.appSeedColorFlow.first()
-            repository.motionStyleFlow.first()
             _isLoading.value = false
+
+            // Defer non-blocking migrations and WorkManager scheduling off the critical cold-start path
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.migrateThemeDefaultsIfNeeded()
+                val autoClean = repository.autoCleanTrashEnabledFlow.first()
+                val days = repository.autoCleanTrashDaysFlow.first()
+                setupAutoCleanTrashWorker(autoClean, days)
+            }
         }
 
         viewModelScope.launch {

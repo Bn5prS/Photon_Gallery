@@ -70,7 +70,7 @@ class MainActivity : FragmentActivity() {
         val startTime = android.os.SystemClock.uptimeMillis()
         splashScreen.setKeepOnScreenCondition {
             settingsViewModel.isLoading.value ||
-                (!galleryViewModel.isNativeTimelineLoaded.value && (android.os.SystemClock.uptimeMillis() - startTime < 800L))
+                (!galleryViewModel.isNativeTimelineLoaded.value && (android.os.SystemClock.uptimeMillis() - startTime < 180L))
         }
         super.onCreate(savedInstanceState)
         
@@ -99,9 +99,9 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val isLoading by settingsViewModel.isLoading.collectAsState()
-            val isTimelineLoaded by galleryViewModel.isNativeTimelineLoaded.collectAsState()
-            val isWaitingForTimeline = !isTimelineLoaded && (android.os.SystemClock.uptimeMillis() - startTime < 800L)
-            if (isLoading || isWaitingForTimeline) return@setContent
+            // Start composing NavigationGraph as soon as theme/lock settings are ready (~15ms)
+            // instead of blocking composition for up to 800ms on the splash screen.
+            if (isLoading) return@setContent
             
             val useFullScreen by settingsViewModel.useFullScreen.collectAsState()
 
