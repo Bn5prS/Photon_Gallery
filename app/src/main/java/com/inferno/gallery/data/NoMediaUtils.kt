@@ -41,6 +41,7 @@ object NoMediaUtils {
         while (current != null) {
             val curr = current ?: break
             if (curr.path in storageRoots) break
+            if (curr.name == ".trash-storage") break
 
             val path = curr.absolutePath
             val cachedResult = cache?.get(path)

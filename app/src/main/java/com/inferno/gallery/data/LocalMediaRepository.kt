@@ -2,12 +2,13 @@ package com.inferno.gallery.data
 
 import android.content.ContentResolver
 import android.content.ContentUris
-import android.net.Uri
-import android.os.Environment
-import android.provider.MediaStore
 import android.database.ContentObserver
+import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.util.Log
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -29,13 +30,8 @@ data class MediaData(
     val durationMs: Long? = null
 )
 
-
-
 /**
- * Repository that queries the device's MediaStore for locally stored images.
- *
- * All queries run on [Dispatchers.IO] to keep the UI thread free
- * (per GEMINI.md rule §4 — Background Data/AI isolation).
+ * Queries the device's MediaStore for locally stored images and videos on [Dispatchers.IO].
  */
 class LocalMediaRepository(
     private val contentResolver: ContentResolver,
@@ -78,13 +74,14 @@ class LocalMediaRepository(
             return if (rawDateModified > 0) rawDateModified else rawDateAdded
         }
 
-        private val IMAGE_EXTENSIONS = setOf(
+        internal val IMAGE_EXTENSIONS = setOf(
             "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif",
-            "dng", "raw", "cr2", "nef", "arw", "orf", "raf"
+            "dng", "raw", "cr2", "nef", "arw", "orf", "raf", "rw2", "pef", "srw"
         )
-        private val VIDEO_EXTENSIONS = setOf(
+        internal val VIDEO_EXTENSIONS = setOf(
             "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "ts", "flv"
         )
+        internal val SUPPORTED_MEDIA_EXTENSIONS = IMAGE_EXTENSIONS + VIDEO_EXTENSIONS
 
         /**
          * Determines whether a trashed MediaStore.Files row is a gallery video (`true`),
@@ -116,15 +113,13 @@ class LocalMediaRepository(
 
         /**
          * Decides whether a MediaStore trashed row is a real, readable, actionable gallery item
-         * and which URI table (`images`, `video`, or `file`) actually resolves it in MediaProvider.
+         * and which URI table (`images` or `video`) resolves it in MediaProvider.
          *
          * Prevents ghost/blank Trash entries caused by:
          * - `IS_PENDING = 1` incomplete writes
          * - `.nomedia` / hidden parent folders (e.g. WhatsApp `.Statuses`, `.thumbnails`, caches)
-         * - Dead 0-byte or missing-on-disk orphan MediaStore rows
-         * - `MEDIA_TYPE = 0` rows owned by other apps without All-Files access (which cannot be
-         *   decoded via `images/media/<id>` and are rejected by `MediaStore.createDeleteRequest`
-         *   with `IllegalArgumentException: Invalid Uri`).
+         * - Dead 0-byte orphan MediaStore rows
+         * - Non-media files (PDF/APK/audio) when OEM MediaProviders reset MEDIA_TYPE to 0
          */
         internal fun decideTrashedEntry(
             mediaType: Int,
@@ -133,83 +128,31 @@ class LocalMediaRepository(
             path: String,
             isPending: Int,
             size: Long,
-            ownerPackage: String?,
-            appPackage: String?,
-            hasAllFilesAccess: Boolean,
             showHiddenAlbums: Boolean,
-            isDirHidden: (String) -> Boolean,
-            fileExistsNonEmpty: (String) -> Boolean,
-            uriReadable: (TrashedUriKind) -> Boolean
+            isDirHidden: (String) -> Boolean
         ): TrashedDecision? {
-            if (isPending == 1) return null
+            if (isPending == 1 || size <= 0L) return null
             val isVideo = classifyTrashedMedia(mediaType, mimeType, name, path) ?: return null
             if (!showHiddenAlbums && path.isNotBlank() && isDirHidden(path)) return null
 
             val uriKind = when (mediaType) {
                 MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> TrashedUriKind.VIDEO
                 MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> TrashedUriKind.IMAGE
-                MediaStore.Files.FileColumns.MEDIA_TYPE_NONE -> TrashedUriKind.FILE
+                MediaStore.Files.FileColumns.MEDIA_TYPE_NONE -> if (isVideo) TrashedUriKind.VIDEO else TrashedUriKind.IMAGE
                 else -> return null
             }
-
-            if (uriKind == TrashedUriKind.FILE) {
-                val accessibleOnDisk = hasAllFilesAccess && path.isNotBlank() && fileExistsNonEmpty(path)
-                val fallbackKind = if (isVideo) TrashedUriKind.VIDEO else TrashedUriKind.IMAGE
-                val resolvedKind = when {
-                    accessibleOnDisk -> TrashedUriKind.FILE
-                    size > 0L && uriReadable(TrashedUriKind.FILE) -> TrashedUriKind.FILE
-                    size > 0L && uriReadable(fallbackKind) -> fallbackKind
-                    else -> return null
-                }
-                return TrashedDecision(isVideo = isVideo, uriKind = resolvedKind)
-            } else {
-                if (hasAllFilesAccess && path.isNotBlank()) {
-                    if (!fileExistsNonEmpty(path)) return null
-                } else {
-                    if (size <= 0L) return null
-                    if (!uriReadable(uriKind)) return null
-                }
-                return TrashedDecision(isVideo = isVideo, uriKind = uriKind)
-            }
+            return TrashedDecision(isVideo = isVideo, uriKind = uriKind)
         }
     }
 
-    private fun hasAllFilesAccess(): Boolean = try {
-        Environment.isExternalStorageManager()
-    } catch (_: Throwable) {
-        false
-    }
-
     private fun buildMediaUri(id: Long, volumeName: String?, uriKind: TrashedUriKind): Uri {
-        val isSecondaryVolume = volumeName != null &&
-            !volumeName.equals("external_primary", ignoreCase = true) &&
-            !volumeName.equals("external", ignoreCase = true) &&
-            !volumeName.equals(MediaStore.VOLUME_INTERNAL, ignoreCase = true)
+        val isSecondaryVolume = MediaUriUtils.isSecondaryVolume(volumeName)
         val baseUri = when (uriKind) {
             TrashedUriKind.FILE -> MediaStore.Files.getContentUri(if (isSecondaryVolume) volumeName!! else "external")
             TrashedUriKind.VIDEO -> if (isSecondaryVolume) MediaStore.Video.Media.getContentUri(volumeName!!) else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
             TrashedUriKind.IMAGE -> if (isSecondaryVolume) MediaStore.Images.Media.getContentUri(volumeName!!) else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         }
         return ContentUris.withAppendedId(baseUri, id)
-    }
-
-    private fun isUriReadable(uri: Uri): Boolean {
-        return try {
-            contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                afd.length != 0L
-            } == true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun isFileExistsNonEmpty(path: String): Boolean {
-        return try {
-            val file = File(path)
-            file.exists() && file.isFile && file.length() > 0L
-        } catch (_: Exception) {
-            false
-        }
     }
 
     fun observeImages(folderName: String? = null): Flow<List<MediaData>> = callbackFlow {
@@ -235,7 +178,6 @@ class LocalMediaRepository(
         showHiddenAlbums: Boolean = false
     ): List<MediaData> = withContext(Dispatchers.IO) {
         val images = mutableListOf<MediaData>()
-        val allFilesAccess = hasAllFilesAccess()
         val noMediaCache = HashMap<String, Boolean>()
 
         val projection = arrayOf(
@@ -258,18 +200,22 @@ class LocalMediaRepository(
         )
 
         val baseSelection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
-        
+
         val isTrashRequest = folderName == "Trash"
         val isFavoritesRequest = folderName == BucketNames.FAVORITES || folderName == "Favorites"
         val isAllRequest = folderName == null
-        
+
         var selection = when {
-            isTrashRequest -> null // Don't filter by MEDIA_TYPE because trashed files often have MEDIA_TYPE reset to 0 in MediaStore.Files
+            isTrashRequest -> null
+
+            // Don't filter by MEDIA_TYPE because trashed files often have MEDIA_TYPE reset to 0 in MediaStore.Files
             isFavoritesRequest -> "$baseSelection AND ${MediaStore.MediaColumns.IS_FAVORITE} = 1"
+
             folderName != null -> "$baseSelection AND ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?"
-            else -> baseSelection
+
+            else -> "($baseSelection OR ${MediaStore.MediaColumns.IS_TRASHED} = 1)"
         }
-        
+
         val selectionArgsList = mutableListOf<String>()
         if (folderName != null && !isTrashRequest && !isFavoritesRequest) {
             selectionArgsList.add(folderName)
@@ -281,21 +227,21 @@ class LocalMediaRepository(
             selectionArgsList.add(lastGeneration.toString())
             selectionArgsList.add(lastGeneration.toString())
         }
-        
+
         val selectionArgs = if (selectionArgsList.isEmpty()) null else selectionArgsList.toTypedArray()
 
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
 
-        val bundle = android.os.Bundle().apply {
+        val bundle = Bundle().apply {
             val matchTrashed = when {
                 isTrashRequest -> MediaStore.MATCH_ONLY
-                isAllRequest -> 1 // MATCH_INCLUDE
+                isAllRequest -> MediaStore.MATCH_INCLUDE
                 else -> MediaStore.MATCH_EXCLUDE
             }
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, matchTrashed)
-            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
-            putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
+            putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
         }
 
         try {
@@ -339,7 +285,6 @@ class LocalMediaRepository(
                     val path = (if (pathColumn >= 0) cursor.getString(pathColumn) else null) ?: ""
                     val mediaType = if (mediaTypeColumn >= 0) cursor.getInt(mediaTypeColumn) else 0
                     val mimeType = if (mimeTypeColumn >= 0) cursor.getString(mimeTypeColumn) else null
-                    val ownerPackage = if (ownerPackageColumn >= 0) cursor.getString(ownerPackageColumn) else null
                     val volumeName = if (volumeColumn >= 0) cursor.getString(volumeColumn) else null
 
                     val isVideo: Boolean
@@ -352,13 +297,8 @@ class LocalMediaRepository(
                             path = path,
                             isPending = isPending,
                             size = size,
-                            ownerPackage = ownerPackage,
-                            appPackage = appPackageName,
-                            hasAllFilesAccess = allFilesAccess,
                             showHiddenAlbums = showHiddenAlbums,
-                            isDirHidden = { p -> NoMediaUtils.isDirectoryHiddenByNoMedia(File(p).parentFile, noMediaCache) },
-                            fileExistsNonEmpty = { p -> isFileExistsNonEmpty(p) },
-                            uriReadable = { kind -> isUriReadable(buildMediaUri(id, volumeName, kind)) }
+                            isDirHidden = { p -> NoMediaUtils.isDirectoryHiddenByNoMedia(File(p).parentFile, noMediaCache) }
                         ) ?: continue
                         isVideo = decision.isVideo
                         uriKind = decision.uriKind
@@ -406,10 +346,10 @@ class LocalMediaRepository(
         val ids = mutableSetOf<Long>()
         val projection = arrayOf(MediaStore.Images.Media._ID)
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
-        
-        val bundle = android.os.Bundle().apply {
+
+        val bundle = Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_EXCLUDE)
-            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
         }
 
         try {
@@ -435,9 +375,8 @@ class LocalMediaRepository(
     suspend fun getTrashedMediaIds(showHiddenAlbums: Boolean = false): Set<Long> = withContext(Dispatchers.IO) {
         val ids = mutableSetOf<Long>()
         val seenIds = HashSet<Long>()
-        val allFilesAccess = hasAllFilesAccess()
         val noMediaCache = HashMap<String, Boolean>()
-        val bundle = android.os.Bundle().apply {
+        val bundle = Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
         }
 
@@ -448,7 +387,6 @@ class LocalMediaRepository(
             MediaStore.MediaColumns.DATA,
             MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.IS_PENDING,
-            MediaStore.MediaColumns.OWNER_PACKAGE_NAME,
             MediaStore.MediaColumns.VOLUME_NAME
         )
         val filesProjection = commonProjection + MediaStore.Files.FileColumns.MEDIA_TYPE
@@ -463,8 +401,6 @@ class LocalMediaRepository(
                     val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
                     val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
                     val isPendingCol = cursor.getColumnIndex(MediaStore.MediaColumns.IS_PENDING)
-                    val ownerCol = cursor.getColumnIndex(MediaStore.MediaColumns.OWNER_PACKAGE_NAME)
-                    val volumeCol = cursor.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
                     if (idCol < 0) return@use
 
                     while (cursor.moveToNext()) {
@@ -477,8 +413,6 @@ class LocalMediaRepository(
                         val path = (if (dataCol >= 0) cursor.getString(dataCol) else null) ?: ""
                         val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                         val isPending = if (isPendingCol >= 0) cursor.getInt(isPendingCol) else 0
-                        val ownerPackage = if (ownerCol >= 0) cursor.getString(ownerCol) else null
-                        val volumeName = if (volumeCol >= 0) cursor.getString(volumeCol) else null
 
                         val decision = decideTrashedEntry(
                             mediaType = mediaType,
@@ -487,20 +421,17 @@ class LocalMediaRepository(
                             path = path,
                             isPending = isPending,
                             size = size,
-                            ownerPackage = ownerPackage,
-                            appPackage = appPackageName,
-                            hasAllFilesAccess = allFilesAccess,
                             showHiddenAlbums = showHiddenAlbums,
-                            isDirHidden = { p -> NoMediaUtils.isDirectoryHiddenByNoMedia(File(p).parentFile, noMediaCache) },
-                            fileExistsNonEmpty = { p -> isFileExistsNonEmpty(p) },
-                            uriReadable = { kind -> isUriReadable(buildMediaUri(id, volumeName, kind)) }
+                            isDirHidden = { p -> NoMediaUtils.isDirectoryHiddenByNoMedia(File(p).parentFile, noMediaCache) }
                         )
                         if (decision != null) {
                             ids.add(id)
                         }
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w("LocalMediaRepository", "Failed querying trash table $tableUri: ${e.message}")
+            }
         }
 
         // Query Images and Video views first (authoritative MEDIA_TYPE_IMAGE/VIDEO rows),
