@@ -42,9 +42,6 @@ internal fun rememberDetailDeleteActions(
             return
         }
         onPendingDelete(item, currentPage, permanent)
-        if (!permanent && (viewModel.sessionSkipDeleteConfirmation || !confirmDeleteEnabled)) {
-            // handled below
-        }
         coroutineScope.launch(Dispatchers.IO) {
             try {
                 val normUri = MediaUriUtils.normalizeMediaUri(item.uri)
@@ -100,6 +97,7 @@ internal fun rememberDetailDeleteActions(
                 if (!item.uri.toString().startsWith("content://")) {
                     Toast.makeText(context, resources.getString(R.string.toast_cannot_delete), Toast.LENGTH_SHORT).show()
                 } else if (!viewModel.sessionSkipDeleteConfirmation && confirmDeleteEnabled) {
+                    onPendingDelete(item, currentPage, viewModel.sessionSkipRecycleBin)
                     onShowDeleteConfirm()
                 } else {
                     launchTrash(permanent = viewModel.sessionSkipRecycleBin)

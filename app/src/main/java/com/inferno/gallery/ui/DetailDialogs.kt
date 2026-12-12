@@ -50,8 +50,7 @@ internal fun DeleteMediaConfirmDialog(
 ) {
     if (pendingDeleteItem == null) return
     val item = pendingDeleteItem
-    if (pendingDeleteItem != null) {
-        val item = pendingDeleteItem!!
+    run {
         var dialogSkipConfirm by remember { mutableStateOf(viewModel.sessionSkipDeleteConfirmation) }
         var dialogSkipRecycleBin by remember { mutableStateOf(viewModel.sessionSkipRecycleBin) }
         val isPermanent = dialogSkipRecycleBin
