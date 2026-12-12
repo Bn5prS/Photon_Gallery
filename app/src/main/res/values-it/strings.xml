@@ -2157,4 +2157,20 @@ Non potrai più analizzare il testo delle nuove foto finché non li scarichi di 
     <string name="setting_viewer_text_selection_sub">Mostra il pulsante di riconoscimento del testo offline nel visualizzatore di foto</string>
     <string name="section_utilities_spaces">Utilità</string>
     <string name="section_tools">Strumenti</string>
+    <!-- Novità v4.4.4 -->
+    <string name="dock_position_left">In basso a sinistra</string>
+    <string name="setting_memories_excluded_folders">Cartelle per In evidenza e Storie</string>
+    <string name="setting_memories_excluded_all">Tutte le cartelle della galleria sono mostrate</string>
+    <string name="setting_memories_excluded_count_one">1 cartella esclusa dai Ricordi</string>
+    <string name="setting_memories_excluded_count_many">%1$d cartelle escluse dai Ricordi</string>
+    <string name="setting_memories_excluded_desc">Disattiva le cartelle per tenere Screenshot, Download o cartelle web fuori da Storie e In evidenza.</string>
+    <string name="action_hide_album">Nascondi album</string>
+    <string name="toast_album_hidden">%1$s nascosto dalla galleria</string>
+    <string name="setting_corner_subtle">Sottili</string>
+    <string name="setting_dock_label_style">Stile delle etichette della pillola</string>
+    <string name="setting_dock_label_icons">Solo icone</string>
+    <string name="setting_dock_label_active">Etichetta attiva</string>
+    <string name="setting_dock_label_all">Tutte le etichette</string>
+    <string name="setting_dock_label_active_sub">Espandi solo la scheda selezionata con la sua etichetta, lasciando le altre con la sola icona</string>
+    <string name="setting_dock_preview_hint">Anteprima dal vivo · Tocca le schede per provare</string>
 </resources>
