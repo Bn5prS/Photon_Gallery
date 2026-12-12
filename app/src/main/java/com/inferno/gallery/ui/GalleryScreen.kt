@@ -315,6 +315,9 @@ fun GalleryScreen(
     val onToggleSelectionStable = remember(viewModel) {
         { media: com.inferno.gallery.data.NativeTimelineItem.Media -> viewModel.toggleSelection(media.uriString) }
     }
+    val onToggleDateGroupStable = remember(viewModel) {
+        { uris: List<String> -> viewModel.toggleSelectionBatch(uris) }
+    }
     val onStartDragSelectionStable = remember(viewModel) {
         { uri: String, isSelecting: Boolean -> viewModel.startDragSelection(uri, isSelecting) }
     }
@@ -447,6 +450,7 @@ fun GalleryScreen(
                     favoriteIds = favoriteIds,
                     onMediaClick = onNativeMediaClick,
                     onToggleSelection = onToggleSelectionStable,
+                    onToggleDateGroup = onToggleDateGroupStable,
                     onMediaLongClick = onToggleSelectionStable,
                     onStartDragSelection = onStartDragSelectionStable,
                     onUpdateDragSelection = onUpdateDragSelectionStable,

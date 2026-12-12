@@ -218,11 +218,14 @@ object MotionPhotoHelper {
             presentationTimeUs = presTimeMatch.groupValues[1].toLongOrNull() ?: 0L
         }
 
-        // Case B: Google Container Directory item with Semantic="MotionPhoto"
+        // Case B: Google Container Directory item with Semantic="MotionPhoto" (or video/mp4 MIME)
         if (microVideoOffset == null) {
             val containerItemMatch = Regex("""<Container:Item[^>]*Container:Length="(\d+)"[^>]*Container:Semantic="MotionPhoto"""").find(headerText)
                 ?: Regex("""<Container:Item[^>]*Container:Semantic="MotionPhoto"[^>]*Container:Length="(\d+)"""").find(headerText)
                 ?: Regex("""Item:Length="(\d+)"[^>]*Item:Semantic="MotionPhoto"""").find(headerText)
+                ?: Regex("""Item:Semantic="MotionPhoto"[^>]*Item:Length="(\d+)"""").find(headerText)
+                ?: Regex("""Item:Length="(\d+)"[^>]*Item:Mime="video/[^"]+"""").find(headerText)
+                ?: Regex("""Item:Mime="video/[^"]+"[^>]*Item:Length="(\d+)"""").find(headerText)
             if (containerItemMatch != null) {
                 microVideoOffset = containerItemMatch.groupValues[1].toLongOrNull()
             }
@@ -285,23 +288,72 @@ object MotionPhotoHelper {
                     }
                 }
 
-                // Fallback: search backwards for ftyp atom near the tail
-                val ftypIndex = indexOfSubarray(tailBytes, FTYP_BYTES)
-                if (ftypIndex >= 4) {
-                    val videoOffset = tailOffset + ftypIndex - 4
-                    val videoLength = totalSize - videoOffset
-                    if (videoLength in 1000 until totalSize) {
-                        return MotionPhotoInfo(
-                            isMotionPhoto = true,
-                            videoOffset = videoOffset,
-                            videoLength = videoLength,
-                            sourceFile = file
-                        )
+                // Fallback: scan up to the last 16MB in bounded 256KB chunks for an MP4 ftyp atom
+                val maxScanBytes = minOf(totalSize, 16L * 1024L * 1024L)
+                val scanStart = totalSize - maxScanBytes
+                val chunkSize = 256 * 1024
+                val overlap = 16
+                var chunkEnd = totalSize
+                val chunkBuf = ByteArray(chunkSize + overlap)
+
+                while (chunkEnd > scanStart) {
+                    val chunkStart = maxOf(scanStart, chunkEnd - chunkSize)
+                    val readLen = (minOf(totalSize, chunkEnd + overlap) - chunkStart).toInt()
+                    channel.position(chunkStart)
+                    var readTotal = 0
+                    while (readTotal < readLen) {
+                        val r = fis.read(chunkBuf, readTotal, readLen - readTotal)
+                        if (r <= 0) break
+                        readTotal += r
                     }
+                    val ftypIndex = indexOfSubarrayInRange(chunkBuf, readTotal, FTYP_BYTES)
+                    if (ftypIndex >= 4) {
+                        val boxStart = chunkStart + ftypIndex - 4
+                        val videoLength = totalSize - boxStart
+                        if (videoLength in 1000 until totalSize && boxStart > 0) {
+                            return MotionPhotoInfo(
+                                isMotionPhoto = true,
+                                videoOffset = boxStart,
+                                videoLength = videoLength,
+                                sourceFile = file
+                            )
+                        }
+                    }
+                    chunkEnd = chunkStart
                 }
             }
         } catch (_: Exception) {}
         return null
+    }
+
+    private fun indexOfSubarrayInRange(array: ByteArray, length: Int, target: ByteArray): Int {
+        if (target.isEmpty() || length < target.size) return -1
+        for (i in 0..length - target.size) {
+            var found = true
+            for (j in target.indices) {
+                if (array[i + j] != target[j]) {
+                    found = false
+                    break
+                }
+            }
+            if (found) return i
+        }
+        return -1
+    }
+
+    private fun copyChannelRange(
+        src: java.nio.channels.FileChannel,
+        dst: java.nio.channels.FileChannel,
+        offset: Long,
+        count: Long
+    ): Long {
+        var transferred = 0L
+        while (transferred < count) {
+            val n = src.transferTo(offset + transferred, count - transferred, dst)
+            if (n <= 0L) break
+            transferred += n
+        }
+        return transferred
     }
 
     private fun indexOfSubarray(array: ByteArray, target: ByteArray): Int {
@@ -342,26 +394,29 @@ object MotionPhotoHelper {
         }
 
         try {
-            if (info.sourceFile != null && info.sourceFile.exists()) {
+            val copied = if (info.sourceFile != null && info.sourceFile.exists()) {
                 FileInputStream(info.sourceFile).use { fis ->
                     FileOutputStream(cacheFile).use { fos ->
-                        fis.channel.transferTo(info.videoOffset, info.videoLength, fos.channel)
+                        copyChannelRange(fis.channel, fos.channel, info.videoOffset, info.videoLength)
                     }
                 }
             } else {
                 context.contentResolver.openFileDescriptor(item.uri, "r")?.use { pfd ->
                     FileInputStream(pfd.fileDescriptor).use { fis ->
                         FileOutputStream(cacheFile).use { fos ->
-                            fis.channel.transferTo(info.videoOffset, info.videoLength, fos.channel)
+                            copyChannelRange(fis.channel, fos.channel, info.videoOffset, info.videoLength)
                         }
                     }
-                }
+                } ?: 0L
             }
 
-            if (cacheFile.exists() && cacheFile.length() > 0) {
+            if (cacheFile.exists() && copied == info.videoLength && cacheFile.length() == info.videoLength) {
                 return@withContext cacheFile
+            } else {
+                cacheFile.delete()
             }
         } catch (e: Exception) {
+            cacheFile.delete()
             android.util.Log.e("MotionPhotoHelper", "Failed to extract motion video for ${item.name}", e)
         }
 

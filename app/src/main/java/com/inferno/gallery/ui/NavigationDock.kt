@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,6 +105,7 @@ fun FloatingNavigationPill(
     showVideosTab: Boolean = false,
     showLabels: Boolean = false,
     labelMode: PillLabelMode = if (showLabels) PillLabelMode.ALL_LABELS else PillLabelMode.ICONS_ONLY,
+    pillAlignment: Alignment = Alignment.Center,
     onNavigateToVideos: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -131,238 +133,269 @@ fun FloatingNavigationPill(
     )
     val slotGap by animateDpAsState(
         targetValue = when {
-            isActiveExpandMode && showVideosTab -> 3.dp
+            isActiveExpandMode && showVideosTab -> 2.dp
             showStackedLabels -> 4.dp
             else -> 5.dp
         },
         animationSpec = MotionTokens.snappySpring(),
         label = "pillSlotGap"
     )
-    val slotWidth by animateDpAsState(
-        targetValue = when {
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {},
+        contentAlignment = pillAlignment
+    ) {
+        val tabCount = if (showVideosTab) 4 else 3
+        val outerHorizontalPad = if (maxWidth < 360.dp) 4.dp else 8.dp
+        val capsuleSearchGap = if (maxWidth < 360.dp) 6.dp else 8.dp
+        val capsuleInnerMaxWidth = (maxWidth - outerHorizontalPad * 2 - capsuleSearchGap - dockHeight - 12.dp)
+            .coerceAtLeast(150.dp)
+
+        val desiredSlotWidth = when {
             showStackedLabels && showVideosTab -> 64.dp
             showStackedLabels -> 74.dp
             showVideosTab -> 56.dp
             else -> 70.dp
-        },
-        animationSpec = MotionTokens.snappySpring(),
-        label = "pillSlotWidth"
-    )
-    val indicatorOffsetX by animateDpAsState(
-        targetValue = if (selectedIndex >= 0) (slotWidth + slotGap) * selectedIndex else 0.dp,
-        animationSpec = MotionTokens.snappySpring(),
-        label = "pillIndicatorOffsetX"
-    )
-    val indicatorAlpha by animateFloatAsState(
-        targetValue = if (!isActiveExpandMode && selectedIndex >= 0) 1f else 0f,
-        animationSpec = MotionTokens.fastEffectsSpec(),
-        label = "pillIndicatorAlpha"
-    )
+        }
+        val maxFitSlotWidth = ((capsuleInnerMaxWidth - slotGap * (tabCount - 1)) / tabCount).coerceAtLeast(38.dp)
+        val slotWidth by animateDpAsState(
+            targetValue = desiredSlotWidth.coerceAtMost(maxFitSlotWidth),
+            animationSpec = MotionTokens.snappySpring(),
+            label = "pillSlotWidth"
+        )
+        val indicatorOffsetX by animateDpAsState(
+            targetValue = if (selectedIndex >= 0) (slotWidth + slotGap) * selectedIndex else 0.dp,
+            animationSpec = MotionTokens.snappySpring(),
+            label = "pillIndicatorOffsetX"
+        )
+        val indicatorAlpha by animateFloatAsState(
+            targetValue = if (!isActiveExpandMode && selectedIndex >= 0) 1f else 0f,
+            animationSpec = MotionTokens.fastEffectsSpec(),
+            label = "pillIndicatorAlpha"
+        )
 
-    Row(
-        modifier = modifier
-            .padding(horizontal = 8.dp)
-            .wrapContentWidth()
-            .pointerInput(Unit) {},
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // ── Main Capsule (Photos, Videos, Albums, Collections) ──
-        Surface(
-            modifier = Modifier.height(dockHeight),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.80f),
-            border = androidx.compose.foundation.BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-            ),
-            tonalElevation = 0.dp,
-            shadowElevation = 6.dp
+        val inactiveSlotWidth = if (isActiveExpandMode) {
+            val reservedForActive = if (showVideosTab) 132.dp else 144.dp
+            ((capsuleInnerMaxWidth - reservedForActive - slotGap * (tabCount - 1)) / (tabCount - 1))
+                .coerceIn(36.dp, if (showVideosTab) 48.dp else 54.dp)
+        } else {
+            slotWidth
+        }
+        val activeMaxWidth = if (isActiveExpandMode) {
+            (capsuleInnerMaxWidth - inactiveSlotWidth * (tabCount - 1) - slotGap * (tabCount - 1))
+                .coerceAtLeast(80.dp)
+        } else {
+            slotWidth
+        }
+
+        Row(
+            modifier = Modifier
+                .padding(horizontal = outerHorizontalPad)
+                .wrapContentWidth(),
+            horizontalArrangement = Arrangement.spacedBy(capsuleSearchGap),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
+            // ── Main Capsule (Photos, Videos, Albums, Collections) ──
+            Surface(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(6.dp)
-                    .animateContentSize(
-                        animationSpec = MotionTokens.snappySpring()
-                    ),
-                contentAlignment = Alignment.CenterStart
+                    .weight(1f, fill = false)
+                    .height(dockHeight),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 0.dp,
+                shadowElevation = 2.dp
             ) {
-                // Sliding full-pill active indicator
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(indicatorOffsetX.roundToPx(), 0) }
-                        .size(width = slotWidth, height = slotHeight)
-                        .graphicsLayer { alpha = indicatorAlpha }
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                )
-
-                Row(
-                    modifier = Modifier
                         .fillMaxHeight()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(slotGap),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(6.dp)
+                        .animateContentSize(
+                            animationSpec = MotionTokens.snappySpring()
+                        ),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    val iconSize = when {
-                        showStackedLabels -> 19.dp
-                        isActiveExpandMode -> 20.dp
-                        else -> 23.dp
-                    }
-
-                    val photosLabel = stringResource(R.string.nav_photos)
-                    PillDockSlotItem(
-                        icon = {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_image),
-                                contentDescription = photosLabel,
-                                modifier = Modifier.size(iconSize)
-                            )
-                        },
-                        label = photosLabel,
-                        isSelected = selectedIndex == 0,
-                        labelMode = labelMode,
-                        showVideosTab = showVideosTab,
-                        slotWidth = slotWidth,
-                        slotHeight = slotHeight,
-                        onClick = onNavigateToPhotos
+                    // Sliding full-pill active indicator
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(indicatorOffsetX.roundToPx(), 0) }
+                            .size(width = slotWidth, height = slotHeight)
+                            .graphicsLayer { alpha = indicatorAlpha }
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                     )
 
-                    if (showVideosTab) {
-                        val videosLabel = stringResource(R.string.album_videos)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(slotGap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val iconSize = when {
+                            showStackedLabels -> 19.dp
+                            isActiveExpandMode -> 20.dp
+                            else -> 23.dp
+                        }
+
+                        val photosLabel = stringResource(R.string.nav_photos)
                         PillDockSlotItem(
                             icon = {
                                 Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                                    contentDescription = videosLabel,
-                                    modifier = Modifier.size(iconSize)
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_image),
+                                    contentDescription = photosLabel,
+                                    modifier = Modifier.requiredSize(iconSize)
                                 )
                             },
-                            label = videosLabel,
-                            isSelected = selectedIndex == 1,
+                            label = photosLabel,
+                            isSelected = selectedIndex == 0,
                             labelMode = labelMode,
                             showVideosTab = showVideosTab,
                             slotWidth = slotWidth,
                             slotHeight = slotHeight,
-                            onClick = onNavigateToVideos
+                            inactiveSlotWidth = inactiveSlotWidth,
+                            activeMaxWidth = activeMaxWidth,
+                            onClick = onNavigateToPhotos
+                        )
+
+                        if (showVideosTab) {
+                            val videosLabel = stringResource(R.string.album_videos)
+                            PillDockSlotItem(
+                                icon = {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
+                                        contentDescription = videosLabel,
+                                        modifier = Modifier.requiredSize(iconSize)
+                                    )
+                                },
+                                label = videosLabel,
+                                isSelected = selectedIndex == 1,
+                                labelMode = labelMode,
+                                showVideosTab = showVideosTab,
+                                slotWidth = slotWidth,
+                                slotHeight = slotHeight,
+                                inactiveSlotWidth = inactiveSlotWidth,
+                                activeMaxWidth = activeMaxWidth,
+                                onClick = onNavigateToVideos
+                            )
+                        }
+
+                        val albumsLabel = stringResource(R.string.nav_albums)
+                        PillDockSlotItem(
+                            icon = {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
+                                    contentDescription = albumsLabel,
+                                    modifier = Modifier.requiredSize(iconSize)
+                                )
+                            },
+                            label = albumsLabel,
+                            isSelected = selectedIndex == if (showVideosTab) 2 else 1,
+                            labelMode = labelMode,
+                            showVideosTab = showVideosTab,
+                            slotWidth = slotWidth,
+                            slotHeight = slotHeight,
+                            inactiveSlotWidth = inactiveSlotWidth,
+                            activeMaxWidth = activeMaxWidth,
+                            onClick = onNavigateToAlbums
+                        )
+
+                        val collectionsLabel = stringResource(R.string.nav_collections)
+                        PillDockSlotItem(
+                            icon = {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_dashboard),
+                                    contentDescription = collectionsLabel,
+                                    modifier = Modifier.requiredSize(iconSize)
+                                )
+                            },
+                            label = collectionsLabel,
+                            isSelected = selectedIndex == if (showVideosTab) 3 else 2,
+                            labelMode = labelMode,
+                            showVideosTab = showVideosTab,
+                            slotWidth = slotWidth,
+                            slotHeight = slotHeight,
+                            inactiveSlotWidth = inactiveSlotWidth,
+                            activeMaxWidth = activeMaxWidth,
+                            onClick = onNavigateToCollections
                         )
                     }
-
-                    val albumsLabel = stringResource(R.string.nav_albums)
-                    PillDockSlotItem(
-                        icon = {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
-                                contentDescription = albumsLabel,
-                                modifier = Modifier.size(iconSize)
-                            )
-                        },
-                        label = albumsLabel,
-                        isSelected = selectedIndex == if (showVideosTab) 2 else 1,
-                        labelMode = labelMode,
-                        showVideosTab = showVideosTab,
-                        slotWidth = slotWidth,
-                        slotHeight = slotHeight,
-                        onClick = onNavigateToAlbums
-                    )
-
-                    val collectionsLabel = stringResource(R.string.nav_collections)
-                    PillDockSlotItem(
-                        icon = {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_dashboard),
-                                contentDescription = collectionsLabel,
-                                modifier = Modifier.size(iconSize)
-                            )
-                        },
-                        label = collectionsLabel,
-                        isSelected = selectedIndex == if (showVideosTab) 3 else 2,
-                        labelMode = labelMode,
-                        showVideosTab = showVideosTab,
-                        slotWidth = slotWidth,
-                        slotHeight = slotHeight,
-                        onClick = onNavigateToCollections
-                    )
                 }
             }
-        }
 
-        // ── Satellite Circular Search Pill ──
-        val searchContainerColor by animateColorAsState(
-            targetValue = if (isSearchSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.80f)
-            },
-            animationSpec = MotionTokens.fastEffectsSpec(),
-            label = "searchContainerColor"
-        )
-        val searchContentColor by animateColorAsState(
-            targetValue = if (isSearchSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            animationSpec = MotionTokens.fastEffectsSpec(),
-            label = "searchContentColor"
-        )
-
-        Surface(
-            modifier = Modifier.size(dockHeight),
-            shape = CircleShape,
-            color = searchContainerColor,
-            border = androidx.compose.foundation.BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-            ),
-            tonalElevation = 0.dp,
-            shadowElevation = 6.dp
-        ) {
-            val searchInteractionSource = remember { MutableInteractionSource() }
-            val isSearchPressed by searchInteractionSource.collectIsPressedAsState()
-            val searchTouchScale by animateFloatAsState(
-                targetValue = if (isSearchPressed) 0.93f else 1f,
-                animationSpec = MotionTokens.bouncySpring(),
-                label = "searchTouchScale"
+            // ── Satellite Circular Search Pill ──
+            val searchContainerColor by animateColorAsState(
+                targetValue = if (isSearchSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                },
+                animationSpec = MotionTokens.fastEffectsSpec(),
+                label = "searchContainerColor"
             )
-            val view = LocalView.current
-            val searchLabel = stringResource(R.string.nav_search)
-            var showSearchTooltip by remember { mutableStateOf(false) }
+            val searchContentColor by animateColorAsState(
+                targetValue = if (isSearchSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = MotionTokens.fastEffectsSpec(),
+                label = "searchContentColor"
+            )
 
-            @OptIn(ExperimentalFoundationApi::class)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = searchTouchScale
-                        scaleY = searchTouchScale
-                    }
-                    .clip(CircleShape)
-                    .combinedClickable(
-                        interactionSource = searchInteractionSource,
-                        indication = ripple(
-                            bounded = true,
-                            color = searchContentColor
-                        ),
-                        onClick = {
-                            showSearchTooltip = false
-                            view.tick()
-                            onNavigateToSearch()
-                        },
-                        onLongClick = {
-                            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                            showSearchTooltip = true
-                        }
-                    ),
-                contentAlignment = Alignment.Center
+            Surface(
+                modifier = Modifier.requiredSize(dockHeight),
+                shape = CircleShape,
+                color = searchContainerColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 2.dp
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
-                    contentDescription = searchLabel,
-                    tint = searchContentColor,
-                    modifier = Modifier.size(24.dp)
+                val searchInteractionSource = remember { MutableInteractionSource() }
+                val isSearchPressed by searchInteractionSource.collectIsPressedAsState()
+                val searchTouchScale by animateFloatAsState(
+                    targetValue = if (isSearchPressed) 0.93f else 1f,
+                    animationSpec = MotionTokens.bouncySpring(),
+                    label = "searchTouchScale"
                 )
-                DockTabTooltipPopup(
-                    visible = showSearchTooltip,
-                    label = searchLabel,
-                    onDismiss = { showSearchTooltip = false }
-                )
+                val view = LocalView.current
+                val searchLabel = stringResource(R.string.nav_search)
+                var showSearchTooltip by remember { mutableStateOf(false) }
+
+                @OptIn(ExperimentalFoundationApi::class)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = searchTouchScale
+                            scaleY = searchTouchScale
+                        }
+                        .clip(CircleShape)
+                        .combinedClickable(
+                            interactionSource = searchInteractionSource,
+                            indication = ripple(
+                                bounded = true,
+                                color = searchContentColor
+                            ),
+                            onClick = {
+                                showSearchTooltip = false
+                                view.tick()
+                                onNavigateToSearch()
+                            },
+                            onLongClick = {
+                                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                showSearchTooltip = true
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
+                        contentDescription = searchLabel,
+                        tint = searchContentColor,
+                        modifier = Modifier.requiredSize(24.dp)
+                    )
+                    DockTabTooltipPopup(
+                        visible = showSearchTooltip,
+                        label = searchLabel,
+                        onDismiss = { showSearchTooltip = false }
+                    )
+                }
             }
         }
     }
@@ -616,6 +649,8 @@ private fun PillDockSlotItem(
     showVideosTab: Boolean,
     slotWidth: Dp,
     slotHeight: Dp,
+    inactiveSlotWidth: Dp,
+    activeMaxWidth: Dp,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -656,11 +691,14 @@ private fun PillDockSlotItem(
     )
 
     val sizeModifier = if (isActiveExpandMode) {
-        val minW = if (showVideosTab) 42.dp else 48.dp
-        Modifier
-            .height(slotHeight)
-            .defaultMinSize(minWidth = minW)
-            .wrapContentWidth()
+        if (isSelected) {
+            Modifier
+                .height(slotHeight)
+                .widthIn(min = inactiveSlotWidth, max = activeMaxWidth)
+                .wrapContentWidth()
+        } else {
+            Modifier.size(width = inactiveSlotWidth, height = slotHeight)
+        }
     } else {
         Modifier.size(width = slotWidth, height = slotHeight)
     }
@@ -734,15 +772,15 @@ private fun PillDockSlotItem(
                 PillLabelMode.ACTIVE_LABEL -> {
                     val horizontalPad by animateDpAsState(
                         targetValue = when {
-                            isSelected && showVideosTab -> 12.dp
-                            isSelected -> 15.dp
-                            else -> 10.dp
+                            isSelected && showVideosTab -> 9.dp
+                            isSelected -> 12.dp
+                            else -> 0.dp
                         },
                         animationSpec = MotionTokens.snappySpring(),
                         label = "activePad"
                     )
                     Row(
-                        modifier = Modifier.padding(horizontal = horizontalPad),
+                        modifier = Modifier.padding(horizontal = horizontalPad.coerceAtLeast(0.dp)),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -761,16 +799,25 @@ private fun PillDockSlotItem(
                             exit = shrinkHorizontally(MotionTokens.snappySpring()) + fadeOut(MotionTokens.fastEffectsSpec())
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Spacer(modifier = Modifier.width(if (showVideosTab) 5.dp else 6.dp))
+                                Spacer(modifier = Modifier.width(if (showVideosTab) 4.dp else 6.dp))
+                                val baseFontSp = if (showVideosTab) 11.5f else 12.5f
+                                var activeFontSp by remember(label, showVideosTab, activeMaxWidth) {
+                                    androidx.compose.runtime.mutableFloatStateOf(baseFontSp)
+                                }
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium.copy(
-                                        fontSize = if (showVideosTab) 12.sp else 12.5.sp,
+                                        fontSize = activeFontSp.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
                                     maxLines = 1,
                                     softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { result ->
+                                        if (result.hasVisualOverflow && activeFontSp > 9.5f) {
+                                            activeFontSp = (activeFontSp - 0.5f).coerceAtLeast(9.5f)
+                                        }
+                                    }
                                 )
                             }
                         }

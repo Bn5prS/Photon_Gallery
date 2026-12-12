@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -381,85 +382,19 @@ private fun CompactMemoryReelCard(
             .build()
     }
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    MemoryCardContent(
+        group = group,
+        imageRequest = imageRequest,
+        isSpotlight = false,
+        onClick = onClick,
         modifier = modifier
             .width(cardWidth)
             .height(cardHeight)
-            .pressScale(pressedScale = 0.96f)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = imageRequest,
-                contentDescription = group.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // Soft bottom gradient scrim for clean editorial text legibility
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.78f)
-                            )
-                        )
-                    )
-            )
-
-            // Centered editorial typography directly over scrim
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = localizedMemoryTitle(group),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        lineHeight = 18.sp
-                    ),
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(
-                        if (group.items.size == 1) R.string.photo_count_single
-                        else R.string.photo_count_multiple,
-                        group.items.size
-                    ),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = Color.White.copy(alpha = 0.85f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. STYLE: Multi-Browse Peek Deck (Spotlight with soft bottom scrim)
+// 2. STYLE: Multi-Browse Peek Deck (Spotlight with soft atmospheric fade)
 // ─────────────────────────────────────────────────────────────────────────────
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -577,15 +512,39 @@ private fun SpotlightMemoryCard(
             .build()
     }
 
+    MemoryCardContent(
+        group = group,
+        imageRequest = imageRequest,
+        isSpotlight = true,
+        onClick = onClick,
+        modifier = modifier.fillMaxSize()
+    )
+}
+
+@Composable
+private fun MemoryCardContent(
+    group: MemoryDayGroup,
+    imageRequest: ImageRequest,
+    isSpotlight: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardRadius = if (isSpotlight) 26.dp else 24.dp
+    val titleText = localizedMemoryTitle(group)
+    val dateText = localizedMemoryDate(group)
+    val photosText = stringResource(
+        if (group.items.size == 1) R.string.photo_count_single else R.string.photo_count_multiple,
+        group.items.size
+    )
+
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(cardRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = modifier
-            .fillMaxSize()
-            .pressScale(pressedScale = 0.98f)
-            .clip(RoundedCornerShape(26.dp))
+            .pressScale(pressedScale = if (isSpotlight) 0.98f else 0.96f)
+            .clip(RoundedCornerShape(cardRadius))
             .clickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -595,49 +554,51 @@ private fun SpotlightMemoryCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-
-            // Soft bottom gradient scrim (no heavy solid block, no play button badge)
+            // Tall, atmospheric 4-stop fade so the top 75% stays completely untouched
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(84.dp)
+                    .height(if (isSpotlight) 104.dp else 112.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.75f)
-                            )
+                            0.0f to Color.Transparent,
+                            0.38f to Color.Black.copy(alpha = 0.10f),
+                            0.72f to Color.Black.copy(alpha = 0.44f),
+                            1.0f to Color.Black.copy(alpha = 0.74f)
                         )
                     )
             )
-
-            // Clean typography directly over scrim
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomStart)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = if (isSpotlight) 16.dp else 14.dp, vertical = 13.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = localizedMemoryTitle(group),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    text = titleText,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = if (isSpotlight) 16.sp else 15.5.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp
+                    ),
                     color = Color.White,
-                    maxLines = 1,
+                    maxLines = if (isSpotlight) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                val photosText = stringResource(
-                    if (group.items.size == 1) R.string.photo_count_single
-                    else R.string.photo_count_multiple,
-                    group.items.size
-                )
                 Text(
-                    text = stringResource(R.string.memories_card_date_photos, localizedMemoryDate(group), photosText),
+                    text = if (isSpotlight) {
+                        stringResource(R.string.memories_card_date_photos, dateText, photosText)
+                    } else {
+                        dateText
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     ),
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

@@ -1575,13 +1575,15 @@ internal fun buildDateGridHeroItems(
     favoriteIds: Set<String> = emptySet(),
     faceQualityByMediaId: Map<String, Float> = emptyMap()
 ): List<MosaicDisplayItem> {
-    val cols = columns.coerceIn(2, 6)
+    val cols = columns.coerceIn(2, 8)
     val heroBlockSize = when (cols) {
         2 -> 1
         3 -> 3
         4 -> 5
         5 -> 7
-        else -> 9
+        6 -> 9
+        7 -> 11
+        else -> 13
     }
     val calmQuota = cols * 2
     val result = ArrayList<MosaicDisplayItem>(totalCount)
@@ -1632,6 +1634,18 @@ internal fun buildDateGridHeroItems(
                                 sourceIndex = srcIdx
                             )
                         )
+                        repeat((cols - 6).coerceAtLeast(0)) {
+                            if (buffer.size >= 2) {
+                                val top = buffer.removeAt(0)
+                                val bot = buffer.removeAt(0)
+                                result.add(
+                                    MosaicDisplayItem.PairTileItem(
+                                        items = listOf(top.second, bot.second),
+                                        sourceIndices = listOf(top.first, bot.first)
+                                    )
+                                )
+                            }
+                        }
                         rowCursor = 0
                         heroBlockIndex++
                         calmRemaining = calmQuota
@@ -1660,7 +1674,7 @@ internal fun buildDateGridHeroItems(
                         val chooseRight = when {
                             valid1 > valid0 -> true
                             valid0 > valid1 -> false
-                            else -> (heroBlockIndex % 2 != 0)
+                            else -> ((((p0.second.id.hashCode() * 31) xor (heroBlockIndex * 17)) and Int.MAX_VALUE) % 2 != 0)
                         }
 
                         buffer.subList(0, 3).clear()
@@ -1702,6 +1716,18 @@ internal fun buildDateGridHeroItems(
                                     sourceIndices = listOf(p1.first, p2.first)
                                 )
                             )
+                        }
+                        repeat((cols - 6).coerceAtLeast(0)) {
+                            if (buffer.size >= 2) {
+                                val top = buffer.removeAt(0)
+                                val bot = buffer.removeAt(0)
+                                result.add(
+                                    MosaicDisplayItem.PairTileItem(
+                                        items = listOf(top.second, bot.second),
+                                        sourceIndices = listOf(top.first, bot.first)
+                                    )
+                                )
+                            }
                         }
                         rowCursor = 0
                         heroBlockIndex++
@@ -1762,7 +1788,7 @@ internal fun buildDateGridHeroItems(
                             valid0 > valid1 && valid0 > valid2 -> 0 // Left Hero
                             valid1 > valid0 && valid1 > valid2 -> 1 // Center Hero
                             valid2 > valid0 && valid2 > valid1 -> 2 // Right Hero
-                            else -> when (heroBlockIndex % 3) {
+                            else -> when ((((p0.second.id.hashCode() * 31) xor (heroBlockIndex * 17)) and Int.MAX_VALUE) % 3) {
                                 0 -> if (valid0 >= 0f) 0 else if (valid2 >= 0f) 2 else 1
                                 1 -> if (valid2 >= 0f) 2 else if (valid0 >= 0f) 0 else 1
                                 else -> if (valid1 >= 0f) 1 else if (valid0 >= 0f) 0 else 2
@@ -1838,6 +1864,18 @@ internal fun buildDateGridHeroItems(
                                 )
                             }
                         }
+                        repeat((cols - 6).coerceAtLeast(0)) {
+                            if (buffer.size >= 2) {
+                                val top = buffer.removeAt(0)
+                                val bot = buffer.removeAt(0)
+                                result.add(
+                                    MosaicDisplayItem.PairTileItem(
+                                        items = listOf(top.second, bot.second),
+                                        sourceIndices = listOf(top.first, bot.first)
+                                    )
+                                )
+                            }
+                        }
                         rowCursor = 0
                         heroBlockIndex++
                         calmRemaining = calmQuota
@@ -1861,7 +1899,7 @@ internal fun buildDateGridHeroItems(
                             valid0 > valid1 && valid0 > valid3 -> 0 // Left Hero
                             valid3 > valid0 && valid3 > valid1 -> 1 // Right Hero
                             valid1 > valid0 && valid1 > valid3 -> 2 // Center Hero
-                            else -> when (heroBlockIndex % 3) {
+                            else -> when ((((buffer[0].second.id.hashCode() * 31) xor (heroBlockIndex * 17)) and Int.MAX_VALUE) % 3) {
                                 0 -> if (valid0 >= 0f) 0 else if (valid3 >= 0f) 1 else 2
                                 1 -> if (valid3 >= 0f) 1 else if (valid0 >= 0f) 0 else 2
                                 else -> if (valid1 >= 0f) 2 else if (valid0 >= 0f) 0 else 1
@@ -1946,6 +1984,18 @@ internal fun buildDateGridHeroItems(
                                 )
                             }
                         }
+                        repeat((cols - 6).coerceAtLeast(0)) {
+                            if (buffer.size >= 2) {
+                                val top = buffer.removeAt(0)
+                                val bot = buffer.removeAt(0)
+                                result.add(
+                                    MosaicDisplayItem.PairTileItem(
+                                        items = listOf(top.second, bot.second),
+                                        sourceIndices = listOf(top.first, bot.first)
+                                    )
+                                )
+                            }
+                        }
                         rowCursor = 0
                         heroBlockIndex++
                         calmRemaining = calmQuota
@@ -1969,7 +2019,7 @@ internal fun buildDateGridHeroItems(
                             valid0 > valid2 && valid0 > valid4 -> 0 // Left Hero
                             valid4 > valid0 && valid4 > valid2 -> 1 // Right Hero
                             valid2 > valid0 && valid2 > valid4 -> 2 // Center Hero
-                            else -> when (heroBlockIndex % 3) {
+                            else -> when ((((buffer[0].second.id.hashCode() * 31) xor (heroBlockIndex * 17)) and Int.MAX_VALUE) % 3) {
                                 0 -> if (valid0 >= 0f) 0 else if (valid4 >= 0f) 1 else 2
                                 1 -> if (valid4 >= 0f) 1 else if (valid0 >= 0f) 0 else 2
                                 else -> if (valid2 >= 0f) 2 else if (valid0 >= 0f) 0 else 1
@@ -2050,6 +2100,18 @@ internal fun buildDateGridHeroItems(
                                     MosaicDisplayItem.QuadTileItem(
                                         items = listOf(p[3].second, p[4].second, p[7].second, p[8].second),
                                         sourceIndices = listOf(p[3].first, p[4].first, p[7].first, p[8].first)
+                                    )
+                                )
+                            }
+                        }
+                        repeat((cols - 6).coerceAtLeast(0)) {
+                            if (buffer.size >= 2) {
+                                val top = buffer.removeAt(0)
+                                val bot = buffer.removeAt(0)
+                                result.add(
+                                    MosaicDisplayItem.PairTileItem(
+                                        items = listOf(top.second, bot.second),
+                                        sourceIndices = listOf(top.first, bot.first)
                                     )
                                 )
                             }

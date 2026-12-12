@@ -1,6 +1,8 @@
 package com.inferno.gallery.ui.components
 
 import android.net.Uri
+import android.util.Log
+import android.view.LayoutInflater
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -16,11 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.inferno.gallery.R
 import com.inferno.gallery.ui.theme.MotionTokens
 import java.io.File
 
@@ -73,6 +76,11 @@ fun MotionPhotoPlayerOverlay(
                     onPlaybackEnded()
                 }
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Log.e("MotionPhotoPlayer", "Failed to play motion photo video", error)
+                onPlaybackEnded()
+            }
         }
         exoPlayer.addListener(listener)
         onDispose {
@@ -93,15 +101,13 @@ fun MotionPhotoPlayerOverlay(
         ) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    (LayoutInflater.from(ctx).inflate(R.layout.view_motion_player, null, false) as PlayerView).apply {
                         player = exoPlayer
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                        layoutParams = android.view.ViewGroup.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                        )
+                    }
+                },
+                update = { view ->
+                    if (view.player !== exoPlayer) {
+                        view.player = exoPlayer
                     }
                 },
                 modifier = Modifier.fillMaxSize()

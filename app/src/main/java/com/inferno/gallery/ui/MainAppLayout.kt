@@ -1036,6 +1036,11 @@ fun MainAppLayout(
                             currentRoute = currentRoute,
                             showVideosTab = showVideosInDock,
                             labelMode = pillLabelMode,
+                            pillAlignment = when (effectivePos) {
+                                DockPosition.BOTTOM_LEFT -> Alignment.CenterStart
+                                DockPosition.BOTTOM_CENTER -> Alignment.Center
+                                DockPosition.BOTTOM_RIGHT -> Alignment.CenterEnd
+                            },
                             onNavigateToPhotos = onNavigateToPhotos,
                             onNavigateToVideos = onNavigateToVideos,
                             onNavigateToAlbums = onNavigateToAlbums,

@@ -3,6 +3,8 @@
 package com.inferno.gallery.ui.components
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
@@ -175,6 +177,7 @@ fun NativePhotonGrid(
     favoriteIds: Set<String> = emptySet(),
     onMediaClick: (GalleryItem) -> Unit = {},
     onToggleSelection: ((NativeTimelineItem.Media) -> Unit)? = null,
+    onToggleDateGroup: ((List<String>) -> Unit)? = null,
     onMediaLongClick: ((NativeTimelineItem.Media) -> Unit)? = null,
     onStartDragSelection: ((initialUri: String, isSelecting: Boolean) -> Unit)? = null,
     onUpdateDragSelection: ((uris: Set<String>) -> Unit)? = null,
@@ -227,6 +230,7 @@ fun NativePhotonGrid(
     val currentSelectedUris by rememberUpdatedState(selectedUris)
     val currentOnMediaClick by rememberUpdatedState(onMediaClick)
     val currentOnToggleSelection by rememberUpdatedState(onToggleSelection)
+    val currentOnToggleDateGroup by rememberUpdatedState(onToggleDateGroup)
     val currentOnMediaLongClick by rememberUpdatedState(onMediaLongClick)
     val currentOnStartDragSelection by rememberUpdatedState(onStartDragSelection)
     val currentOnUpdateDragSelection by rememberUpdatedState(onUpdateDragSelection)
@@ -356,6 +360,7 @@ fun NativePhotonGrid(
                             currentOnMediaClick(media.toGalleryItem())
                         },
                         onToggleSelection = { media -> currentOnToggleSelection?.invoke(media) },
+                        onToggleDateGroup = { uris -> currentOnToggleDateGroup?.invoke(uris) },
                         onMediaLongClick = { position, media ->
                             if (currentOnStartDragSelection != null) {
                                 dragSelectHelper.startDragSelect(position)
@@ -697,7 +702,7 @@ fun NativePhotonGrid(
                 }
 
                 // Update selection & favorites
-                adapter.isSelectionMode = isSelectionMode
+                adapter.updateSelectionMode(isSelectionMode)
                 adapter.updateSelection(selectedUris)
                 adapter.updateFavorites(favoriteIds)
 
@@ -826,6 +831,7 @@ fun NativePhotonGrid(
     favoriteIds: Set<String> = emptySet(),
     onMediaClick: (GalleryItem) -> Unit = {},
     onToggleSelection: ((NativeTimelineItem.Media) -> Unit)? = null,
+    onToggleDateGroup: ((List<String>) -> Unit)? = null,
     onMediaLongClick: ((NativeTimelineItem.Media) -> Unit)? = null,
     onStartDragSelection: ((initialUri: String, isSelecting: Boolean) -> Unit)? = null,
     onUpdateDragSelection: ((uris: Set<String>) -> Unit)? = null,
@@ -853,6 +859,7 @@ fun NativePhotonGrid(
     favoriteIds = favoriteIds,
     onMediaClick = onMediaClick,
     onToggleSelection = onToggleSelection,
+    onToggleDateGroup = onToggleDateGroup,
     onMediaLongClick = onMediaLongClick,
     onStartDragSelection = onStartDragSelection,
     onUpdateDragSelection = onUpdateDragSelection,
@@ -900,6 +907,7 @@ private class NativePhotonAdapter(
     initialFavoriteIds: Set<String>,
     val onMediaClick: (NativeTimelineItem.Media) -> Unit,
     val onToggleSelection: (NativeTimelineItem.Media) -> Unit,
+    val onToggleDateGroup: (List<String>) -> Unit = {},
     val onMediaLongClick: (position: Int, media: NativeTimelineItem.Media) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -980,6 +988,62 @@ private class NativePhotonAdapter(
         }
     }
 
+    fun updateSelectionMode(enabled: Boolean) {
+        if (isSelectionMode == enabled) return
+        isSelectionMode = enabled
+        val list = activeItems
+        for (i in list.indices) {
+            if (list[i] is NativeTimelineItem.Header) {
+                val pos = if (hasHeader) i + 1 else i
+                notifyItemChanged(pos, PAYLOAD_SELECTION_ONLY)
+            }
+        }
+    }
+
+    private fun getDayMediaUris(adapterPosition: Int): List<String> {
+        val listIndex = if (hasHeader) adapterPosition - 1 else adapterPosition
+        if (listIndex !in activeItems.indices || activeItems[listIndex] !is NativeTimelineItem.Header) {
+            return emptyList()
+        }
+        val uris = ArrayList<String>()
+        var i = listIndex + 1
+        while (i < activeItems.size) {
+            when (val next = activeItems[i]) {
+                is NativeTimelineItem.Header -> break
+                is NativeTimelineItem.Media -> uris.add(next.uriString)
+            }
+            i++
+        }
+        return uris
+    }
+
+    private fun getDaySelectionState(adapterPosition: Int): Int {
+        val listIndex = if (hasHeader) adapterPosition - 1 else adapterPosition
+        if (listIndex !in activeItems.indices || activeItems[listIndex] !is NativeTimelineItem.Header) {
+            return DAY_SELECT_NONE
+        }
+        var hasSelected = false
+        var hasUnselected = false
+        var i = listIndex + 1
+        while (i < activeItems.size) {
+            when (val next = activeItems[i]) {
+                is NativeTimelineItem.Header -> break
+                is NativeTimelineItem.Media -> {
+                    if (selectedUris.contains(next.uriString)) {
+                        hasSelected = true
+                    } else {
+                        hasUnselected = true
+                    }
+                    if (hasSelected && hasUnselected) {
+                        return DAY_SELECT_PARTIAL
+                    }
+                }
+            }
+            i++
+        }
+        return if (hasSelected && !hasUnselected) DAY_SELECT_ALL else DAY_SELECT_NONE
+    }
+
     fun updateSelection(newSelection: Set<String>) {
         if (selectedUris == newSelection) return
         val oldSelection = selectedUris
@@ -987,12 +1051,23 @@ private class NativePhotonAdapter(
         val list = activeItems
         val diff = (oldSelection - newSelection) + (newSelection - oldSelection)
         if (diff.size <= 24) {
+            val dirtyHeaders = HashSet<Int>()
+            var currentHeaderIdx = -1
             for (i in 0 until list.size) {
                 val item = list[i]
-                if (item is NativeTimelineItem.Media && item.uriString in diff) {
+                if (item is NativeTimelineItem.Header) {
+                    currentHeaderIdx = i
+                } else if (item is NativeTimelineItem.Media && item.uriString in diff) {
                     val pos = if (hasHeader) i + 1 else i
                     notifyItemChanged(pos, PAYLOAD_SELECTION_ONLY)
+                    if (currentHeaderIdx >= 0) {
+                        dirtyHeaders.add(currentHeaderIdx)
+                    }
                 }
+            }
+            for (headerIdx in dirtyHeaders) {
+                val pos = if (hasHeader) headerIdx + 1 else headerIdx
+                notifyItemChanged(pos, PAYLOAD_SELECTION_ONLY)
             }
         } else {
             val start = if (hasHeader) 1 else 0
@@ -1033,12 +1108,22 @@ private class NativePhotonAdapter(
                 ComposeHeaderViewHolder(composeView)
             }
             VIEW_TYPE_HEADER -> {
-                val textView = TextView(parent.context).apply {
-                    val density = resources.displayMetrics.density
-                    val padH = (14 * density).toInt()
-                    val padTop = (14 * density).toInt()
-                    val padBottom = (8 * density).toInt()
+                val density = parent.resources.displayMetrics.density
+                val padH = (14 * density).toInt()
+                val padTop = (14 * density).toInt()
+                val padBottom = (8 * density).toInt()
+                val checkSize = (22 * density).toInt()
+
+                val container = android.widget.LinearLayout(parent.context).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                     setPadding(padH, padTop, padH, padBottom)
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                val textView = TextView(parent.context).apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                     val gsFlex = try {
                         androidx.core.content.res.ResourcesCompat.getFont(parent.context, R.font.google_sans_flex)
@@ -1052,12 +1137,35 @@ private class NativePhotonAdapter(
                         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     }
                     letterSpacing = 0.01f
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        1f
                     )
                 }
-                HeaderViewHolder(textView, colorSchemeProvider)
+                val checkView = DaySelectCheckView(parent.context, colorSchemeProvider).apply {
+                    visibility = View.GONE
+                    layoutParams = android.widget.LinearLayout.LayoutParams(checkSize, checkSize).apply {
+                        marginStart = (12 * density).toInt()
+                    }
+                }
+                container.addView(textView)
+                container.addView(checkView)
+                HeaderViewHolder(
+                    container = container,
+                    textView = textView,
+                    checkView = checkView,
+                    colorSchemeProvider = colorSchemeProvider,
+                    onToggleDay = { adapterPos ->
+                        if (isSelectionMode && adapterPos != RecyclerView.NO_POSITION) {
+                            val uris = getDayMediaUris(adapterPos)
+                            if (uris.isNotEmpty()) {
+                                container.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                onToggleDateGroup(uris)
+                            }
+                        }
+                    }
+                )
             }
             VIEW_TYPE_MEDIA -> {
                 val components = createMediaViewComponents(parent.context)
@@ -1102,7 +1210,11 @@ private class NativePhotonAdapter(
 
         when (val item = getItem(position)) {
             is NativeTimelineItem.Header -> {
-                (holder as? HeaderViewHolder)?.bind(item)
+                (holder as? HeaderViewHolder)?.bind(
+                    header = item,
+                    isSelectionMode = isSelectionMode,
+                    selectionState = if (isSelectionMode) getDaySelectionState(position) else DAY_SELECT_NONE
+                )
             }
             is NativeTimelineItem.Media -> {
                 (holder as? MediaViewHolder)?.bind(
@@ -1157,7 +1269,11 @@ private class NativePhotonAdapter(
             }
         } else if (holder is HeaderViewHolder) {
             val item = getItem(position) as? NativeTimelineItem.Header ?: return
-            holder.bind(item)
+            holder.bind(
+                header = item,
+                isSelectionMode = isSelectionMode,
+                selectionState = if (isSelectionMode) getDaySelectionState(position) else DAY_SELECT_NONE
+            )
         }
     }
 
@@ -1188,12 +1304,92 @@ private class ComposeHeaderViewHolder(
 /**
  * Header ViewHolder rendering date string with Material 3 typography.
  */
-private class HeaderViewHolder(
-    private val textView: TextView,
-    private val colorSchemeProvider: () -> GridColorScheme
-) : RecyclerView.ViewHolder(textView) {
+private const val DAY_SELECT_NONE = 0
+private const val DAY_SELECT_PARTIAL = 1
+private const val DAY_SELECT_ALL = 2
 
-    fun bind(header: NativeTimelineItem.Header) {
+private class DaySelectCheckView(
+    context: Context,
+    private val colorSchemeProvider: () -> GridColorScheme
+) : View(context) {
+
+    var state: Int = DAY_SELECT_NONE
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * context.resources.displayMetrics.density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val checkPath = android.graphics.Path()
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val colors = colorSchemeProvider()
+        val cx = width / 2f
+        val cy = height / 2f
+        val strokeHalf = strokePaint.strokeWidth / 2f
+        val radius = (minOf(width, height) / 2f) - strokeHalf
+
+        when (state) {
+            DAY_SELECT_ALL -> {
+                fillPaint.color = colors.primary
+                canvas.drawCircle(cx, cy, radius + strokeHalf * 0.5f, fillPaint)
+                strokePaint.color = colors.onPrimary
+                checkPath.reset()
+                checkPath.moveTo(cx - radius * 0.42f, cy + radius * 0.02f)
+                checkPath.lineTo(cx - radius * 0.12f, cy + radius * 0.34f)
+                checkPath.lineTo(cx + radius * 0.44f, cy - radius * 0.30f)
+                canvas.drawPath(checkPath, strokePaint)
+            }
+            DAY_SELECT_PARTIAL -> {
+                val tintBg = androidx.core.graphics.ColorUtils.setAlphaComponent(colors.primary, 56)
+                fillPaint.color = tintBg
+                canvas.drawCircle(cx, cy, radius, fillPaint)
+                strokePaint.color = colors.primary
+                canvas.drawCircle(cx, cy, radius, strokePaint)
+                canvas.drawLine(
+                    cx - radius * 0.40f, cy,
+                    cx + radius * 0.40f, cy,
+                    strokePaint
+                )
+            }
+            else -> {
+                strokePaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(colors.onSurfaceVariant, 150)
+                canvas.drawCircle(cx, cy, radius, strokePaint)
+            }
+        }
+    }
+}
+
+private class HeaderViewHolder(
+    container: android.widget.LinearLayout,
+    private val textView: TextView,
+    private val checkView: DaySelectCheckView,
+    private val colorSchemeProvider: () -> GridColorScheme,
+    private val onToggleDay: (Int) -> Unit
+) : RecyclerView.ViewHolder(container) {
+
+    init {
+        container.setOnClickListener {
+            onToggleDay(bindingAdapterPosition)
+        }
+    }
+
+    fun bind(
+        header: NativeTimelineItem.Header,
+        isSelectionMode: Boolean,
+        selectionState: Int
+    ) {
         val context = itemView.context
         val title = header.title
         val displayTitle = when (title) {
@@ -1204,6 +1400,10 @@ private class HeaderViewHolder(
         textView.text = displayTitle
         textView.setTextColor(colorSchemeProvider().onSurface)
         textView.gravity = Gravity.START
+        itemView.isClickable = isSelectionMode
+        checkView.visibility = if (isSelectionMode) View.VISIBLE else View.GONE
+        checkView.state = selectionState
+        checkView.invalidate()
     }
 }
 

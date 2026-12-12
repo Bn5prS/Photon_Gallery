@@ -231,6 +231,10 @@ fun SettingsScreen(
     val totalSmartSearchImagesCount by viewModel.totalSmartSearchImagesCount.collectAsState()
     val aiIndexingConfig by viewModel.aiIndexingConfig.collectAsState()
     val galleryExcludedFolders by viewModel.galleryExcludedFolders.collectAsState()
+    val excludedByPath by galleryViewModel.excludedBucketNamesByPath.collectAsState()
+    val effectiveGalleryExcluded = remember(galleryExcludedFolders, excludedByPath) {
+        galleryExcludedFolders + excludedByPath
+    }
     val imageBucketCounts by viewModel.imageBucketCounts.collectAsState()
     val excludedAiDataSummary by viewModel.excludedAiDataSummary.collectAsState()
     val unindexedOcrImagesCount by viewModel.unindexedOcrImagesCount.collectAsState()
@@ -1971,7 +1975,7 @@ fun SettingsScreen(
                                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                                .padding(horizontal = 10.dp, vertical = 12.dp)
                                         ) {
                                             Column(
                                                 modifier = Modifier
@@ -2616,10 +2620,10 @@ fun SettingsScreen(
 
                             // ── Card 1: Unified Folders Scope & Library Coverage ──
                             val scopeSummarySubtitle = if (!aiIndexingConfig.hasAnyCustomRule() && aiIndexingConfig.respectGalleryExcluded) {
-                                when (galleryExcludedFolders.size) {
+                                when (effectiveGalleryExcluded.size) {
                                     0 -> stringResource(R.string.ai_scope_folders_all)
                                     1 -> stringResource(R.string.ai_scope_folders_skip_one)
-                                    else -> stringResource(R.string.ai_scope_folders_skip_many, galleryExcludedFolders.size)
+                                    else -> stringResource(R.string.ai_scope_folders_skip_many, effectiveGalleryExcluded.size)
                                 }
                             } else {
                                 stringResource(
@@ -3469,7 +3473,7 @@ fun SettingsScreen(
                             AiIndexingFoldersSection(
                                 allFolders = allFolders,
                                 imageBucketCounts = imageBucketCounts,
-                                galleryExcluded = galleryExcludedFolders,
+                                galleryExcluded = effectiveGalleryExcluded,
                                 aiConfig = aiIndexingConfig,
                                 excludedDataSummary = excludedAiDataSummary,
                                 onSetRespectGalleryExcluded = { viewModel.setAiRespectGalleryExcluded(it) },
@@ -4963,7 +4967,7 @@ fun TimelineLayoutPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(118.dp)
+                    .animateContentSize()
             ) {
                 AnimatedContent(
                     targetState = layoutMode,
@@ -4979,15 +4983,18 @@ fun TimelineLayoutPreviewCard(
                     }
                     when (mode) {
                         com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID -> {
+                            val previewRows = when {
+                                visCols >= 6 -> 3
+                                visCols == 2 -> 1
+                                else -> 2
+                            }
                             Column(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(tileGap)
                             ) {
-                                repeat(2) { row ->
+                                repeat(previewRows) { row ->
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(tileGap)
                                     ) {
                                         repeat(visCols) { col ->
@@ -4998,7 +5005,7 @@ fun TimelineLayoutPreviewCard(
                                                 isVideo = (seed == 1),
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .fillMaxHeight()
+                                                    .aspectRatio(1f)
                                             )
                                         }
                                     }
@@ -5009,7 +5016,9 @@ fun TimelineLayoutPreviewCard(
                         com.inferno.gallery.data.TimelineLayoutMode.EDITORIAL_MOSAIC -> {
                             if (visCols == 2) {
                                 Column(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(118.dp),
                                     verticalArrangement = Arrangement.spacedBy(tileGap)
                                 ) {
                                     PreviewSceneArtworkTile(
@@ -5045,7 +5054,9 @@ fun TimelineLayoutPreviewCard(
                             } else {
                                 val sideCols = (visCols - 2).coerceAtLeast(1)
                                 Row(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(118.dp),
                                     horizontalArrangement = Arrangement.spacedBy(tileGap)
                                 ) {
                                     PreviewSceneArtworkTile(

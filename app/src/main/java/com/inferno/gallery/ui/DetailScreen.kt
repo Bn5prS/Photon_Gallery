@@ -2034,6 +2034,7 @@ fun DetailScreen(
                                                     }
                                                     if (released == null) {
                                                         isHeld = true
+                                                        textOverlayHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                                         isMotionPlaying = true
                                                         tryAwaitRelease()
                                                     }

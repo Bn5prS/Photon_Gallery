@@ -2409,6 +2409,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         _selectedUris.value = current
     }
 
+    fun toggleSelectionBatch(uris: Collection<String>) {
+        if (uris.isEmpty()) return
+        val current = _selectedUris.value.toMutableSet()
+        val allSelected = uris.all { it in current }
+        if (allSelected) {
+            current.removeAll(uris.toSet())
+        } else {
+            current.addAll(uris)
+        }
+        _selectedUris.value = current
+    }
+
     fun clearSelection() {
         _isDragSelecting.value = false
         _selectedUris.value = emptySet()
@@ -2762,6 +2774,23 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Bucket names whose directory falls under any excluded parent-folder path rule (#92)
+    val excludedBucketNamesByPath: StateFlow<Set<String>> = combine(
+        database.mediaDao().observeBuckets(),
+        settingsRepository.excludedPathRulesFlow
+    ) { buckets, rules ->
+        if (rules.isEmpty()) return@combine emptySet()
+        buckets.asSequence()
+            .filter { b ->
+                val dir = com.inferno.gallery.data.ExcludedFolderMatcher.parentDirectoryOf(b.sampleFilePath)
+                dir.isNotEmpty() && com.inferno.gallery.data.ExcludedFolderMatcher.matchesDirectory(dir, rules)
+            }
+            .map { it.bucketName }
+            .toSet()
+    }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val allBucketNames: StateFlow<List<String>> = combine(
         database.mediaDao().observeBuckets(),

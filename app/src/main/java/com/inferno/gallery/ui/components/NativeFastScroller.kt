@@ -87,6 +87,7 @@ class NativeFastScroller @JvmOverloads constructor(
                 field = value
                 if (!value) {
                     removeCallbacks(hideRunnable)
+                    isThumbTargetVisible = false
                     val wasDragging = isDragging
                     isDragging = false
                     thumbView.setInteracting(false)
@@ -123,6 +124,7 @@ class NativeFastScroller @JvmOverloads constructor(
     var onFastScrollSettled: ((firstVisiblePosition: Int, offset: Int) -> Unit)? = null
 
     private var isDragging = false
+    private var isThumbTargetVisible = false
     private var grabOffsetY = 0f
     private var lastScrolledIndex = -1
     private var lastDateText: String? = null
@@ -178,11 +180,14 @@ class NativeFastScroller @JvmOverloads constructor(
 
     private val hideRunnable = Runnable {
         if (!isDragging) {
+            isThumbTargetVisible = false
             thumbView.animate()
                 .alpha(0f)
                 .setDuration(300L)
                 .withEndAction {
-                    thumbView.visibility = View.INVISIBLE
+                    if (!isThumbTargetVisible) {
+                        thumbView.visibility = View.INVISIBLE
+                    }
                 }
                 .start()
         }
@@ -316,6 +321,10 @@ class NativeFastScroller @JvmOverloads constructor(
     fun showHandle() {
         if (!isFastScrollEnabled) return
         removeCallbacks(hideRunnable)
+        if (isThumbTargetVisible && thumbView.visibility == View.VISIBLE) {
+            return
+        }
+        isThumbTargetVisible = true
         thumbView.animate().cancel()
         thumbView.visibility = View.VISIBLE
         if (thumbView.alpha < 1f) {
@@ -328,11 +337,15 @@ class NativeFastScroller @JvmOverloads constructor(
 
     fun hideHandle() {
         removeCallbacks(hideRunnable)
+        isThumbTargetVisible = false
+        thumbView.animate().cancel()
         thumbView.animate()
             .alpha(0f)
             .setDuration(300L)
             .withEndAction {
-                thumbView.visibility = View.INVISIBLE
+                if (!isThumbTargetVisible) {
+                    thumbView.visibility = View.INVISIBLE
+                }
             }
             .start()
     }
