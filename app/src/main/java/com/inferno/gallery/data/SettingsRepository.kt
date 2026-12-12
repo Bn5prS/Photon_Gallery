@@ -1,20 +1,22 @@
 package com.inferno.gallery.data
 
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import com.inferno.gallery.data.ai.AiFeatureFolderRule
 import com.inferno.gallery.data.ai.AiFolderScopeMode
 import com.inferno.gallery.data.ai.AiIndexingFeature
 import com.inferno.gallery.data.ai.AiIndexingFolderConfig
 import com.inferno.gallery.data.model.ExifStripAction
-import android.content.Context
-import android.os.Build
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import com.inferno.gallery.ui.model.SelectionDockAction
+import com.inferno.gallery.ui.model.ViewerToolbarAction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -55,7 +57,7 @@ enum class PinnedAlbumsStyle(val id: String) {
 
 val Context.dataStore by preferencesDataStore(name = "user_settings")
 
-class SettingsRepository private constructor(private val context: Context) {
+class SettingsRepository private constructor(internal val context: Context) {
     sealed interface TypedSettingValue {
         data class BoolVal(val value: Boolean) : TypedSettingValue
         data class IntVal(val value: Int) : TypedSettingValue
@@ -67,11 +69,11 @@ class SettingsRepository private constructor(private val context: Context) {
 
     companion object {
         @Volatile
-        private var INSTANCE: SettingsRepository? = null
+        private var instance: SettingsRepository? = null
 
         fun getInstance(context: Context): SettingsRepository {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: SettingsRepository(context.applicationContext).also { INSTANCE = it }
+            return instance ?: synchronized(this) {
+                instance ?: SettingsRepository(context.applicationContext).also { instance = it }
             }
         }
 
@@ -95,8 +97,8 @@ class SettingsRepository private constructor(private val context: Context) {
         val USE_MATERIAL_YOU = booleanPreferencesKey("use_material_you")
         val USE_AMOLED_BLACK = booleanPreferencesKey("use_amoled_black")
         val GRID_AUTO_PLAY = booleanPreferencesKey("grid_auto_play")
-        val SELECTED_FILTER_INDEX = androidx.datastore.preferences.core.intPreferencesKey("selected_filter_index")
-        val GRID_CELLS_COUNT = androidx.datastore.preferences.core.intPreferencesKey("grid_cells_count")
+        val SELECTED_FILTER_INDEX = intPreferencesKey("selected_filter_index")
+        val GRID_CELLS_COUNT = intPreferencesKey("grid_cells_count")
         val THUMBNAIL_CORNER_RADIUS = floatPreferencesKey("thumbnail_corner_radius")
         val USE_FULL_SCREEN = booleanPreferencesKey("use_full_screen")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -117,9 +119,8 @@ class SettingsRepository private constructor(private val context: Context) {
         val CONFIRM_DELETE_ENABLED = booleanPreferencesKey("confirm_delete_enabled")
         val AUTOPLAY_WITH_SOUND_ENABLED = booleanPreferencesKey("autoplay_with_sound_enabled")
         val AUTO_CLEAN_TRASH_ENABLED = booleanPreferencesKey("auto_clean_trash_enabled")
-        val AUTO_CLEAN_TRASH_DAYS = androidx.datastore.preferences.core.intPreferencesKey("auto_clean_trash_days")
+        val AUTO_CLEAN_TRASH_DAYS = intPreferencesKey("auto_clean_trash_days")
         val MAX_BRIGHTNESS_ENABLED = booleanPreferencesKey("max_brightness_enabled")
-        
 
         val EXCLUDED_FOLDERS = stringPreferencesKey("excluded_folders")
         val EXCLUDED_PATH_RULES = stringPreferencesKey("excluded_path_rules")
@@ -136,9 +137,9 @@ class SettingsRepository private constructor(private val context: Context) {
         val AI_OCR_INCLUDED_FOLDERS = stringSetPreferencesKey("ai_ocr_included_folders")
 
         private data class AiFeatureKeys(
-            val modeKey: androidx.datastore.preferences.core.Preferences.Key<String>,
-            val excludedKey: androidx.datastore.preferences.core.Preferences.Key<Set<String>>,
-            val includedKey: androidx.datastore.preferences.core.Preferences.Key<Set<String>>
+            val modeKey: Preferences.Key<String>,
+            val excludedKey: Preferences.Key<Set<String>>,
+            val includedKey: Preferences.Key<Set<String>>
         )
 
         private val AI_FEATURE_KEYS = mapOf(
@@ -192,16 +193,16 @@ class SettingsRepository private constructor(private val context: Context) {
         val INVERT_THEME_COLORS = booleanPreferencesKey("invert_theme_colors")
 
         // Advanced Theming (MaterialKolor)
-        val COLOR_PRESET_NAME = stringPreferencesKey("color_preset_name")          // "Material You" | "Lavender Dream" | "Custom" etc.
+        val COLOR_PRESET_NAME = stringPreferencesKey("color_preset_name") // "Material You" | "Lavender Dream" | "Custom" etc.
         val SECONDARY_COLOR_OVERRIDE = intPreferencesKey("secondary_color_override") // -1 = auto (derived from seed)
-        val TERTIARY_COLOR_OVERRIDE = intPreferencesKey("tertiary_color_override")   // -1 = auto (derived from seed)
-        val CONTRAST_PRESET = stringPreferencesKey("contrast_preset")               // "Reduced" | "Default" | "Medium" | "High"
+        val TERTIARY_COLOR_OVERRIDE = intPreferencesKey("tertiary_color_override") // -1 = auto (derived from seed)
+        val CONTRAST_PRESET = stringPreferencesKey("contrast_preset") // "Reduced" | "Default" | "Medium" | "High"
         val ANIMATE_THEME_TRANSITIONS = booleanPreferencesKey("animate_theme_transitions")
         val MOTION_STYLE = stringPreferencesKey("motion_style")
 
         // Auto Updates
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
-        val LAST_UPDATE_CHECK_TIMESTAMP = androidx.datastore.preferences.core.longPreferencesKey("last_update_check_timestamp")
+        val LAST_UPDATE_CHECK_TIMESTAMP = longPreferencesKey("last_update_check_timestamp")
 
         // Migration flags
         val THEME_DEFAULT_MIGRATED_V210 = booleanPreferencesKey("theme_default_migrated_v210")
@@ -241,16 +242,23 @@ class SettingsRepository private constructor(private val context: Context) {
                 if (key in EXCLUDED_BACKUP_KEYS || rawVal == null) continue
                 val itemObj = when (rawVal) {
                     is Boolean -> JSONObject().put("type", "boolean").put("value", rawVal)
+
                     is Int -> JSONObject().put("type", "int").put("value", rawVal)
+
                     is Long -> JSONObject().put("type", "long").put("value", rawVal)
+
                     is Float -> JSONObject().put("type", "float").put("value", rawVal.toDouble())
+
                     is Double -> JSONObject().put("type", "float").put("value", rawVal)
+
                     is String -> JSONObject().put("type", "string").put("value", rawVal)
+
                     is Set<*> -> {
                         val arr = JSONArray()
                         rawVal.filterIsInstance<String>().sorted().forEach { arr.put(it) }
                         JSONObject().put("type", "string_set").put("value", arr)
                     }
+
                     else -> null
                 }
                 if (itemObj != null) {
@@ -283,10 +291,15 @@ class SettingsRepository private constructor(private val context: Context) {
                 val itemObj = settingsObj.optJSONObject(key) ?: continue
                 when (itemObj.optString("type")) {
                     "boolean" -> if (itemObj.has("value")) result[key] = TypedSettingValue.BoolVal(itemObj.getBoolean("value"))
+
                     "int" -> if (itemObj.has("value")) result[key] = TypedSettingValue.IntVal(itemObj.getInt("value"))
+
                     "long" -> if (itemObj.has("value")) result[key] = TypedSettingValue.LongVal(itemObj.getLong("value"))
+
                     "float" -> if (itemObj.has("value")) result[key] = TypedSettingValue.FloatVal(itemObj.getDouble("value").toFloat())
+
                     "string" -> if (itemObj.has("value")) result[key] = TypedSettingValue.StringVal(itemObj.getString("value"))
+
                     "string_set" -> {
                         val arr = itemObj.optJSONArray("value")
                         if (arr != null) {
@@ -303,116 +316,61 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    fun isTipDismissed(tipKey: String): Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[booleanPreferencesKey(tipKey)] ?: false }
+    internal fun <T> prefFlow(key: Preferences.Key<T>, default: T): Flow<T> =
+        context.dataStore.data.map { it[key] ?: default }
 
-    suspend fun dismissTip(tipKey: String) {
-        context.dataStore.edit { preferences ->
-            preferences[booleanPreferencesKey(tipKey)] = true
+    internal suspend fun <T> setPref(key: Preferences.Key<T>, value: T) {
+        context.dataStore.edit { it[key] = value }
+    }
+
+    internal fun csvSetFlow(key: Preferences.Key<String>): Flow<Set<String>> =
+        context.dataStore.data.map { prefs -> parseCsv(prefs[key]).toSet() }
+
+    internal fun csvListFlow(key: Preferences.Key<String>): Flow<List<String>> =
+        context.dataStore.data.map { prefs -> parseCsv(prefs[key]) }
+
+    internal fun packedMapFlow(key: Preferences.Key<String>): Flow<Map<String, String>> =
+        context.dataStore.data.map { parsePackedMap(it[key]) }
+
+    internal suspend fun putPackedMapEntry(key: Preferences.Key<String>, entryKey: String, entryValue: String) {
+        context.dataStore.edit { prefs ->
+            val updated = parsePackedMap(prefs[key]).toMutableMap()
+            updated[entryKey] = entryValue
+            prefs[key] = encodePackedMap(updated)
         }
     }
 
-    val tipAlbumsCustomizeDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_ALBUMS_CUSTOMIZE)
-    val tipPeopleCoverDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_PEOPLE_COVER)
-    val tipMotionPhotoDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_MOTION_PHOTO)
-    val tipMarkupGesturesDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_MARKUP_GESTURES)
-    val searchAiBannerDismissedFlow: Flow<Boolean> = isTipDismissed(TIP_SEARCH_OFFLINE_AI)
-
-    val autoCheckUpdatesFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[AUTO_CHECK_UPDATES] ?: true }
-
-    suspend fun updateAutoCheckUpdates(enabled: Boolean) {
-        context.dataStore.edit { preferences -> preferences[AUTO_CHECK_UPDATES] = enabled }
-    }
-
-    val lastUpdateCheckTimestampFlow: Flow<Long> = context.dataStore.data
-        .map { preferences -> preferences[LAST_UPDATE_CHECK_TIMESTAMP] ?: 0L }
-
-    suspend fun updateLastUpdateCheckTimestamp(timestamp: Long) {
-        context.dataStore.edit { preferences -> preferences[LAST_UPDATE_CHECK_TIMESTAMP] = timestamp }
-    }
-
-    val albumsExpandedPinnedFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[ALBUMS_EXPANDED_PINNED] ?: true }
-
-    val albumsExpandedMoreFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[ALBUMS_EXPANDED_MORE] ?: true }
-
-    val albumsExpandedPeopleFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[ALBUMS_EXPANDED_PEOPLE] ?: true }
-
-    val albumsExpandedPlacesFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[ALBUMS_EXPANDED_PLACES] ?: true }
-
-    val albumsExpandedMediaTypesFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[ALBUMS_EXPANDED_MEDIA_TYPES] ?: true }
-
-    val albumsExpandedDocumentsFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[ALBUMS_EXPANDED_DOCUMENTS] ?: true }
-
-    val albumsExpandedUtilitiesFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences -> preferences[ALBUMS_EXPANDED_UTILITIES] ?: true }
-
-    suspend fun updateAlbumsExpandedPinned(expanded: Boolean) {
-        context.dataStore.edit { preferences -> preferences[ALBUMS_EXPANDED_PINNED] = expanded }
-    }
-
-    suspend fun updateAlbumsExpandedMore(expanded: Boolean) {
-        context.dataStore.edit { preferences -> preferences[ALBUMS_EXPANDED_MORE] = expanded }
-    }
-
-    suspend fun updateAlbumsExpandedPeople(expanded: Boolean) {
-        context.dataStore.edit { preferences -> preferences[ALBUMS_EXPANDED_PEOPLE] = expanded }
-    }
-
-    suspend fun updateAlbumsExpandedPlaces(expanded: Boolean) {
-        context.dataStore.edit { preferences -> preferences[ALBUMS_EXPANDED_PLACES] = expanded }
-    }
-
-    suspend fun updateAlbumsExpandedMediaTypes(expanded: Boolean) {
-        context.dataStore.edit { preferences -> preferences[ALBUMS_EXPANDED_MEDIA_TYPES] = expanded }
-    }
-
-    suspend fun updateAlbumsExpandedDocuments(expanded: Boolean) {
-        context.dataStore.edit { preferences -> preferences[ALBUMS_EXPANDED_DOCUMENTS] = expanded }
-    }
-
-    suspend fun updateAlbumsExpandedUtilities(expanded: Boolean) {
-        context.dataStore.edit { preferences -> preferences[ALBUMS_EXPANDED_UTILITIES] = expanded }
-    }
-
-    val docClassifierVersionFlow: Flow<Int> = context.dataStore.data
-        .map { preferences -> preferences[DOC_CLASSIFIER_VERSION] ?: 0 }
-
-    suspend fun updateDocClassifierVersion(version: Int) {
-        context.dataStore.edit { preferences -> preferences[DOC_CLASSIFIER_VERSION] = version }
-    }
-
-
-    val themeModeFlow: Flow<String> = context.dataStore.data
-        .map { preferences ->
-            preferences[THEME_MODE] ?: "DARK"
+    internal suspend fun removePackedMapEntry(key: Preferences.Key<String>, entryKey: String) {
+        context.dataStore.edit { prefs ->
+            val updated = parsePackedMap(prefs[key]).toMutableMap()
+            if (updated.remove(entryKey) != null) {
+                prefs[key] = encodePackedMap(updated)
+            }
         }
+    }
 
-    val viewModeFlow: Flow<String> = context.dataStore.data
-        .map { preferences ->
-            preferences[VIEW_MODE] ?: "Grouped"
-        }
+    private fun parseCsv(raw: String?): List<String> =
+        if (raw.isNullOrBlank()) emptyList()
+        else raw.split(",").mapNotNull { it.trim().takeIf(String::isNotEmpty) }
 
-    val timelineGroupByFlow: Flow<String> = context.dataStore.data
-        .map { preferences ->
-            preferences[TIMELINE_GROUP_BY] ?: "Day"
-        }
+    private fun parsePackedMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split("|||")
+            .filter { it.contains("==>") }
+            .associate { pair ->
+                val idx = pair.indexOf("==>")
+                pair.substring(0, idx) to pair.substring(idx + 3)
+            }
+    }
 
-    val sortOrderFlow: Flow<String> = context.dataStore.data
-        .map { preferences ->
-            preferences[SORT_ORDER] ?: "NewToOld"
-        }
+    private fun encodePackedMap(map: Map<String, String>): String =
+        map.entries.joinToString("|||") { (k, v) -> "$k==>$v" }
 
-    val albumSortOrderFlow: Flow<String> = context.dataStore.data
-        .map { preferences ->
-            preferences[ALBUM_SORT_ORDER] ?: "NameAsc"
-        }
+    val themeModeFlow: Flow<String> = prefFlow(THEME_MODE, "DARK")
+    val viewModeFlow: Flow<String> = prefFlow(VIEW_MODE, "Grouped")
+    val timelineGroupByFlow: Flow<String> = prefFlow(TIMELINE_GROUP_BY, "Day")
+    val sortOrderFlow: Flow<String> = prefFlow(SORT_ORDER, "NewToOld")
+    val albumSortOrderFlow: Flow<String> = prefFlow(ALBUM_SORT_ORDER, "NameAsc")
 
     val albumLayoutModeFlow: Flow<AlbumLayoutMode> = context.dataStore.data
         .map { preferences ->
@@ -422,25 +380,10 @@ class SettingsRepository private constructor(private val context: Context) {
             }
         }
 
-    val dockStyleFlow: Flow<String> = context.dataStore.data
-        .map { preferences ->
-            preferences[DOCK_STYLE] ?: DockStyle.PILL.name
-        }
-
-    val dockPositionFlow: Flow<String> = context.dataStore.data
-        .map { preferences ->
-            preferences[DOCK_POSITION] ?: DockPosition.BOTTOM_CENTER.name
-        }
-
-    val showVideosInDockFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[SHOW_VIDEOS_IN_DOCK] ?: false
-        }
-
-    val showPillLabelsFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[SHOW_PILL_LABELS] ?: false
-        }
+    val dockStyleFlow: Flow<String> = prefFlow(DOCK_STYLE, DockStyle.PILL.name)
+    val dockPositionFlow: Flow<String> = prefFlow(DOCK_POSITION, DockPosition.BOTTOM_CENTER.name)
+    val showVideosInDockFlow: Flow<Boolean> = prefFlow(SHOW_VIDEOS_IN_DOCK, false)
+    val showPillLabelsFlow: Flow<Boolean> = prefFlow(SHOW_PILL_LABELS, false)
 
     val pillLabelModeFlow: Flow<PillLabelMode> = context.dataStore.data
         .map { preferences ->
@@ -462,10 +405,10 @@ class SettingsRepository private constructor(private val context: Context) {
         .map { preferences ->
             val raw = preferences[VIEWER_TOOLBAR_ACTIONS]
             if (raw.isNullOrBlank()) {
-                com.inferno.gallery.ui.model.ViewerToolbarAction.DEFAULTS
+                ViewerToolbarAction.DEFAULTS
             } else {
                 val list = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                com.inferno.gallery.ui.model.ViewerToolbarAction.sanitize(list)
+                ViewerToolbarAction.sanitize(list)
             }
         }
 
@@ -473,27 +416,16 @@ class SettingsRepository private constructor(private val context: Context) {
         .map { preferences ->
             val raw = preferences[SELECTION_DOCK_ACTIONS]
             if (raw.isNullOrBlank()) {
-                com.inferno.gallery.ui.model.SelectionDockAction.DEFAULTS
+                SelectionDockAction.DEFAULTS
             } else {
                 val list = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                com.inferno.gallery.ui.model.SelectionDockAction.sanitize(list)
+                SelectionDockAction.sanitize(list)
             }
         }
 
-    val useMaterialYouFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[USE_MATERIAL_YOU] ?: (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-        }
-
-    val useAmoledBlackFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[USE_AMOLED_BLACK] ?: true
-        }
-
-    val appSeedColorFlow: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[APP_SEED_COLOR] ?: 0xFF6750A4.toInt() // Default M3 Purple
-        }
+    val useMaterialYouFlow: Flow<Boolean> = prefFlow(USE_MATERIAL_YOU, true)
+    val useAmoledBlackFlow: Flow<Boolean> = prefFlow(USE_AMOLED_BLACK, true)
+    val appSeedColorFlow: Flow<Int> = prefFlow(APP_SEED_COLOR, 0xFF6750A4.toInt())
 
     val themePaletteStyleFlow: Flow<String> = context.dataStore.data
         .map { preferences ->
@@ -505,79 +437,23 @@ class SettingsRepository private constructor(private val context: Context) {
             }
         }
 
-    val themeContrastLevelFlow: Flow<Float> = context.dataStore.data
-        .map { preferences ->
-            preferences[THEME_CONTRAST_LEVEL] ?: 0f
-        }
+    val themeContrastLevelFlow: Flow<Float> = prefFlow(THEME_CONTRAST_LEVEL, 0f)
+    val invertThemeColorsFlow: Flow<Boolean> = prefFlow(INVERT_THEME_COLORS, false)
 
-    val invertThemeColorsFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[INVERT_THEME_COLORS] ?: false
-        }
-
-    // ── Advanced Theming Flows ──
-    val colorPresetNameFlow: Flow<String> = context.dataStore.data
-        .map { preferences ->
-            preferences[COLOR_PRESET_NAME] ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "dynamic" else "default_blue"
-        }
-
-    val secondaryColorOverrideFlow: Flow<Int> = context.dataStore.data
-        .map { it[SECONDARY_COLOR_OVERRIDE] ?: -1 }
-
-    val tertiaryColorOverrideFlow: Flow<Int> = context.dataStore.data
-        .map { it[TERTIARY_COLOR_OVERRIDE] ?: -1 }
-
-    val contrastPresetFlow: Flow<String> = context.dataStore.data
-        .map { it[CONTRAST_PRESET] ?: "Default" }
-
-    val animateThemeTransitionsFlow: Flow<Boolean> = context.dataStore.data
-        .map { it[ANIMATE_THEME_TRANSITIONS] ?: true }
-
-    val smartSearchAutoIndexFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[SMART_SEARCH_AUTO_INDEX] ?: true
-        }
-
-    val faceAutoIndexFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[FACE_AUTO_INDEX] ?: true
-        }
-
-    val faceScanVideosEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[FACE_SCAN_VIDEOS_ENABLED] ?: false
-        }
-
-    val confirmDeleteEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[CONFIRM_DELETE_ENABLED] ?: true
-        }
-
-    val autoplayWithSoundEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[AUTOPLAY_WITH_SOUND_ENABLED] ?: true
-        }
-
-    val autoCleanTrashEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[AUTO_CLEAN_TRASH_ENABLED] ?: false
-        }
-
-    val autoCleanTrashDaysFlow: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[AUTO_CLEAN_TRASH_DAYS] ?: 30
-        }
-
-
-    val maxBrightnessEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[MAX_BRIGHTNESS_ENABLED] ?: false
-        }
-
-    val showMemoriesFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[SHOW_MEMORIES] ?: false
-        }
+    val colorPresetNameFlow: Flow<String> = prefFlow(COLOR_PRESET_NAME, "dynamic")
+    val secondaryColorOverrideFlow: Flow<Int> = prefFlow(SECONDARY_COLOR_OVERRIDE, -1)
+    val tertiaryColorOverrideFlow: Flow<Int> = prefFlow(TERTIARY_COLOR_OVERRIDE, -1)
+    val contrastPresetFlow: Flow<String> = prefFlow(CONTRAST_PRESET, "Default")
+    val animateThemeTransitionsFlow: Flow<Boolean> = prefFlow(ANIMATE_THEME_TRANSITIONS, true)
+    val smartSearchAutoIndexFlow: Flow<Boolean> = prefFlow(SMART_SEARCH_AUTO_INDEX, true)
+    val faceAutoIndexFlow: Flow<Boolean> = prefFlow(FACE_AUTO_INDEX, true)
+    val faceScanVideosEnabledFlow: Flow<Boolean> = prefFlow(FACE_SCAN_VIDEOS_ENABLED, false)
+    val confirmDeleteEnabledFlow: Flow<Boolean> = prefFlow(CONFIRM_DELETE_ENABLED, true)
+    val autoplayWithSoundEnabledFlow: Flow<Boolean> = prefFlow(AUTOPLAY_WITH_SOUND_ENABLED, true)
+    val autoCleanTrashEnabledFlow: Flow<Boolean> = prefFlow(AUTO_CLEAN_TRASH_ENABLED, false)
+    val autoCleanTrashDaysFlow: Flow<Int> = prefFlow(AUTO_CLEAN_TRASH_DAYS, 30)
+    val maxBrightnessEnabledFlow: Flow<Boolean> = prefFlow(MAX_BRIGHTNESS_ENABLED, false)
+    val showMemoriesFlow: Flow<Boolean> = prefFlow(SHOW_MEMORIES, false)
 
     suspend fun updateShowMemories(enabled: Boolean) {
         context.dataStore.edit { preferences ->
@@ -588,38 +464,15 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    val memoriesDismissedFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[MEMORIES_DISMISSED] ?: false
-        }
-
-    suspend fun updateMemoriesDismissed(dismissed: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[MEMORIES_DISMISSED] = dismissed
-        }
-    }
+    val memoriesDismissedFlow: Flow<Boolean> = prefFlow(MEMORIES_DISMISSED, false)
+    suspend fun updateMemoriesDismissed(dismissed: Boolean) = setPref(MEMORIES_DISMISSED, dismissed)
 
     val memoriesCarouselStyleFlow: Flow<MemoriesCarouselStyle> = context.dataStore.data
-        .map { preferences ->
-            MemoriesCarouselStyle.fromId(preferences[MEMORIES_CAROUSEL_STYLE])
-        }
+        .map { MemoriesCarouselStyle.fromId(it[MEMORIES_CAROUSEL_STYLE]) }
+    suspend fun updateMemoriesCarouselStyle(style: MemoriesCarouselStyle) = setPref(MEMORIES_CAROUSEL_STYLE, style.id)
 
-    suspend fun updateMemoriesCarouselStyle(style: MemoriesCarouselStyle) {
-        context.dataStore.edit { preferences ->
-            preferences[MEMORIES_CAROUSEL_STYLE] = style.id
-        }
-    }
-
-    val photoStacksEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[PHOTO_STACKS_ENABLED] ?: true
-        }
-
-    suspend fun updatePhotoStacksEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PHOTO_STACKS_ENABLED] = enabled
-        }
-    }
+    val photoStacksEnabledFlow: Flow<Boolean> = prefFlow(PHOTO_STACKS_ENABLED, true)
+    suspend fun updatePhotoStacksEnabled(enabled: Boolean) = setPref(PHOTO_STACKS_ENABLED, enabled)
 
     val photoStackBestOverridesFlow: Flow<Map<Long, Long>> = context.dataStore.data
         .map { preferences ->
@@ -810,26 +663,12 @@ class SettingsRepository private constructor(private val context: Context) {
     }
 
     val pinnedAlbumsStyleFlow: Flow<PinnedAlbumsStyle> = context.dataStore.data
-        .map { preferences ->
-            PinnedAlbumsStyle.fromId(preferences[PINNED_ALBUMS_STYLE])
-        }
+        .map { PinnedAlbumsStyle.fromId(it[PINNED_ALBUMS_STYLE]) }
 
-    suspend fun updatePinnedAlbumsStyle(style: PinnedAlbumsStyle) {
-        context.dataStore.edit { preferences ->
-            preferences[PINNED_ALBUMS_STYLE] = style.id
-        }
-    }
+    suspend fun updatePinnedAlbumsStyle(style: PinnedAlbumsStyle) = setPref(PINNED_ALBUMS_STYLE, style.id)
 
-    val peopleMergeCardDismissedFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[PEOPLE_MERGE_CARD_DISMISSED] ?: false
-        }
-
-    suspend fun updatePeopleMergeCardDismissed(dismissed: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PEOPLE_MERGE_CARD_DISMISSED] = dismissed
-        }
-    }
+    val peopleMergeCardDismissedFlow: Flow<Boolean> = prefFlow(PEOPLE_MERGE_CARD_DISMISSED, false)
+    suspend fun updatePeopleMergeCardDismissed(dismissed: Boolean) = setPref(PEOPLE_MERGE_CARD_DISMISSED, dismissed)
 
     val typographyStyleFlow: Flow<String> = context.dataStore.data
         .map { preferences ->
@@ -843,10 +682,7 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    val useSystemFontFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[USE_SYSTEM_FONT] ?: false
-        }
+    val useSystemFontFlow: Flow<Boolean> = prefFlow(USE_SYSTEM_FONT, false)
 
     suspend fun updateUseSystemFont(use: Boolean) {
         context.dataStore.edit { preferences ->
@@ -855,67 +691,21 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    val fontScaleFlow: Flow<Float> = context.dataStore.data
-        .map { preferences ->
-            preferences[FONT_SCALE] ?: 1.0f
-        }
+    val fontScaleFlow: Flow<Float> = prefFlow(FONT_SCALE, 1.0f)
+    suspend fun updateFontScale(scale: Float) = setPref(FONT_SCALE, scale)
 
-    suspend fun updateFontScale(scale: Float) {
-        context.dataStore.edit { preferences ->
-            preferences[FONT_SCALE] = scale
-        }
-    }
+    val secureRecentsEnabledFlow: Flow<Boolean> = prefFlow(SECURE_RECENTS_ENABLED, false)
+    suspend fun updateSecureRecentsEnabled(enabled: Boolean) = setPref(SECURE_RECENTS_ENABLED, enabled)
 
-    val secureRecentsEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[SECURE_RECENTS_ENABLED] ?: false
-        }
+    val hapticsEnabledFlow: Flow<Boolean> = prefFlow(HAPTICS_ENABLED, true)
+    suspend fun updateHapticsEnabled(enabled: Boolean) = setPref(HAPTICS_ENABLED, enabled)
 
-    suspend fun updateSecureRecentsEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[SECURE_RECENTS_ENABLED] = enabled
-        }
-    }
+    val hapticsStrengthFlow: Flow<Float> = prefFlow(HAPTICS_STRENGTH, 0.5f)
+    suspend fun updateHapticsStrength(strength: Float) = setPref(HAPTICS_STRENGTH, strength)
 
-    val hapticsEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[HAPTICS_ENABLED] ?: true
-        }
-
-    suspend fun updateHapticsEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[HAPTICS_ENABLED] = enabled
-        }
-    }
-
-    val hapticsStrengthFlow: Flow<Float> = context.dataStore.data
-        .map { preferences ->
-            preferences[HAPTICS_STRENGTH] ?: 0.5f
-        }
-
-    suspend fun updateHapticsStrength(strength: Float) {
-        context.dataStore.edit { preferences ->
-            preferences[HAPTICS_STRENGTH] = strength
-        }
-    }
-
-    suspend fun updateThemeMode(mode: String) {
-        context.dataStore.edit { preferences ->
-            preferences[THEME_MODE] = mode
-        }
-    }
-
-    suspend fun updateViewMode(mode: String) {
-        context.dataStore.edit { preferences ->
-            preferences[VIEW_MODE] = mode
-        }
-    }
-
-    suspend fun updateTimelineGroupBy(groupBy: String) {
-        context.dataStore.edit { preferences ->
-            preferences[TIMELINE_GROUP_BY] = groupBy
-        }
-    }
+    suspend fun updateThemeMode(mode: String) = setPref(THEME_MODE, mode)
+    suspend fun updateViewMode(mode: String) = setPref(VIEW_MODE, mode)
+    suspend fun updateTimelineGroupBy(groupBy: String) = setPref(TIMELINE_GROUP_BY, groupBy)
 
     val timelineLayoutModeFlow: Flow<TimelineLayoutMode> = context.dataStore.data
         .map { preferences ->
@@ -925,47 +715,13 @@ class SettingsRepository private constructor(private val context: Context) {
             }
         }
 
-    suspend fun updateTimelineLayoutMode(mode: TimelineLayoutMode) {
-        context.dataStore.edit { preferences ->
-            preferences[TIMELINE_LAYOUT_MODE] = mode.name
-        }
-    }
-
-    suspend fun updateSortOrder(order: String) {
-        context.dataStore.edit { preferences ->
-            preferences[SORT_ORDER] = order
-        }
-    }
-
-    suspend fun updateAlbumSortOrder(order: String) {
-        context.dataStore.edit { preferences ->
-            preferences[ALBUM_SORT_ORDER] = order
-        }
-    }
-
-    suspend fun updateAlbumLayoutMode(mode: AlbumLayoutMode) {
-        context.dataStore.edit { preferences ->
-            preferences[ALBUM_LAYOUT_MODE] = mode.name
-        }
-    }
-
-    suspend fun updateDockStyle(style: DockStyle) {
-        context.dataStore.edit { preferences ->
-            preferences[DOCK_STYLE] = style.name
-        }
-    }
-
-    suspend fun updateDockPosition(position: DockPosition) {
-        context.dataStore.edit { preferences ->
-            preferences[DOCK_POSITION] = position.name
-        }
-    }
-
-    suspend fun updateShowVideosInDock(show: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[SHOW_VIDEOS_IN_DOCK] = show
-        }
-    }
+    suspend fun updateTimelineLayoutMode(mode: TimelineLayoutMode) = setPref(TIMELINE_LAYOUT_MODE, mode.name)
+    suspend fun updateSortOrder(order: String) = setPref(SORT_ORDER, order)
+    suspend fun updateAlbumSortOrder(order: String) = setPref(ALBUM_SORT_ORDER, order)
+    suspend fun updateAlbumLayoutMode(mode: AlbumLayoutMode) = setPref(ALBUM_LAYOUT_MODE, mode.name)
+    suspend fun updateDockStyle(style: DockStyle) = setPref(DOCK_STYLE, style.name)
+    suspend fun updateDockPosition(position: DockPosition) = setPref(DOCK_POSITION, position.name)
+    suspend fun updateShowVideosInDock(show: Boolean) = setPref(SHOW_VIDEOS_IN_DOCK, show)
 
     suspend fun updateShowPillLabels(show: Boolean) {
         context.dataStore.edit { preferences ->
@@ -982,27 +738,26 @@ class SettingsRepository private constructor(private val context: Context) {
     }
 
     suspend fun updateViewerToolbarActions(actions: List<String>) {
-        val sanitized = com.inferno.gallery.ui.model.ViewerToolbarAction.sanitize(actions)
+        val sanitized = ViewerToolbarAction.sanitize(actions)
         context.dataStore.edit { preferences ->
             preferences[VIEWER_TOOLBAR_ACTIONS] = sanitized.joinToString(",")
         }
     }
 
     suspend fun updateSelectionDockActions(actions: List<String>) {
-        val sanitized = com.inferno.gallery.ui.model.SelectionDockAction.sanitize(actions)
+        val sanitized = SelectionDockAction.sanitize(actions)
         context.dataStore.edit { preferences ->
             preferences[SELECTION_DOCK_ACTIONS] = sanitized.joinToString(",")
         }
     }
 
     suspend fun resetViewerToolbarActions() {
-        updateViewerToolbarActions(com.inferno.gallery.ui.model.ViewerToolbarAction.DEFAULTS)
+        updateViewerToolbarActions(ViewerToolbarAction.DEFAULTS)
     }
 
     suspend fun resetSelectionDockActions() {
-        updateSelectionDockActions(com.inferno.gallery.ui.model.SelectionDockAction.DEFAULTS)
+        updateSelectionDockActions(SelectionDockAction.DEFAULTS)
     }
-
 
     suspend fun updateUseMaterialYou(use: Boolean) {
         context.dataStore.edit { preferences ->
@@ -1015,112 +770,36 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    suspend fun updateUseAmoledBlack(use: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[USE_AMOLED_BLACK] = use
-        }
-    }
+    suspend fun updateUseAmoledBlack(use: Boolean) = setPref(USE_AMOLED_BLACK, use)
+    suspend fun updateAppSeedColor(color: Int) = setPref(APP_SEED_COLOR, color)
+    suspend fun updateThemePaletteStyle(style: String) = setPref(THEME_PALETTE_STYLE, style)
+    suspend fun updateThemeContrastLevel(level: Float) = setPref(THEME_CONTRAST_LEVEL, level)
+    suspend fun updateInvertThemeColors(invert: Boolean) = setPref(INVERT_THEME_COLORS, invert)
 
-    suspend fun updateAppSeedColor(color: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[APP_SEED_COLOR] = color
-        }
-    }
+    val selectedFilterIndexFlow: Flow<Int> = prefFlow(SELECTED_FILTER_INDEX, 0)
+    suspend fun updateSelectedFilterIndex(index: Int) = setPref(SELECTED_FILTER_INDEX, index)
 
-    suspend fun updateThemePaletteStyle(style: String) {
-        context.dataStore.edit { preferences ->
-            preferences[THEME_PALETTE_STYLE] = style
-        }
-    }
+    val gridCellsCountFlow: Flow<Int> = prefFlow(GRID_CELLS_COUNT, 4)
+    suspend fun updateGridCellsCount(count: Int) = setPref(GRID_CELLS_COUNT, count)
 
-    suspend fun updateThemeContrastLevel(level: Float) {
-        context.dataStore.edit { preferences ->
-            preferences[THEME_CONTRAST_LEVEL] = level
-        }
-    }
+    val peopleGridCellsCountFlow: Flow<Int> = prefFlow(PEOPLE_GRID_CELLS_COUNT, 3)
+    suspend fun updatePeopleGridCellsCount(count: Int) = setPref(PEOPLE_GRID_CELLS_COUNT, count)
 
-    suspend fun updateInvertThemeColors(invert: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[INVERT_THEME_COLORS] = invert
-        }
-    }
+    val personDetailGridCellsCountFlow: Flow<Int> = prefFlow(PERSON_DETAIL_GRID_CELLS_COUNT, 3)
+    suspend fun updatePersonDetailGridCellsCount(count: Int) = setPref(PERSON_DETAIL_GRID_CELLS_COUNT, count)
 
-
-
-
-
-    val selectedFilterIndexFlow: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[SELECTED_FILTER_INDEX] ?: 0
-        }
-
-    suspend fun updateSelectedFilterIndex(index: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[SELECTED_FILTER_INDEX] = index
-        }
-    }
-
-    val gridCellsCountFlow: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[GRID_CELLS_COUNT] ?: 4
-        }
-
-    suspend fun updateGridCellsCount(count: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[GRID_CELLS_COUNT] = count
-        }
-    }
-
-    val peopleGridCellsCountFlow: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[PEOPLE_GRID_CELLS_COUNT] ?: 3
-        }
-
-    suspend fun updatePeopleGridCellsCount(count: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PEOPLE_GRID_CELLS_COUNT] = count
-        }
-    }
-
-    val personDetailGridCellsCountFlow: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[PERSON_DETAIL_GRID_CELLS_COUNT] ?: 3
-        }
-
-    suspend fun updatePersonDetailGridCellsCount(count: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PERSON_DETAIL_GRID_CELLS_COUNT] = count
-        }
-    }
-
-    val albumsGridCellsCountFlow: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[ALBUMS_GRID_CELLS_COUNT] ?: 3
-        }
-
-    suspend fun updateAlbumsGridCellsCount(count: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[ALBUMS_GRID_CELLS_COUNT] = count.coerceIn(2, 4)
-        }
-    }
+    val albumsGridCellsCountFlow: Flow<Int> = prefFlow(ALBUMS_GRID_CELLS_COUNT, 3)
+    suspend fun updateAlbumsGridCellsCount(count: Int) = setPref(ALBUMS_GRID_CELLS_COUNT, count.coerceIn(2, 4))
 
     val pinnedPeopleOrderFlow: Flow<List<Long>> = context.dataStore.data
         .map { preferences ->
-            val str = preferences[PINNED_PEOPLE_ORDER] ?: ""
-            if (str.isEmpty()) emptyList()
-            else str.split(",").mapNotNull { it.trim().toLongOrNull() }
+            parseCsv(preferences[PINNED_PEOPLE_ORDER]).mapNotNull { it.toLongOrNull() }
         }
 
     suspend fun recordPersonFavorited(personId: Long, isFavorite: Boolean) {
         context.dataStore.edit { preferences ->
-            val currentStr = preferences[PINNED_PEOPLE_ORDER] ?: ""
-            val currentList = if (currentStr.isEmpty()) emptyList()
-            else currentStr.split(",").mapNotNull { it.trim().toLongOrNull() }
-            val newList = if (isFavorite) {
-                listOf(personId) + (currentList - personId)
-            } else {
-                currentList - personId
-            }
+            val currentList = parseCsv(preferences[PINNED_PEOPLE_ORDER]).mapNotNull { it.toLongOrNull() }
+            val newList = if (isFavorite) listOf(personId) + (currentList - personId) else currentList - personId
             preferences[PINNED_PEOPLE_ORDER] = newList.joinToString(",")
         }
     }
@@ -1130,54 +809,19 @@ class SettingsRepository private constructor(private val context: Context) {
             (preferences[THUMBNAIL_CORNER_RADIUS] ?: 0f).coerceIn(0f, 16f)
         }
 
-    suspend fun updateThumbnailCornerRadius(radius: Float) {
-        context.dataStore.edit { preferences ->
-            preferences[THUMBNAIL_CORNER_RADIUS] = radius.coerceIn(0f, 16f)
-        }
-    }
+    suspend fun updateThumbnailCornerRadius(radius: Float) = setPref(THUMBNAIL_CORNER_RADIUS, radius.coerceIn(0f, 16f))
 
-    val useFullScreenFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[USE_FULL_SCREEN] ?: false
-        }
+    val useFullScreenFlow: Flow<Boolean> = prefFlow(USE_FULL_SCREEN, false)
+    suspend fun updateUseFullScreen(use: Boolean) = setPref(USE_FULL_SCREEN, use)
 
-    suspend fun updateUseFullScreen(use: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[USE_FULL_SCREEN] = use
-        }
-    }
+    val ocrIndexingEnabledFlow: Flow<Boolean> = prefFlow(OCR_INDEXING_ENABLED, true)
+    suspend fun updateOcrIndexingEnabled(enabled: Boolean) = setPref(OCR_INDEXING_ENABLED, enabled)
 
-    val ocrIndexingEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[OCR_INDEXING_ENABLED] ?: true
-        }
+    val ocrMigrationPromptShownFlow: Flow<Boolean> = prefFlow(OCR_MIGRATION_PROMPT_SHOWN, false)
+    suspend fun markOcrMigrationPromptShown() = setPref(OCR_MIGRATION_PROMPT_SHOWN, true)
 
-    suspend fun updateOcrIndexingEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[OCR_INDEXING_ENABLED] = enabled
-        }
-    }
-
-    val ocrMigrationPromptShownFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[OCR_MIGRATION_PROMPT_SHOWN] ?: false
-        }
-
-    suspend fun markOcrMigrationPromptShown() {
-        context.dataStore.edit { preferences ->
-            preferences[OCR_MIGRATION_PROMPT_SHOWN] = true
-        }
-    }
-
-    val onboardingCompletedFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[ONBOARDING_COMPLETED] ?: false
-        }
-
-    val onboardingV210CompletedFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[ONBOARDING_V210_COMPLETED] ?: false
-        }
+    val onboardingCompletedFlow: Flow<Boolean> = prefFlow(ONBOARDING_COMPLETED, false)
+    val onboardingV210CompletedFlow: Flow<Boolean> = prefFlow(ONBOARDING_V210_COMPLETED, false)
 
     suspend fun updateOnboardingCompleted(completed: Boolean) {
         context.dataStore.edit { preferences ->
@@ -1193,124 +837,37 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    val stripMetadataOnShareFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[STRIP_METADATA_ON_SHARE] ?: true
-        }
-
-    suspend fun updateStripMetadataOnShare(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[STRIP_METADATA_ON_SHARE] = enabled
-        }
-    }
+    val stripMetadataOnShareFlow: Flow<Boolean> = prefFlow(STRIP_METADATA_ON_SHARE, true)
+    suspend fun updateStripMetadataOnShare(enabled: Boolean) = setPref(STRIP_METADATA_ON_SHARE, enabled)
 
     val exifStripActionFlow: Flow<ExifStripAction> = context.dataStore.data
-        .map { preferences ->
-            ExifStripAction.fromId(preferences[PREF_EXIF_STRIP_ACTION] ?: ExifStripAction.ASK_EVERY_TIME.id)
-        }
+        .map { ExifStripAction.fromId(it[PREF_EXIF_STRIP_ACTION] ?: ExifStripAction.ASK_EVERY_TIME.id) }
+    suspend fun setExifStripAction(action: ExifStripAction) = setPref(PREF_EXIF_STRIP_ACTION, action.id)
 
-    suspend fun setExifStripAction(action: ExifStripAction) {
-        context.dataStore.edit { preferences ->
-            preferences[PREF_EXIF_STRIP_ACTION] = action.id
-        }
-    }
+    suspend fun updateSmartSearchAutoIndex(enabled: Boolean) = setPref(SMART_SEARCH_AUTO_INDEX, enabled)
 
-    suspend fun updateSmartSearchAutoIndex(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[SMART_SEARCH_AUTO_INDEX] = enabled
-        }
-    }
+    val faceRecognitionEnabledFlow: Flow<Boolean> = prefFlow(FACE_RECOGNITION_ENABLED, true)
+    suspend fun updateFaceRecognitionEnabled(enabled: Boolean) = setPref(FACE_RECOGNITION_ENABLED, enabled)
 
-    val faceRecognitionEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[FACE_RECOGNITION_ENABLED] ?: true
-        }
+    suspend fun updateFaceAutoIndex(enabled: Boolean) = setPref(FACE_AUTO_INDEX, enabled)
+    suspend fun updateFaceScanVideosEnabled(enabled: Boolean) = setPref(FACE_SCAN_VIDEOS_ENABLED, enabled)
+    suspend fun updateConfirmDeleteEnabled(enabled: Boolean) = setPref(CONFIRM_DELETE_ENABLED, enabled)
+    suspend fun updateAutoplayWithSoundEnabled(enabled: Boolean) = setPref(AUTOPLAY_WITH_SOUND_ENABLED, enabled)
+    suspend fun updateAutoCleanTrashEnabled(enabled: Boolean) = setPref(AUTO_CLEAN_TRASH_ENABLED, enabled)
+    suspend fun updateAutoCleanTrashDays(days: Int) = setPref(AUTO_CLEAN_TRASH_DAYS, days)
+    suspend fun updateMaxBrightnessEnabled(enabled: Boolean) = setPref(MAX_BRIGHTNESS_ENABLED, enabled)
 
-    suspend fun updateFaceRecognitionEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[FACE_RECOGNITION_ENABLED] = enabled
-        }
-    }
-
-    suspend fun updateFaceAutoIndex(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[FACE_AUTO_INDEX] = enabled
-        }
-    }
-
-    suspend fun updateFaceScanVideosEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[FACE_SCAN_VIDEOS_ENABLED] = enabled
-        }
-    }
-
-
-
-    suspend fun updateConfirmDeleteEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[CONFIRM_DELETE_ENABLED] = enabled
-        }
-    }
-
-    suspend fun updateAutoplayWithSoundEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[AUTOPLAY_WITH_SOUND_ENABLED] = enabled
-        }
-    }
-
-    suspend fun updateAutoCleanTrashEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[AUTO_CLEAN_TRASH_ENABLED] = enabled
-        }
-    }
-
-    suspend fun updateAutoCleanTrashDays(days: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[AUTO_CLEAN_TRASH_DAYS] = days
-        }
-    }
-
-
-    suspend fun updateMaxBrightnessEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[MAX_BRIGHTNESS_ENABLED] = enabled
-        }
-    }
-
-    val excludedFoldersFlow: Flow<Set<String>> = context.dataStore.data
-        .map { preferences ->
-            val foldersStr = preferences[EXCLUDED_FOLDERS] ?: ""
-            if (foldersStr.isBlank()) emptySet() else foldersStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        }
-
-    suspend fun updateExcludedFolders(folders: Set<String>) {
-        context.dataStore.edit { preferences ->
-            preferences[EXCLUDED_FOLDERS] = folders.joinToString(",")
-        }
-    }
+    val excludedFoldersFlow: Flow<Set<String>> = csvSetFlow(EXCLUDED_FOLDERS)
+    suspend fun updateExcludedFolders(folders: Set<String>) = setPref(EXCLUDED_FOLDERS, folders.joinToString(","))
 
     val excludedPathRulesFlow: Flow<List<ExcludedPathRule>> = context.dataStore.data
-        .map { preferences ->
-            ExcludedFolderMatcher.deserializeRules(preferences[EXCLUDED_PATH_RULES])
-        }
+        .map { ExcludedFolderMatcher.deserializeRules(it[EXCLUDED_PATH_RULES]) }
+    suspend fun updateExcludedPathRules(rules: List<ExcludedPathRule>) =
+        setPref(EXCLUDED_PATH_RULES, ExcludedFolderMatcher.serializeRules(rules))
 
-    suspend fun updateExcludedPathRules(rules: List<ExcludedPathRule>) {
-        context.dataStore.edit { preferences ->
-            preferences[EXCLUDED_PATH_RULES] = ExcludedFolderMatcher.serializeRules(rules)
-        }
-    }
-
-    val memoriesExcludedFoldersFlow: Flow<Set<String>> = context.dataStore.data
-        .map { preferences ->
-            val raw = preferences[MEMORIES_EXCLUDED_FOLDERS] ?: ""
-            if (raw.isBlank()) emptySet() else raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        }
-
-    suspend fun updateMemoriesExcludedFolders(folders: Set<String>) {
-        context.dataStore.edit { preferences ->
-            preferences[MEMORIES_EXCLUDED_FOLDERS] = folders.joinToString(",")
-        }
-    }
+    val memoriesExcludedFoldersFlow: Flow<Set<String>> = csvSetFlow(MEMORIES_EXCLUDED_FOLDERS)
+    suspend fun updateMemoriesExcludedFolders(folders: Set<String>) =
+        setPref(MEMORIES_EXCLUDED_FOLDERS, folders.joinToString(","))
 
     val aiIndexingFolderConfigFlow: Flow<AiIndexingFolderConfig> = context.dataStore.data
         .map { prefs ->
@@ -1386,24 +943,18 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    val pinnedFoldersFlow: Flow<Set<String>> = context.dataStore.data
-        .map { preferences ->
-            val str = preferences[PINNED_FOLDERS] ?: ""
-            if (str.isBlank()) emptySet() else str.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        }
+    val pinnedFoldersFlow: Flow<Set<String>> = csvSetFlow(PINNED_FOLDERS)
 
     suspend fun togglePinnedFolder(folder: String): Boolean {
         var success = true
         context.dataStore.edit { preferences ->
-            val current = (preferences[PINNED_FOLDERS] ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            val current = parseCsv(preferences[PINNED_FOLDERS]).toMutableSet()
             if (current.contains(folder)) {
                 current.remove(folder)
+            } else if (current.size >= MAX_PINNED_FOLDERS) {
+                success = false
             } else {
-                if (current.size >= MAX_PINNED_FOLDERS) {
-                    success = false
-                } else {
-                    current.add(folder)
-                }
+                current.add(folder)
             }
             if (success) {
                 preferences[PINNED_FOLDERS] = current.joinToString(",")
@@ -1412,27 +963,18 @@ class SettingsRepository private constructor(private val context: Context) {
         return success
     }
 
-    val pinnedFoldersOrderFlow: Flow<List<String>> = context.dataStore.data
-        .map { preferences ->
-            val str = preferences[PINNED_FOLDERS_ORDER] ?: ""
-            if (str.isBlank()) emptyList() else str.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        }
-
-    suspend fun savePinnedFoldersOrder(order: List<String>) {
-        context.dataStore.edit { preferences ->
-            preferences[PINNED_FOLDERS_ORDER] = order.joinToString(",")
-        }
-    }
+    val pinnedFoldersOrderFlow: Flow<List<String>> = csvListFlow(PINNED_FOLDERS_ORDER)
+    suspend fun savePinnedFoldersOrder(order: List<String>) = setPref(PINNED_FOLDERS_ORDER, order.joinToString(","))
 
     suspend fun renamePinnedFolder(oldName: String, newName: String) {
         context.dataStore.edit { preferences ->
-            val currentPinned = (preferences[PINNED_FOLDERS] ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            val currentPinned = parseCsv(preferences[PINNED_FOLDERS]).toMutableList()
             val idx = currentPinned.indexOf(oldName)
             if (idx != -1) {
                 currentPinned[idx] = newName
                 preferences[PINNED_FOLDERS] = currentPinned.distinct().joinToString(",")
             }
-            val currentOrder = (preferences[PINNED_FOLDERS_ORDER] ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            val currentOrder = parseCsv(preferences[PINNED_FOLDERS_ORDER]).toMutableList()
             val orderIdx = currentOrder.indexOf(oldName)
             if (orderIdx != -1) {
                 currentOrder[orderIdx] = newName
@@ -1441,275 +983,42 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    val showHiddenAlbumsFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[SHOW_HIDDEN_ALBUMS] ?: false
-        }
+    val showHiddenAlbumsFlow: Flow<Boolean> = prefFlow(SHOW_HIDDEN_ALBUMS, false)
+    suspend fun updateShowHiddenAlbums(show: Boolean) = setPref(SHOW_HIDDEN_ALBUMS, show)
 
-    suspend fun updateShowHiddenAlbums(show: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[SHOW_HIDDEN_ALBUMS] = show
-        }
-    }
+    val showEmptyAlbumsFlow: Flow<Boolean> = prefFlow(SHOW_EMPTY_ALBUMS, false)
+    suspend fun updateShowEmptyAlbums(show: Boolean) = setPref(SHOW_EMPTY_ALBUMS, show)
 
-    val showEmptyAlbumsFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[SHOW_EMPTY_ALBUMS] ?: false
-        }
-
-    suspend fun updateShowEmptyAlbums(show: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[SHOW_EMPTY_ALBUMS] = show
-        }
-    }
-
-    val viewerBlurEffectFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[VIEWER_BLUR_EFFECT] ?: false
-        }
-
-    suspend fun updateViewerBlurEffect(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[VIEWER_BLUR_EFFECT] = enabled
-        }
-    }
-
-    val viewerDynamicColorFlow: Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
-
-    suspend fun updateViewerDynamicColor(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[VIEWER_DYNAMIC_COLOR] = enabled
-        }
-    }
-
-    val viewerFilmstripEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[VIEWER_FILMSTRIP_ENABLED] ?: false
-        }
-
-    suspend fun updateViewerFilmstripEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[VIEWER_FILMSTRIP_ENABLED] = enabled
-        }
-    }
-
-    val viewerZoomMinimapEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[VIEWER_ZOOM_MINIMAP_ENABLED] ?: true
-        }
-
-    suspend fun updateViewerZoomMinimapEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[VIEWER_ZOOM_MINIMAP_ENABLED] = enabled
-        }
-    }
-
-    val viewerTextSelectionEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[VIEWER_TEXT_SELECTION_ENABLED] ?: true
-        }
-
-    suspend fun updateViewerTextSelectionEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[VIEWER_TEXT_SELECTION_ENABLED] = enabled
-        }
-    }
-
-    val hdrDisplayEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[HDR_DISPLAY_ENABLED] ?: true
-        }
-
-    suspend fun updateHdrDisplayEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[HDR_DISPLAY_ENABLED] = enabled
-        }
-    }
-
-    // ── Album Custom Covers ──
-    // Stored as a comma-separated list of "bucketName=uriString" pairs.
-    val albumCustomCoversFlow: Flow<Map<String, String>> = context.dataStore.data
-        .map { preferences ->
-            val str = preferences[ALBUM_CUSTOM_COVERS] ?: ""
-            if (str.isBlank()) emptyMap()
-            else str.split("|||")
-                .filter { it.contains("==>") }
-                .associate { pair ->
-                    val idx = pair.indexOf("==>")
-                    pair.substring(0, idx) to pair.substring(idx + 3)
-                }
-        }
-
-    suspend fun setAlbumCustomCover(bucketName: String, uriString: String) {
-        context.dataStore.edit { preferences ->
-            val current = (preferences[ALBUM_CUSTOM_COVERS] ?: "")
-                .split("|||")
-                .filter { it.contains("==>") }
-                .associate { pair ->
-                    val idx = pair.indexOf("==>")
-                    pair.substring(0, idx) to pair.substring(idx + 3)
-                }.toMutableMap()
-            current[bucketName] = uriString
-            preferences[ALBUM_CUSTOM_COVERS] = current.entries.joinToString("|||") { (k, v) -> "$k==>$v" }
-        }
-    }
-
-    suspend fun removeAlbumCustomCover(bucketName: String) {
-        context.dataStore.edit { preferences ->
-            val current = (preferences[ALBUM_CUSTOM_COVERS] ?: "")
-                .split("|||")
-                .filter { it.contains("==>") }
-                .associate { pair ->
-                    val idx = pair.indexOf("==>")
-                    pair.substring(0, idx) to pair.substring(idx + 3)
-                }.toMutableMap()
-            if (current.remove(bucketName) != null) {
-                preferences[ALBUM_CUSTOM_COVERS] = current.entries.joinToString("|||") { (k, v) -> "$k==>$v" }
-            }
-        }
-    }
-
-    // ── Album Custom Shapes ──
-    // Stored as "bucketName==>shapeId|||..."
-    val albumCustomShapesFlow: Flow<Map<String, String>> = context.dataStore.data
-        .map { preferences ->
-            val str = preferences[ALBUM_CUSTOM_SHAPES] ?: ""
-            if (str.isBlank()) emptyMap()
-            else str.split("|||")
-                .filter { it.contains("==>") }
-                .associate { pair ->
-                    val idx = pair.indexOf("==>")
-                    pair.substring(0, idx) to pair.substring(idx + 3)
-                }
-        }
-
-    suspend fun setAlbumCustomShape(bucketName: String, shapeId: String) {
-        context.dataStore.edit { preferences ->
-            val current = (preferences[ALBUM_CUSTOM_SHAPES] ?: "")
-                .split("|||")
-                .filter { it.contains("==>") }
-                .associate { pair ->
-                    val idx = pair.indexOf("==>")
-                    pair.substring(0, idx) to pair.substring(idx + 3)
-                }.toMutableMap()
-            current[bucketName] = shapeId
-            preferences[ALBUM_CUSTOM_SHAPES] = current.entries.joinToString("|||") { (k, v) -> "$k==>$v" }
-        }
-    }
-
-    suspend fun removeAlbumCustomShape(bucketName: String) {
-        context.dataStore.edit { preferences ->
-            val current = (preferences[ALBUM_CUSTOM_SHAPES] ?: "")
-                .split("|||")
-                .filter { it.contains("==>") }
-                .associate { pair ->
-                    val idx = pair.indexOf("==>")
-                    pair.substring(0, idx) to pair.substring(idx + 3)
-                }.toMutableMap()
-            if (current.remove(bucketName) != null) {
-                preferences[ALBUM_CUSTOM_SHAPES] = current.entries.joinToString("|||") { (k, v) -> "$k==>$v" }
-            }
-        }
-    }
-
-    val showAlbumSizeFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[SHOW_ALBUM_SIZE] ?: true
-        }
-
-    suspend fun updateShowAlbumSize(show: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[SHOW_ALBUM_SIZE] = show
-        }
-    }
-
-
-
-    suspend fun updateStoryMusicMuted(muted: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[STORY_MUSIC_MUTED] = muted
-        }
-    }
-
-    val recentSearchesFlow: Flow<List<String>> = context.dataStore.data
-        .map { preferences ->
-            val str = preferences[RECENT_SEARCHES] ?: ""
-            if (str.isBlank()) emptyList()
-            else str.split("|||")
-        }
-
-    suspend fun addRecentSearch(query: String) {
-        if (query.isBlank()) return
-        context.dataStore.edit { preferences ->
-            val current = (preferences[RECENT_SEARCHES] ?: "").split("|||").filter { it.isNotBlank() }.toMutableList()
-            current.remove(query)
-            current.add(0, query)
-            if (current.size > 5) {
-                current.subList(5, current.size).clear()
-            }
-            preferences[RECENT_SEARCHES] = current.joinToString("|||")
-        }
-    }
-
-    suspend fun removeRecentSearch(query: String) {
-        if (query.isBlank()) return
-        context.dataStore.edit { preferences ->
-            val current = (preferences[RECENT_SEARCHES] ?: "").split("|||").filter { it.isNotBlank() }.toMutableList()
-            current.remove(query)
-            preferences[RECENT_SEARCHES] = current.joinToString("|||")
-        }
-    }
-
-    suspend fun clearRecentSearches() {
-        context.dataStore.edit { preferences ->
-            preferences[RECENT_SEARCHES] = ""
-        }
-    }
-
-    // ── Advanced Theming Updaters ──
     suspend fun updateColorPresetName(name: String) {
         context.dataStore.edit {
             it[COLOR_PRESET_NAME] = name
-            if (name == "dynamic") {
-                it[USE_MATERIAL_YOU] = true
-            } else {
-                it[USE_MATERIAL_YOU] = false
-            }
+            it[USE_MATERIAL_YOU] = (name == "dynamic")
         }
     }
 
     suspend fun migrateThemeDefaultsIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.dataStore.edit { preferences ->
-                val alreadyMigrated = preferences[THEME_DEFAULT_MIGRATED_V210] ?: false
-                if (!alreadyMigrated) {
-                    val currentPreset = preferences[COLOR_PRESET_NAME]
-                    if (currentPreset == null || currentPreset == "default_blue") {
-                        preferences[COLOR_PRESET_NAME] = "dynamic"
-                        preferences[USE_MATERIAL_YOU] = true
-                    }
-                    preferences[THEME_DEFAULT_MIGRATED_V210] = true
+        context.dataStore.edit { preferences ->
+            val alreadyMigrated = preferences[THEME_DEFAULT_MIGRATED_V210] ?: false
+            if (!alreadyMigrated) {
+                val currentPreset = preferences[COLOR_PRESET_NAME]
+                if (currentPreset == null || currentPreset == "default_blue") {
+                    preferences[COLOR_PRESET_NAME] = "dynamic"
+                    preferences[USE_MATERIAL_YOU] = true
                 }
+                preferences[THEME_DEFAULT_MIGRATED_V210] = true
             }
         }
-
     }
 
-    suspend fun updateSecondaryColorOverride(color: Int) {
-        context.dataStore.edit { it[SECONDARY_COLOR_OVERRIDE] = color }
-    }
-
-    suspend fun updateTertiaryColorOverride(color: Int) {
-        context.dataStore.edit { it[TERTIARY_COLOR_OVERRIDE] = color }
-    }
+    suspend fun updateSecondaryColorOverride(color: Int) = setPref(SECONDARY_COLOR_OVERRIDE, color)
+    suspend fun updateTertiaryColorOverride(color: Int) = setPref(TERTIARY_COLOR_OVERRIDE, color)
 
     suspend fun updateContrastPreset(preset: String) {
-        // Also sync the legacy Float key so older codepaths stay compatible
         val level = when (preset) {
             "Reduced" -> -1f
-            "Medium"  -> 0.5f
-            "High"    -> 1f
-            else      -> 0f   // "Default"
+            "Medium" -> 0.5f
+            "High" -> 1f
+            else -> 0f
         }
         context.dataStore.edit {
             it[CONTRAST_PRESET] = preset
@@ -1717,37 +1026,16 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
-    suspend fun updateAnimateThemeTransitions(animate: Boolean) {
-        context.dataStore.edit { it[ANIMATE_THEME_TRANSITIONS] = animate }
-    }
+    suspend fun updateAnimateThemeTransitions(animate: Boolean) = setPref(ANIMATE_THEME_TRANSITIONS, animate)
 
-    val motionStyleFlow: Flow<String> = context.dataStore.data
-        .map { it[MOTION_STYLE] ?: "expressive" }
+    val appLockEnabledFlow: Flow<Boolean> = prefFlow(APP_LOCK_ENABLED, false)
+    suspend fun updateAppLockEnabled(enabled: Boolean) = setPref(APP_LOCK_ENABLED, enabled)
 
-    suspend fun updateMotionStyle(style: String) {
-        context.dataStore.edit { it[MOTION_STYLE] = style }
-    }
+    val appLockBiometricEnabledFlow: Flow<Boolean> = prefFlow(APP_LOCK_BIOMETRIC_ENABLED, true)
+    suspend fun updateAppLockBiometricEnabled(enabled: Boolean) = setPref(APP_LOCK_BIOMETRIC_ENABLED, enabled)
 
-    val appLockEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { it[APP_LOCK_ENABLED] ?: false }
-
-    suspend fun updateAppLockEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[APP_LOCK_ENABLED] = enabled }
-    }
-
-    val appLockBiometricEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { it[APP_LOCK_BIOMETRIC_ENABLED] ?: true }
-
-    suspend fun updateAppLockBiometricEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[APP_LOCK_BIOMETRIC_ENABLED] = enabled }
-    }
-
-    val appLockTimeoutSecondsFlow: Flow<Int> = context.dataStore.data
-        .map { it[APP_LOCK_TIMEOUT_SECONDS] ?: 0 }
-
-    suspend fun updateAppLockTimeoutSeconds(seconds: Int) {
-        context.dataStore.edit { it[APP_LOCK_TIMEOUT_SECONDS] = seconds.coerceAtLeast(0) }
-    }
+    val appLockTimeoutSecondsFlow: Flow<Int> = prefFlow(APP_LOCK_TIMEOUT_SECONDS, 0)
+    suspend fun updateAppLockTimeoutSeconds(seconds: Int) = setPref(APP_LOCK_TIMEOUT_SECONDS, seconds.coerceAtLeast(0))
 
     val defaultStartupTabFlow: Flow<String> = context.dataStore.data
         .map { sanitizeStartupTab(it[DEFAULT_STARTUP_TAB], it[SHOW_VIDEOS_IN_DOCK] ?: false) }
