@@ -2,6 +2,10 @@ package com.inferno.gallery.data
 
 import android.net.FakeUri
 import com.inferno.gallery.ui.GalleryItem
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,10 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.nio.charset.StandardCharsets
 
 class MotionPhotoHelperTest {
 
@@ -27,7 +27,7 @@ class MotionPhotoHelperTest {
 
     private fun createTestItem(file: File, isVideo: Boolean = false): GalleryItem {
         return GalleryItem(
-            id = java.util.UUID.randomUUID().toString(),
+            id = UUID.randomUUID().toString(),
             uri = FakeUri(file.toURI().toString()),
             bucketName = "Camera",
             dateAdded = System.currentTimeMillis() / 1000L,

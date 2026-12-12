@@ -47,7 +47,7 @@ class ScanThermalPacer(
             Log.i(
                 TAG,
                 "[$workerTag] Completed batch of $itemsInCurrentBatch images (Total processed: $totalProcessedInSession). " +
-                        "Pausing ${cooldownMs}ms for hardware cooldown."
+                    "Pausing ${cooldownMs}ms for hardware cooldown."
             )
             itemsInCurrentBatch = 0
 

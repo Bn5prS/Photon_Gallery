@@ -1,41 +1,55 @@
 package com.inferno.gallery
 
 import android.app.Application
-import android.os.Build.VERSION.SDK_INT
+import android.database.CursorWindow
+import androidx.work.BackoffPolicy
+import androidx.work.Configuration
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
-import coil3.gif.AnimatedImageDecoder
-import coil3.gif.GifDecoder
-import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import com.inferno.gallery.crash.CrashHandler
+import com.inferno.gallery.data.MediaStoreThumbnailFetcher
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.ai.AiIndexingSupport
+import com.inferno.gallery.data.ai.FaceRecognitionEngine
+import com.inferno.gallery.data.ai.OcrEngine
+import com.inferno.gallery.data.autoCheckUpdatesFlow
+import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.decoder.RawImageFetcher
+import com.inferno.gallery.workers.AutoCleanTrashWorker
 import com.inferno.gallery.workers.FaceIndexWorker
 import com.inferno.gallery.workers.MediaSyncWorker
 import com.inferno.gallery.workers.OcrIndexWorker
+import com.inferno.gallery.workers.PhotoCleanupIndexWorker
 import com.inferno.gallery.workers.ReverseGeocodeWorker
-import com.inferno.gallery.data.db.DatabaseProvider
-
-import com.inferno.gallery.data.SettingsRepository
-import com.inferno.gallery.data.MediaStoreThumbnailFetcher
+import com.inferno.gallery.workers.UpdateCheckWorker
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okio.Path.Companion.toPath
 
-
-class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
-    override val workManagerConfiguration: androidx.work.Configuration
-        get() = androidx.work.Configuration.Builder()
+class GalleryApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
             .setMinimumLoggingLevel(android.util.Log.INFO)
             .build()
     override fun onCreate() {
         super.onCreate()
         // Increase Android CursorWindow limit to 32MB to prevent window overflow / paging errors on large libraries
         try {
-            val field = android.database.CursorWindow::class.java.getDeclaredField("sCursorWindowSize")
+            val field = CursorWindow::class.java.getDeclaredField("sCursorWindowSize")
             field.isAccessible = true
             field.set(null, 32 * 1024 * 1024)
         } catch (_: Throwable) {
@@ -43,7 +57,7 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
         }
 
         // Install global crash handler — must be first to catch startup crashes
-        com.inferno.gallery.crash.CrashHandler.install(this)
+        CrashHandler.install(this)
 
         // Dismiss & purge old indexing/download notification channels per user request
         try {
@@ -60,45 +74,49 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                 nm.deleteNotificationChannel("model_download_channel")
                 nm.deleteNotificationChannel("face_model_download_channel")
             }
-        } catch (_: Throwable) {}
+        } catch (e: Throwable) { android.util.Log.w("GalleryApplication", "Non-fatal failure", e) }
         // Chain: MediaStore sync → OCR indexing (OCR must wait for sync to populate the DB)
         val syncWorkRequest = OneTimeWorkRequestBuilder<MediaSyncWorker>()
             .setBackoffCriteria(
-                androidx.work.BackoffPolicy.EXPONENTIAL,
-                30, java.util.concurrent.TimeUnit.SECONDS
+                BackoffPolicy.EXPONENTIAL,
+                30, TimeUnit.SECONDS
             )
             .build()
 
         val settingsRepo = SettingsRepository.getInstance(this)
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             // Always run media sync immediately to keep database SSOT fresh
             WorkManager.getInstance(this@GalleryApplication)
-                .enqueueUniqueWork("MediaSyncWorker", androidx.work.ExistingWorkPolicy.KEEP, syncWorkRequest)
+                .enqueueUniqueWork("MediaSyncWorker", ExistingWorkPolicy.KEEP, syncWorkRequest)
+
+            // Keep the first ~1.5s of UI startup free of extra DB scans and WorkManager
+            // bookkeeping; these are all background maintenance tasks.
+            kotlinx.coroutines.delay(1_500)
 
             val db = DatabaseProvider.getDatabase(this@GalleryApplication)
-            val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(this@GalleryApplication)
+            val (aiConfig, galleryExcluded) = AiIndexingSupport.loadScope(this@GalleryApplication)
 
             val ocrEnabled = settingsRepo.ocrIndexingEnabledFlow.first()
-            val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(this@GalleryApplication)
+            val ocrEngine = OcrEngine.getInstance(this@GalleryApplication)
             if (ocrEnabled && ocrEngine.isModelDownloaded() &&
                 (
-                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(db, aiConfig, galleryExcluded) > 0 ||
-                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleOcrLayoutBackfillCount(db, aiConfig, galleryExcluded) > 0
+                    AiIndexingSupport.getEligibleUnindexedOcrCount(db, aiConfig, galleryExcluded) > 0 ||
+                        AiIndexingSupport.getEligibleOcrLayoutBackfillCount(db, aiConfig, galleryExcluded) > 0
                     )
             ) {
-                val ocrConstraints = androidx.work.Constraints.Builder()
+                val ocrConstraints = Constraints.Builder()
                     .setRequiresBatteryNotLow(true)
                     .build()
-                val ocrIndexRequest = androidx.work.OneTimeWorkRequestBuilder<OcrIndexWorker>()
+                val ocrIndexRequest = OneTimeWorkRequestBuilder<OcrIndexWorker>()
                     .setConstraints(ocrConstraints)
                     .build()
                 WorkManager.getInstance(this@GalleryApplication)
-                    .enqueueUniqueWork("OcrIndexWorker", androidx.work.ExistingWorkPolicy.KEEP, ocrIndexRequest)
+                    .enqueueUniqueWork("OcrIndexWorker", ExistingWorkPolicy.KEEP, ocrIndexRequest)
             }
 
             val faceEnabled = settingsRepo.faceRecognitionEnabledFlow.first()
             val autoIndexFaces = settingsRepo.faceAutoIndexFlow.first()
-            val faceEngine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(this@GalleryApplication)
+            val faceEngine = FaceRecognitionEngine.getInstance(this@GalleryApplication)
             if (faceEnabled && autoIndexFaces && faceEngine.isModelDownloaded()) {
                 val prefs = getSharedPreferences("face_scan_meta", android.content.Context.MODE_PRIVATE)
                 val scanVersion = prefs.getInt("scan_version", 1)
@@ -114,89 +132,88 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                     prefs.edit().putInt("scan_version", 3).apply()
                 }
 
-                val unindexedFaces = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(
+                val unindexedFaces = AiIndexingSupport.getEligibleUnindexedFaceCount(
                     db,
                     aiConfig,
                     galleryExcluded
                 ) > 0
                 if (unindexedFaces) {
-                    val faceConstraints = androidx.work.Constraints.Builder()
+                    val faceConstraints = Constraints.Builder()
                         .setRequiresBatteryNotLow(true)
                         .build()
                     val faceRequest = OneTimeWorkRequestBuilder<FaceIndexWorker>()
                         .setConstraints(faceConstraints)
                         .build()
                     WorkManager.getInstance(this@GalleryApplication)
-                        .enqueueUniqueWork("FaceIndexWorker", androidx.work.ExistingWorkPolicy.KEEP, faceRequest)
+                        .enqueueUniqueWork("FaceIndexWorker", ExistingWorkPolicy.KEEP, faceRequest)
                 }
             }
 
             // Periodic sync every 6 hours
-            val syncPeriodicRequest = androidx.work.PeriodicWorkRequestBuilder<MediaSyncWorker>(
-                6, java.util.concurrent.TimeUnit.HOURS
-            ).setInputData(androidx.work.workDataOf(MediaSyncWorker.KEY_FULL to true))
+            val syncPeriodicRequest = PeriodicWorkRequestBuilder<MediaSyncWorker>(
+                6, TimeUnit.HOURS
+            ).setInputData(workDataOf(MediaSyncWorker.KEY_FULL to true))
                 // First run 6 h after install, not immediately on first open
-                .setInitialDelay(6, java.util.concurrent.TimeUnit.HOURS)
+                .setInitialDelay(6, TimeUnit.HOURS)
                 .build()
             // Renamed so existing installs register it once with the full-reconcile flag and
             // the initial delay (KEEP would keep the old request); the old entry is removed.
             WorkManager.getInstance(this@GalleryApplication).cancelUniqueWork("MediaSyncWorkerPeriodic")
             WorkManager.getInstance(this@GalleryApplication).enqueueUniquePeriodicWork(
                 "MediaSyncWorkerPeriodicFull",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.KEEP,
                 syncPeriodicRequest
             )
-            
 
             // Geocode photos to populate Places clusters
-            val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
+            val geocodeRequest = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
             WorkManager.getInstance(this@GalleryApplication)
-                .enqueueUniqueWork("ReverseGeocodeWorker", androidx.work.ExistingWorkPolicy.KEEP, geocodeRequest)
-            
-            val geocodePeriodicRequest = androidx.work.PeriodicWorkRequestBuilder<ReverseGeocodeWorker>(
-                24, java.util.concurrent.TimeUnit.HOURS
+                .enqueueUniqueWork("ReverseGeocodeWorker", ExistingWorkPolicy.KEEP, geocodeRequest)
+
+            val geocodePeriodicRequest = PeriodicWorkRequestBuilder<ReverseGeocodeWorker>(
+                24, TimeUnit.HOURS
             ).build()
             WorkManager.getInstance(this@GalleryApplication).enqueueUniquePeriodicWork(
                 "ReverseGeocodeWorkerPeriodic",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.KEEP,
                 geocodePeriodicRequest
             )
 
             // Offline perceptual hash & sharpness indexing during idle charging (#51)
-            val cleanupConstraints = androidx.work.Constraints.Builder()
+            val cleanupConstraints = Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
                 .setRequiresCharging(true)
                 .build()
-            val cleanupPeriodicRequest = androidx.work.PeriodicWorkRequestBuilder<com.inferno.gallery.workers.PhotoCleanupIndexWorker>(
-                24, java.util.concurrent.TimeUnit.HOURS
+            val cleanupPeriodicRequest = PeriodicWorkRequestBuilder<PhotoCleanupIndexWorker>(
+                24, TimeUnit.HOURS
             ).setConstraints(cleanupConstraints).build()
             WorkManager.getInstance(this@GalleryApplication).enqueueUniquePeriodicWork(
                 "PhotoCleanupIndexWorkerPeriodic",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.KEEP,
                 cleanupPeriodicRequest
             )
 
             val autoCleanEnabled = settingsRepo.autoCleanTrashEnabledFlow.first()
             if (autoCleanEnabled) {
                 val days = settingsRepo.autoCleanTrashDaysFlow.first()
-                val constraints = androidx.work.Constraints.Builder()
+                val constraints = Constraints.Builder()
                     .setRequiresBatteryNotLow(false)
                     .build()
-                val workRequest = androidx.work.PeriodicWorkRequestBuilder<com.inferno.gallery.workers.AutoCleanTrashWorker>(
-                    24, java.util.concurrent.TimeUnit.HOURS
+                val workRequest = PeriodicWorkRequestBuilder<AutoCleanTrashWorker>(
+                    24, TimeUnit.HOURS
                 )
                     .setConstraints(constraints)
                     .build()
                 WorkManager.getInstance(this@GalleryApplication).enqueueUniquePeriodicWork(
                     "AutoCleanTrashWorker",
-                    androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     workRequest
                 )
             }
 
             val autoCheckUpdates = settingsRepo.autoCheckUpdatesFlow.first()
             if (autoCheckUpdates) {
-                com.inferno.gallery.workers.UpdateCheckWorker.schedulePeriodic(this@GalleryApplication)
+                UpdateCheckWorker.schedulePeriodic(this@GalleryApplication)
             }
         }
     }
@@ -210,8 +227,8 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                 add(MediaStoreThumbnailFetcher.Factory(context))
                 add(MediaStoreThumbnailFetcher.AndroidUriFactory(context))
                 // Support camera RAW formats (DNG, CR2, CR3, NEF, ARW, ORF, RAF, RW2)
-                add(com.inferno.gallery.data.decoder.RawImageFetcher.Factory(context))
-                add(com.inferno.gallery.data.decoder.RawImageFetcher.AndroidUriFactory(context))
+                add(RawImageFetcher.Factory(context))
+                add(RawImageFetcher.AndroidUriFactory(context))
                 // Support video frames
                 add(VideoFrameDecoder.Factory())
                 // Support SVGs
@@ -239,7 +256,7 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
         if (level >= TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_UI_HIDDEN) {
             try {
                 SingletonImageLoader.get(this).memoryCache?.clear()
-            } catch (_: Throwable) {}
+            } catch (e: Throwable) { android.util.Log.w("GalleryApplication", "Non-fatal failure", e) }
         }
     }
 }

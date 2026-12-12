@@ -65,7 +65,7 @@ class PhotoCleanupIndexWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-        } catch (_: Throwable) {}
+        } catch (e: Throwable) { android.util.Log.w("PhotoCleanupIndexWorker", "Non-fatal failure", e) }
 
         try {
             val db = DatabaseProvider.getDatabase(applicationContext)
@@ -142,4 +142,3 @@ class PhotoCleanupIndexWorker(
         }
     }
 }
-

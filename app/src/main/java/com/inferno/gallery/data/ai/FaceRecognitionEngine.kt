@@ -1,12 +1,12 @@
 package com.inferno.gallery.data.ai
 
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import android.util.Log
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import java.io.File
 import java.nio.FloatBuffer
 import kotlin.math.sqrt
@@ -17,15 +17,15 @@ class FaceRecognitionEngine(private val context: Context) {
         private const val TAG = "FaceRecognitionEngine"
 
         @Volatile
-        private var INSTANCE: FaceRecognitionEngine? = null
+        private var instance: FaceRecognitionEngine? = null
 
         fun isSupported(): Boolean {
             return Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }
         }
 
         fun getInstance(context: Context): FaceRecognitionEngine {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: FaceRecognitionEngine(context.applicationContext).also { INSTANCE = it }
+            return instance ?: synchronized(this) {
+                instance ?: FaceRecognitionEngine(context.applicationContext).also { instance = it }
             }
         }
 
@@ -101,9 +101,11 @@ class FaceRecognitionEngine(private val context: Context) {
 
     private val modelDirFile = File(context.filesDir, FaceModelRegistry.MODEL_DIR)
     private val sessionLock = Any()
+
     @Volatile
     private var env: OrtEnvironment? = null
     private var faceSession: OrtSession? = null
+
     @Volatile
     private var isLoaded = false
     private var reusablePixels: IntArray? = null
@@ -150,7 +152,7 @@ class FaceRecognitionEngine(private val context: Context) {
         val width = aligned112.width
         val height = aligned112.height
         if (width != FaceNormalizer.CROP_SIZE || height != FaceNormalizer.CROP_SIZE) {
-            Log.w(TAG, "Bitmap must be 112×112, got ${width}×${height}")
+            Log.w(TAG, "Bitmap must be 112×112, got $width×$height")
             return null
         }
 
@@ -220,7 +222,9 @@ class FaceRecognitionEngine(private val context: Context) {
                             else -> null
                         }
                     }
+
                     is FloatArray -> tensorData
+
                     else -> {
                         onnxTensor?.floatBuffer?.let { buf ->
                             val readBuf = buf.asReadOnlyBuffer()

@@ -1,13 +1,11 @@
 package com.inferno.gallery.crash
 
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -38,8 +36,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -58,21 +56,19 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import com.inferno.gallery.R
-import androidx.compose.ui.graphics.vector.ImageVector
-
 
 /**
  * Premium crash screen with:
@@ -91,7 +87,6 @@ fun CrashScreen(
 ) {
     val unknownErrorText = stringResource(R.string.crash_unknown_error)
     val unexpectedErrorText = stringResource(R.string.crash_unexpected_message)
-    // ── Parse crash summary from report ──
     val exceptionType = remember(crashReport, unknownErrorText) {
         crashReport.lines()
             .firstOrNull { it.trimStart().startsWith("Type") }
@@ -108,7 +103,6 @@ fun CrashScreen(
 
     var showFullLog by remember { mutableStateOf(false) }
 
-    // ── Animated broken shape ──
     val infiniteTransition = rememberInfiniteTransition(label = "crash")
     val glitchRotation by infiniteTransition.animateFloat(
         initialValue = -3f,
@@ -158,7 +152,6 @@ fun CrashScreen(
         ) {
             Spacer(Modifier.height(48.dp))
 
-            // ── Broken shape indicator ──
             Box(
                 modifier = Modifier
                     .size(100.dp)
@@ -216,7 +209,6 @@ fun CrashScreen(
 
             Spacer(Modifier.height(28.dp))
 
-            // ── Title ──
             Text(
                 text = stringResource(R.string.crash_title),
                 style = MaterialTheme.typography.headlineMedium.copy(
@@ -239,7 +231,6 @@ fun CrashScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // ── Exception summary card ──
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -295,7 +286,6 @@ fun CrashScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // ── Expandable full crash log ──
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -342,9 +332,9 @@ fun CrashScreen(
                     AnimatedVisibility(
                         visible = showFullLog,
                         enter = fadeIn(spring(stiffness = Spring.StiffnessHigh)) +
-                                expandVertically(spring(stiffness = Spring.StiffnessMedium)),
+                            expandVertically(spring(stiffness = Spring.StiffnessMedium)),
                         exit = fadeOut(spring(stiffness = Spring.StiffnessHigh)) +
-                                shrinkVertically(spring(stiffness = Spring.StiffnessMedium))
+                            shrinkVertically(spring(stiffness = Spring.StiffnessMedium))
                     ) {
                         Column {
                             // Copy button inside the log area
@@ -396,8 +386,6 @@ fun CrashScreen(
             }
 
             Spacer(Modifier.height(28.dp))
-
-            // ── Action Buttons ──
 
             // Primary: Restart App
             Button(

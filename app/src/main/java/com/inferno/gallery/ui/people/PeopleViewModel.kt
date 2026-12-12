@@ -1,26 +1,37 @@
 package com.inferno.gallery.ui.people
 
 import android.app.Application
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.inferno.gallery.data.SettingsRepository
-import com.inferno.gallery.data.ai.FaceClusteringManager
-import com.inferno.gallery.data.db.CoreMediaEntity
-import com.inferno.gallery.data.db.DatabaseProvider
-import com.inferno.gallery.data.db.PersonEntity
-import com.inferno.gallery.data.db.MergeSuggestionWithPersons
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
 import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.inferno.gallery.data.IndexingProgressManager
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.ai.AiIndexingFeature
+import com.inferno.gallery.data.ai.AiIndexingSupport
+import com.inferno.gallery.data.ai.FaceClusteringManager
+import com.inferno.gallery.data.ai.FaceRecognitionEngine
 import com.inferno.gallery.data.ai.FaceScanHelper
 import com.inferno.gallery.data.ai.YuNetFaceDetector
+import com.inferno.gallery.data.db.CoreMediaEntity
+import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.db.MergeSuggestionWithPersons
+import com.inferno.gallery.data.db.PersonEntity
+import com.inferno.gallery.workers.FaceIndexWorker
+import com.inferno.gallery.workers.FaceModelDownloadWorker
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -63,32 +74,32 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     val isFaceModelDownloaded: StateFlow<Boolean> = combine(
         faceModelDownloadWorkInfo,
         flow {
-            val engine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(application)
+            val engine = FaceRecognitionEngine.getInstance(application)
             while (true) {
                 emit(engine.isModelDownloaded())
-                kotlinx.coroutines.delay(3000)
+                delay(3000)
             }
         }
     ) { _, _ ->
-        val engine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(application)
+        val engine = FaceRecognitionEngine.getInstance(application)
         engine.isModelDownloaded()
     }.flowOn(Dispatchers.IO).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(application).isModelDownloaded()
+        initialValue = FaceRecognitionEngine.getInstance(application).isModelDownloaded()
     )
 
     fun startFaceModelDownload() {
-        val request = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.FaceModelDownloadWorker>()
+        val request = OneTimeWorkRequestBuilder<FaceModelDownloadWorker>()
             .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
             )
             .build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(
             "FaceModelDownloadWorker",
-            androidx.work.ExistingWorkPolicy.REPLACE,
+            ExistingWorkPolicy.REPLACE,
             request
         )
     }
@@ -97,22 +108,22 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         WorkManager.getInstance(getApplication()).cancelUniqueWork("FaceModelDownloadWorker")
     }
 
-    val faceProgress = com.inferno.gallery.data.IndexingProgressManager.faceProgress
+    val faceProgress = IndexingProgressManager.faceProgress
 
-    val unindexedFacesCount: StateFlow<Int> = com.inferno.gallery.data.ai.AiIndexingSupport
+    val unindexedFacesCount: StateFlow<Int> = AiIndexingSupport
         .observeEligibleUnindexedCount(
             db = database,
-            feature = com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
+            feature = AiIndexingFeature.FACE_RECOGNITION,
             configFlow = settingsRepository.aiIndexingFolderConfigFlow,
             galleryExcludedFlow = settingsRepository.excludedFoldersFlow
         )
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val totalPhotosCount: StateFlow<Int> = com.inferno.gallery.data.ai.AiIndexingSupport
+    val totalPhotosCount: StateFlow<Int> = AiIndexingSupport
         .observeEligibleTotalCount(
             db = database,
-            feature = com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
+            feature = AiIndexingFeature.FACE_RECOGNITION,
             configFlow = settingsRepository.aiIndexingFolderConfigFlow,
             galleryExcludedFlow = settingsRepository.excludedFoldersFlow
         )
@@ -616,7 +627,7 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startFaceIndexing(forceRescan: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
-            val engine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
+            val engine = FaceRecognitionEngine.getInstance(getApplication())
             if (!engine.isModelDownloaded()) {
                 startFaceModelDownload()
                 return@launch
@@ -624,10 +635,10 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
             if (forceRescan) {
                 faceDao.clearAllFaceStatuses()
             }
-            val request = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.FaceIndexWorker>().build()
+            val request = OneTimeWorkRequestBuilder<FaceIndexWorker>().build()
             WorkManager.getInstance(getApplication()).enqueueUniqueWork(
                 "FaceIndexWorker",
-                androidx.work.ExistingWorkPolicy.REPLACE,
+                ExistingWorkPolicy.REPLACE,
                 request
             )
         }
@@ -645,7 +656,7 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
 
     fun stopFaceIndexing() {
         WorkManager.getInstance(getApplication()).cancelUniqueWork("FaceIndexWorker")
-        com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+        IndexingProgressManager.updateFaceProgress(
             isIndexing = false,
             progress = 0,
             total = 0

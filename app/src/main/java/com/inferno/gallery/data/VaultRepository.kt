@@ -1,8 +1,8 @@
 package com.inferno.gallery.data
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
-import android.content.ContentUris
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
@@ -11,29 +11,39 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
-import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.data.db.CoreMediaEntity
+import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.db.OcrCacheStore
 import com.inferno.gallery.data.db.VaultDao
 import com.inferno.gallery.data.db.VaultMediaEntity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.security.KeyStore
+import java.security.SecureRandom
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.CipherInputStream
-import javax.crypto.CipherOutputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Handles file operations for Private Space:
@@ -45,8 +55,8 @@ class VaultRepository(
     private val context: Context,
     private val vaultDao: VaultDao
 ) {
-    private val hideMutex = kotlinx.coroutines.sync.Mutex()
-    private val previewMutex = kotlinx.coroutines.sync.Mutex()
+    private val hideMutex = Mutex()
+    private val previewMutex = Mutex()
     private val vaultDir: File
         get() = VaultPersistentStorage.getOrCreateVaultDir(context)
 
@@ -195,17 +205,17 @@ class VaultRepository(
     fun clearPreviewCache() {
         try {
             previewCacheDir.listFiles()?.forEach { it.delete() }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("VaultRepository", "Non-fatal failure", e) }
     }
 
     private fun removePreviewFiles(vaultFileName: String) {
         try {
             previewCacheDir.listFiles()?.forEach { file ->
-                if (file.name == vaultFileName || file.name.startsWith("${vaultFileName}.")) {
+                if (file.name == vaultFileName || file.name.startsWith("$vaultFileName.")) {
                     file.delete()
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("VaultRepository", "Non-fatal failure", e) }
     }
 
     /**
@@ -329,7 +339,7 @@ class VaultRepository(
                     db.embeddingStatusDao().deleteStatus(id)
                 }
                 favManager.removeFavorites(mediaIds.map { it.toString() }.toSet())
-                DatabaseProvider.deleteFtsRows(db, mediaIds)
+                OcrCacheStore.deleteFtsRows(db, mediaIds)
             }
         } catch (e: Exception) {
             android.util.Log.e("VaultRepository", "Error cleaning DB tables after hide: ${e.message}", e)
@@ -547,7 +557,7 @@ class VaultRepository(
             try {
                 File(vaultDir, item.entity.vaultFileName).delete()
                 File(legacyVaultDir, item.entity.vaultFileName).delete()
-            } catch (_: Exception) {}
+            } catch (e: Exception) { android.util.Log.w("VaultRepository", "Non-fatal failure", e) }
         }
     }
 
@@ -613,11 +623,11 @@ class VaultRepository(
                             true
                         } ?: false
                     } catch (e: Exception) {
-                        try { context.contentResolver.delete(insertUri, null, null) } catch (_: Exception) {}
+                        try { context.contentResolver.delete(insertUri, null, null) } catch (e: Exception) { android.util.Log.w("VaultRepository", "Non-fatal failure", e) }
                         throw e
                     }
                     if (!wrotePlaintext) {
-                        try { context.contentResolver.delete(insertUri, null, null) } catch (_: Exception) {}
+                        try { context.contentResolver.delete(insertUri, null, null) } catch (e: Exception) { android.util.Log.w("VaultRepository", "Non-fatal failure", e) }
                         continue
                     }
 
@@ -639,7 +649,7 @@ class VaultRepository(
                         val pendingOnly = ContentValues().apply {
                             put(MediaStore.MediaColumns.IS_PENDING, 0)
                         }
-                        try { context.contentResolver.update(insertUri, pendingOnly, null, null) } catch (_: Exception) {}
+                        try { context.contentResolver.update(insertUri, pendingOnly, null, null) } catch (e: Exception) { android.util.Log.w("VaultRepository", "Non-fatal failure", e) }
                     }
 
                     // Resolve actual MediaStore filePath so Room record is immediately complete
@@ -654,21 +664,23 @@ class VaultRepository(
                     try {
                         val newId = ContentUris.parseId(insertUri)
                         val db = DatabaseProvider.getDatabase(context)
-                        db.mediaDao().insertAll(listOf(
-                            CoreMediaEntity(
-                                id = newId,
-                                uriString = insertUri.toString(),
-                                filePath = resolvedFilePath,
-                                bucketName = item.originalBucket,
-                                dateAdded = item.dateAdded, // Original date!
-                                dateModified = item.dateModified,
-                                size = item.size,
-                                name = item.fileName,
-                                mimeType = item.mimeType,
-                                isVideo = item.isVideo,
-                                durationMs = item.durationMs
+                        db.mediaDao().insertAll(
+                            listOf(
+                                CoreMediaEntity(
+                                    id = newId,
+                                    uriString = insertUri.toString(),
+                                    filePath = resolvedFilePath,
+                                    bucketName = item.originalBucket,
+                                    dateAdded = item.dateAdded, // Original date!
+                                    dateModified = item.dateModified,
+                                    size = item.size,
+                                    name = item.fileName,
+                                    mimeType = item.mimeType,
+                                    isVideo = item.isVideo,
+                                    durationMs = item.durationMs
+                                )
                             )
-                        ))
+                        )
                     } catch (dbEx: Exception) {
                         android.util.Log.w("VaultRepository", "Pre-insert Room record failed (sync will fix): ${dbEx.message}")
                     }
@@ -799,15 +811,15 @@ class VaultRepository(
     }
 
     private fun deriveBackupKey(password: String, salt: ByteArray): SecretKey {
-        val spec = javax.crypto.spec.PBEKeySpec(
+        val spec = PBEKeySpec(
             password.toCharArray(),
             salt,
             BACKUP_PBKDF2_ITERATIONS,
             256
         )
-        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         val keyBytes = factory.generateSecret(spec).encoded
-        return javax.crypto.spec.SecretKeySpec(keyBytes, "AES")
+        return SecretKeySpec(keyBytes, "AES")
     }
 
     /**
@@ -819,7 +831,7 @@ class VaultRepository(
         val items = vaultDao.getAll()
         require(items.isNotEmpty()) { "Private Space is empty" }
 
-        val salt = ByteArray(BACKUP_SALT_LEN).apply { java.security.SecureRandom().nextBytes(this) }
+        val salt = ByteArray(BACKUP_SALT_LEN).apply { SecureRandom().nextBytes(this) }
         val backupKey = deriveBackupKey(password, salt)
 
         var exportedCount = 0
@@ -832,34 +844,36 @@ class VaultRepository(
             out.write(BACKUP_MAGIC_V2)
             out.write(salt)
             ChunkedGcmCodec.encryptOutputStream(out, backupKey).use { cipherOut ->
-                java.util.zip.ZipOutputStream(cipherOut).use { zipOut ->
+                ZipOutputStream(cipherOut).use { zipOut ->
                     for (item in items) {
                         val vaultFile = resolveExistingVaultFile(item.vaultFileName)
                         if (!vaultFile.exists()) continue
 
-                        zipOut.putNextEntry(java.util.zip.ZipEntry("media/${item.vaultFileName}"))
+                        zipOut.putNextEntry(ZipEntry("media/${item.vaultFileName}"))
                         copyDecrypted(vaultFile, zipOut)
                         zipOut.closeEntry()
 
-                        manifest.put(org.json.JSONObject().apply {
-                            put("vaultFileName", item.vaultFileName)
-                            put("originalUri", item.originalUri)
-                            put("originalPath", item.originalPath)
-                            put("originalBucket", item.originalBucket)
-                            put("originalRelativePath", item.originalRelativePath)
-                            put("fileName", item.fileName)
-                            put("mimeType", item.mimeType ?: org.json.JSONObject.NULL)
-                            put("isVideo", item.isVideo)
-                            put("durationMs", item.durationMs ?: org.json.JSONObject.NULL)
-                            put("size", item.size)
-                            put("dateAdded", item.dateAdded)
-                            put("dateModified", item.dateModified)
-                            put("dateHidden", item.dateHidden)
-                        })
+                        manifest.put(
+                            org.json.JSONObject().apply {
+                                put("vaultFileName", item.vaultFileName)
+                                put("originalUri", item.originalUri)
+                                put("originalPath", item.originalPath)
+                                put("originalBucket", item.originalBucket)
+                                put("originalRelativePath", item.originalRelativePath)
+                                put("fileName", item.fileName)
+                                put("mimeType", item.mimeType ?: org.json.JSONObject.NULL)
+                                put("isVideo", item.isVideo)
+                                put("durationMs", item.durationMs ?: org.json.JSONObject.NULL)
+                                put("size", item.size)
+                                put("dateAdded", item.dateAdded)
+                                put("dateModified", item.dateModified)
+                                put("dateHidden", item.dateHidden)
+                            }
+                        )
                         exportedCount++
                     }
 
-                    zipOut.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+                    zipOut.putNextEntry(ZipEntry("manifest.json"))
                     zipOut.write(manifest.toString().toByteArray(Charsets.UTF_8))
                     zipOut.closeEntry()
                 }
@@ -922,7 +936,7 @@ class VaultRepository(
 
                 try {
                     cipherInStream.use { cipherIn ->
-                        java.util.zip.ZipInputStream(cipherIn).use { zipIn ->
+                        ZipInputStream(cipherIn).use { zipIn ->
                             val tempCanonical = tempDir.canonicalPath + File.separator
                             var entry = zipIn.nextEntry
                             while (entry != null) {
@@ -943,12 +957,12 @@ class VaultRepository(
                             }
                         }
                     }
-                } catch (e: java.io.IOException) {
-                    if (e.cause is javax.crypto.AEADBadTagException || e is javax.crypto.AEADBadTagException) {
+                } catch (e: IOException) {
+                    if (e.cause is AEADBadTagException || e is AEADBadTagException) {
                         throw IllegalArgumentException("Incorrect backup password or corrupted backup file")
                     }
                     throw e
-                } catch (_: javax.crypto.AEADBadTagException) {
+                } catch (_: AEADBadTagException) {
                     throw IllegalArgumentException("Incorrect backup password or corrupted backup file")
                 }
             }

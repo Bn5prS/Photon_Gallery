@@ -7,7 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
@@ -19,7 +19,6 @@ import androidx.media3.effect.Contrast
 import androidx.media3.effect.Crop
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.Presentation
-import java.nio.ByteBuffer
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.transformer.Composition
@@ -31,22 +30,24 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.inferno.gallery.data.MediaSyncEngine
 import com.inferno.gallery.ui.utils.ImageCacheEvictor
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 enum class FrameExportFormat(
     val label: String,
@@ -291,20 +292,6 @@ object VideoTrimMath {
         val cleanBase = base.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_').ifEmpty { "VID" }
         val suffixBase = if (cleanBase.endsWith("_trimmed")) cleanBase else "${cleanBase}_trimmed"
         return "${suffixBase}_$timestampMs.mp4"
-    }
-
-    fun formatTrimTime(ms: Long): String {
-        val safeMs = ms.coerceAtLeast(0L)
-        val totalSeconds = safeMs / 1000L
-        val hours = totalSeconds / 3600L
-        val minutes = (totalSeconds % 3600L) / 60L
-        val seconds = totalSeconds % 60L
-        val tenths = (safeMs % 1000L) / 100L
-        return if (hours > 0L) {
-            String.format(Locale.US, "%d:%02d:%02d.%d", hours, minutes, seconds, tenths)
-        } else {
-            String.format(Locale.US, "%02d:%02d.%d", minutes, seconds, tenths)
-        }
     }
 
     fun formatSpeedLabel(speed: Float): String {
@@ -586,7 +573,7 @@ object VideoTrimEngine {
         )
     }
 
-    @OptIn(UnstableApi::class)
+    @androidx.annotation.OptIn(UnstableApi::class)
     suspend fun trimVideo(
         context: Context,
         sourceUri: Uri,
@@ -658,7 +645,7 @@ object VideoTrimEngine {
         }
     }
 
-    @OptIn(UnstableApi::class)
+    @androidx.annotation.OptIn(UnstableApi::class)
     private suspend fun runTransformerOnMain(
         context: Context,
         sourceUri: Uri,
@@ -679,7 +666,7 @@ object VideoTrimEngine {
         onProgress: (Float) -> Unit
     ) = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine<Unit> { cont ->
-            var progressJob: kotlinx.coroutines.Job? = null
+            var progressJob: Job? = null
             val transformer = Transformer.Builder(context)
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
@@ -903,12 +890,12 @@ object VideoTrimEngine {
     }
 }
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 private class VolumeGainAudioProcessor(
     private val gain: Float
 ) : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        return if (inputAudioFormat.encoding == androidx.media3.common.C.ENCODING_PCM_16BIT) {
+        return if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) {
             inputAudioFormat
         } else {
             AudioProcessor.AudioFormat.NOT_SET

@@ -4,38 +4,35 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.exifinterface.media.ExifInterface
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.inferno.gallery.R
+import com.inferno.gallery.data.IndexingProgressManager
+import com.inferno.gallery.data.ai.AiIndexingFeature
+import com.inferno.gallery.data.ai.AiIndexingSupport
 import com.inferno.gallery.data.ai.FaceClusteringManager
-import com.inferno.gallery.data.ai.FaceNormalizer
-import com.inferno.gallery.data.ai.FacePoint
 import com.inferno.gallery.data.ai.FaceRecognitionEngine
 import com.inferno.gallery.data.ai.FaceScanHelper
 import com.inferno.gallery.data.ai.YuNetFaceDetector
 import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.db.MediaFaceStatusEntity
+import com.inferno.gallery.workers.utils.ScanThermalPacer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 class FaceIndexWorker(
     appContext: Context,
@@ -100,7 +97,7 @@ class FaceIndexWorker(
         // 1. Ensure engine is supported and model is available
         if (!FaceRecognitionEngine.isSupported()) {
             Log.w(TAG, "Device architecture does not support ONNX Runtime face inference.")
-            com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+            IndexingProgressManager.updateFaceProgress(
                 isIndexing = false,
                 progress = 0,
                 total = 0
@@ -110,21 +107,21 @@ class FaceIndexWorker(
 
         if (!engine.isModelDownloaded()) {
             Log.w(TAG, "Face model is not yet downloaded. Triggering download and deferring indexing.")
-            com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+            IndexingProgressManager.updateFaceProgress(
                 isIndexing = false,
                 progress = 0,
                 total = 0
             )
-            val downloadRequest = androidx.work.OneTimeWorkRequestBuilder<FaceModelDownloadWorker>()
+            val downloadRequest = OneTimeWorkRequestBuilder<FaceModelDownloadWorker>()
                 .setConstraints(
-                    androidx.work.Constraints.Builder()
-                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build()
                 )
                 .build()
-            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+            WorkManager.getInstance(context).enqueueUniqueWork(
                 "FaceModelDownloadWorker",
-                androidx.work.ExistingWorkPolicy.KEEP,
+                ExistingWorkPolicy.KEEP,
                 downloadRequest
             )
             return@withContext Result.failure()
@@ -138,21 +135,21 @@ class FaceIndexWorker(
             engine.loadModel()
 
             // 2. Query strictly non-vault, unindexed media within eligible folders
-            val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(context)
-            val unindexedIds = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceIds(
+            val (aiConfig, galleryExcluded) = AiIndexingSupport.loadScope(context)
+            val unindexedIds = AiIndexingSupport.getEligibleUnindexedFaceIds(
                 database,
                 aiConfig,
                 galleryExcluded
             )
-            totalPhotos = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
+            totalPhotos = AiIndexingSupport.getEligibleTotalCount(
                 database,
-                com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
+                AiIndexingFeature.FACE_RECOGNITION,
                 aiConfig,
                 galleryExcluded
             ).coerceAtLeast(unindexedIds.size)
             if (unindexedIds.isEmpty()) {
                 Log.d(TAG, "All media faces are up to date.")
-                com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+                IndexingProgressManager.updateFaceProgress(
                     isIndexing = false,
                     progress = totalPhotos,
                     total = totalPhotos
@@ -168,7 +165,7 @@ class FaceIndexWorker(
                 totalPhotos
             )
 
-            com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+            IndexingProgressManager.updateFaceProgress(
                 isIndexing = true,
                 progress = alreadyIndexed,
                 total = totalPhotos
@@ -177,7 +174,7 @@ class FaceIndexWorker(
 
             // 3. Initialize YuNet ONNX detector (bundled MIT model, zero Play Services)
             detector = YuNetFaceDetector.getInstance(context).also { it.loadModel() }
-            val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(context, "FaceIndex")
+            val pacer = ScanThermalPacer(context, "FaceIndex")
             var stoppedBySystemOrUser = false
 
             for (batch in unindexedIds.chunked(BATCH_SIZE)) {
@@ -192,9 +189,11 @@ class FaceIndexWorker(
                 val missingIds = batch.filter { it !in foundIds }
                 if (missingIds.isNotEmpty()) {
                     val now = System.currentTimeMillis()
-                    faceDao.insertFaceStatuses(missingIds.map {
-                        com.inferno.gallery.data.db.MediaFaceStatusEntity(mediaId = it, faceCount = 0, scannedAt = now)
-                    })
+                    faceDao.insertFaceStatuses(
+                        missingIds.map {
+                            MediaFaceStatusEntity(mediaId = it, faceCount = 0, scannedAt = now)
+                        }
+                    )
                 }
 
                 for (media in mediaEntities) {
@@ -203,7 +202,7 @@ class FaceIndexWorker(
                         break
                     }
                     if (!aiConfig.isBucketEligible(
-                            com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
+                            AiIndexingFeature.FACE_RECOGNITION,
                             media.bucketName,
                             galleryExcluded
                         )
@@ -236,7 +235,7 @@ class FaceIndexWorker(
                     processedCount++
                     val currentProgress = alreadyIndexed + processedCount
                     val photoName = media.name.ifBlank { media.filePath.substringAfterLast('/') }
-                    com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+                    IndexingProgressManager.updateFaceProgress(
                         isIndexing = true,
                         progress = currentProgress,
                         total = totalPhotos,
@@ -275,13 +274,13 @@ class FaceIndexWorker(
         } finally {
             withContext(NonCancellable) {
                 val scope = runCatching {
-                    com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(context)
+                    AiIndexingSupport.loadScope(context)
                 }.getOrNull()
                 val total = if (scope != null) {
                     runCatching {
-                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
+                        AiIndexingSupport.getEligibleTotalCount(
                             database,
-                            com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
+                            AiIndexingFeature.FACE_RECOGNITION,
                             scope.first,
                             scope.second
                         )
@@ -289,14 +288,14 @@ class FaceIndexWorker(
                 } else totalPhotos
                 val unindexed = if (scope != null) {
                     runCatching {
-                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(
+                        AiIndexingSupport.getEligibleUnindexedFaceCount(
                             database,
                             scope.first,
                             scope.second
                         )
                     }.getOrDefault(0)
                 } else 0
-                com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+                IndexingProgressManager.updateFaceProgress(
                     isIndexing = false,
                     progress = (total - unindexed).coerceAtLeast(0),
                     total = total

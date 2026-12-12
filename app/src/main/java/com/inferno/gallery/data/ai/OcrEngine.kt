@@ -14,7 +14,9 @@ import android.os.Build
 import android.util.Log
 import java.io.File
 import java.nio.FloatBuffer
-import kotlin.math.ceil
+import java.util.Arrays
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 import kotlin.math.min
 
@@ -57,15 +59,15 @@ class OcrEngine private constructor(private val context: Context) {
         private val DET_STD = floatArrayOf(0.229f, 0.224f, 0.225f)
 
         @Volatile
-        private var INSTANCE: OcrEngine? = null
+        private var instance: OcrEngine? = null
 
         fun isSupported(): Boolean {
             return Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }
         }
 
         fun getInstance(context: Context): OcrEngine {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: OcrEngine(context.applicationContext).also { INSTANCE = it }
+            return instance ?: synchronized(this) {
+                instance ?: OcrEngine(context.applicationContext).also { instance = it }
             }
         }
     }
@@ -81,11 +83,12 @@ class OcrEngine private constructor(private val context: Context) {
 
     @Volatile
     private var isLoaded = false
-    private val uiPriorityWaiters = java.util.concurrent.atomic.AtomicInteger(0)
+    private val uiPriorityWaiters = AtomicInteger(0)
     private val highlightCache = android.util.LruCache<String, OcrResult>(12)
 
     private class InFlightOcrCall {
-        val latch = java.util.concurrent.CountDownLatch(1)
+        val latch = CountDownLatch(1)
+
         @Volatile var result: OcrResult? = null
     }
     private val inFlightCalls = HashMap<String, InFlightOcrCall>()
@@ -240,7 +243,7 @@ class OcrEngine private constructor(private val context: Context) {
         recMaxWidth: Int = OcrModelRegistry.REC_MAX_WIDTH
     ): OcrResult? {
         if (!isSupported() || !isModelDownloaded()) return null
-        val cacheKey = "${uri}|${maxDim}|${detLimitSideLen}|${recScoreThreshold}|${recMaxWidth}"
+        val cacheKey = "$uri|$maxDim|$detLimitSideLen|$recScoreThreshold|$recMaxWidth"
         synchronized(highlightCache) {
             highlightCache.get(cacheKey)?.let { return it }
         }
@@ -599,7 +602,7 @@ class OcrEngine private constructor(private val context: Context) {
         val totalFloats = batchSize * sampleStride
         val batchData = reusableRecBatchFloatData?.takeIf { it.size == totalFloats }
             ?: FloatArray(totalFloats).also { reusableRecBatchFloatData = it }
-        java.util.Arrays.fill(batchData, 0f)
+        Arrays.fill(batchData, 0f)
         val validRatios = FloatArray(batchSize)
 
         for ((bIdx, item) in batch.withIndex()) {
@@ -625,16 +628,16 @@ class OcrEngine private constructor(private val context: Context) {
             // Official PP-OCRv5_mobile_rec preprocessing:
             // BGR channel order, (pixel / 255.0 - 0.5) / 0.5 = pixel / 127.5 - 1.0, right zero-padded
             val baseOffset = bIdx * sampleStride
-            val inv127_5 = 1f / 127.5f
+            val inverseScale = 1f / 127.5f
             for (y in 0 until recH) {
                 val srcRow = y * resizedW
                 val dstRow = y * batchW
                 for (x in 0 until resizedW) {
                     val p = pixels[srcRow + x]
                     val d = dstRow + x
-                    batchData[baseOffset + d] = (p and 0xFF) * inv127_5 - 1f
-                    batchData[baseOffset + planeSize + d] = ((p shr 8) and 0xFF) * inv127_5 - 1f
-                    batchData[baseOffset + 2 * planeSize + d] = ((p shr 16) and 0xFF) * inv127_5 - 1f
+                    batchData[baseOffset + d] = (p and 0xFF) * inverseScale - 1f
+                    batchData[baseOffset + planeSize + d] = ((p shr 8) and 0xFF) * inverseScale - 1f
+                    batchData[baseOffset + 2 * planeSize + d] = ((p shr 16) and 0xFF) * inverseScale - 1f
                 }
             }
         }
@@ -721,8 +724,8 @@ class OcrEngine private constructor(private val context: Context) {
 
     private fun closeLocked() {
         isLoaded = false
-        try { detSession?.close() } catch (_: Exception) {}
-        try { recSession?.close() } catch (_: Exception) {}
+        try { detSession?.close() } catch (e: Exception) { android.util.Log.w("OcrEngine", "Non-fatal failure", e) }
+        try { recSession?.close() } catch (e: Exception) { android.util.Log.w("OcrEngine", "Non-fatal failure", e) }
         detSession = null
         recSession = null
         reusableDetPixels = null

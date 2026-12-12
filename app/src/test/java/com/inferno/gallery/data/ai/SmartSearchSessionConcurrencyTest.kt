@@ -1,14 +1,15 @@
 package com.inferno.gallery.data.ai
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * Regression tests for GitHub Issue #58 (FORTIFY: pthread_mutex_lock called on a destroyed mutex
@@ -86,7 +87,7 @@ class SmartSearchSessionConcurrencyTest {
     fun concurrentInferenceUnloadAndForceCloseNeverUseAfterClose() {
         val gate = RefCountedResourceGate<FakeNativeSession>()
         val created = AtomicInteger(0)
-        val allSessions = java.util.Collections.synchronizedList(mutableListOf<FakeNativeSession>())
+        val allSessions = Collections.synchronizedList(mutableListOf<FakeNativeSession>())
         val loader = {
             FakeNativeSession(created.incrementAndGet()).also { allSessions += it }
         }
@@ -106,6 +107,7 @@ class SmartSearchSessionConcurrencyTest {
                             0 -> {
                                 gate.withResource(loader) { session -> session.run() }
                             }
+
                             1 -> {
                                 gate.acquire(loader)
                                 try {
@@ -114,9 +116,11 @@ class SmartSearchSessionConcurrencyTest {
                                     gate.release(closer = { it.close() })
                                 }
                             }
+
                             2 -> {
                                 gate.unloadIfUnused(closer = { it.close() })
                             }
+
                             3 -> {
                                 if (iter % 15 == 0) {
                                     gate.forceClose(closer = { it.close() })

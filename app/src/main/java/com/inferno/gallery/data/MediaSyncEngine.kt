@@ -2,27 +2,33 @@ package com.inferno.gallery.data
 
 import android.content.Context
 import android.media.MediaScannerConnection
-import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.inferno.gallery.data.ai.AiIndexingSupport
 import com.inferno.gallery.data.ai.FaceRecognitionEngine
+import com.inferno.gallery.data.ai.OcrEngine
 import com.inferno.gallery.data.ai.SmartSearchEngine
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.data.db.GalleryDatabase
 import com.inferno.gallery.data.db.PhotoSphereEntity
 import com.inferno.gallery.workers.FaceIndexWorker
+import com.inferno.gallery.workers.MediaSyncWorker
 import com.inferno.gallery.workers.OcrIndexWorker
 import com.inferno.gallery.workers.ReverseGeocodeWorker
 import com.inferno.gallery.workers.SmartSearchIndexWorker
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -45,23 +51,26 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
     private val database: GalleryDatabase = DatabaseProvider.getDatabase(appContext)
     private val mediaRepository: LocalMediaRepository = LocalMediaRepository(appContext.contentResolver, appContext.packageName)
     private val settingsRepo: SettingsRepository = SettingsRepository.getInstance(appContext)
+
     // Two lanes: the fast sync never waits behind a full reconcile (which can take
     // 30 s or more on a large library); a catch-up pass after each full sync covers overlap.
     private val fullMutex = Mutex()
     private val deltaMutex = Mutex()
+
     @Volatile private var lastFullGenBefore = 0L
 
     companion object {
         private const val TAG = "MediaSyncEngine"
+
         /** Set by the fast first-run import, which skips reading EXIF dates; cleared by the next full sync. */
         const val KEY_EXIF_PENDING = "exif_dates_pending"
 
         @Volatile
-        private var INSTANCE: MediaSyncEngine? = null
+        private var instance: MediaSyncEngine? = null
 
         fun getInstance(context: Context): MediaSyncEngine {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: MediaSyncEngine(context.applicationContext).also { INSTANCE = it }
+            return instance ?: synchronized(this) {
+                instance ?: MediaSyncEngine(context.applicationContext).also { instance = it }
             }
         }
 
@@ -88,7 +97,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val result = fullSync(forceFullSync)
         try {
             syncDelta(fallbackToFull = false, sinceOverride = lastFullGenBefore.takeIf { it > 0 })
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Follow-up fast sync failed: ${e.message}")
@@ -105,8 +114,10 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val showHidden = settingsRepo.showHiddenAlbumsFlow.first()
                 // Only changed rows come back here, so there are no unchanged dates to reuse.
                 return mediaRepository.getImagesListForSync(null, generation, showHiddenAlbums = showHidden).map {
-                    DeltaRow(it.id, it.uri.toString(), it.path, it.bucketName, it.dateAdded,
-                        it.dateModified, it.size, it.name, it.isVideo, it.durationMs)
+                    DeltaRow(
+                        it.id, it.uri.toString(), it.path, it.bucketName, it.dateAdded,
+                        it.dateModified, it.size, it.name, it.isVideo, it.durationMs
+                    )
                 }
             }
 
@@ -135,7 +146,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
             }
         },
         files = object : DeltaFiles {
-            private val noMediaCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+            private val noMediaCache = ConcurrentHashMap<String, Boolean>()
             override fun exists(path: String): Boolean = File(path).exists()
             override fun hiddenByNoMedia(path: String): Boolean {
                 noMediaCache.clear() // a .nomedia file may have been added since the last run
@@ -210,8 +221,8 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         WorkManager.getInstance(appContext).enqueueUniqueWork(
             "MediaSyncFullAfterImport",
             ExistingWorkPolicy.KEEP,
-            OneTimeWorkRequestBuilder<com.inferno.gallery.workers.MediaSyncWorker>()
-                .setInputData(androidx.work.workDataOf(com.inferno.gallery.workers.MediaSyncWorker.KEY_FULL to true))
+            OneTimeWorkRequestBuilder<MediaSyncWorker>()
+                .setInputData(workDataOf(MediaSyncWorker.KEY_FULL to true))
                 .build()
         )
         return DeltaPlan(entities, emptyList(), entities.size)
@@ -225,13 +236,12 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val isDateFallbackMigrated = prefs.getBoolean("date_fallback_migrated_v2", false)
                 val lastGeneration = if (!isDateFallbackMigrated || forceFullSync) 0L else prefs.getLong("last_generation", 0L)
 
-                database.mediaDao().normalizeExternalPrimaryUris()
+                ExternalUriMigration.runIfNeeded(appContext, database.mediaDao())
 
                 val dbList = database.mediaDao().getAllMedia()
                 val dbMap = dbList.associateBy { it.id }
                 val dbPathToItem = dbList.filter { it.filePath.isNotBlank() }.associateBy { it.filePath }
 
-                // ── 1. Detect dead items on filesystem (non-Trash) & .nomedia hidden items ──
                 val deadIds = mutableListOf<Long>()
                 val deadPaths = mutableListOf<String>()
                 val foldersToCheck = mutableSetOf<File>()
@@ -257,7 +267,6 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     }
                 }
 
-                // ── 2. Check for renamed/modified files in affected folders only ──
                 if (foldersToCheck.isNotEmpty()) {
                     for (folder in foldersToCheck) {
                         if (!folder.exists() || !folder.isDirectory) continue
@@ -279,14 +288,12 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     }
                 }
 
-                // ── 4. Rescan dead and new paths through Android MediaScanner ──
                 val allPathsToScan = (deadPaths + newOrModifiedPaths).distinct()
                 if (allPathsToScan.isNotEmpty()) {
                     Log.d(TAG, "Notifying MediaScanner of ${allPathsToScan.size} paths (${deadPaths.size} dead, ${newOrModifiedPaths.size} new/modified)")
                     scanFilesAsync(allPathsToScan)
                 }
 
-                // ── 5. Query MediaStore ──
                 val effectiveGen = if (forceFullSync || prefs.getBoolean(KEY_EXIF_PENDING, false) || deadPaths.isNotEmpty() || newOrModifiedPaths.isNotEmpty()) null else (if (lastGeneration > 0) lastGeneration else null)
                 // Read the generation BEFORE the queries (see where it is saved at the end).
                 val genBeforeQuery = try { MediaStore.getGeneration(appContext, MediaStore.VOLUME_EXTERNAL) } catch (_: Exception) { 0L }
@@ -464,7 +471,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     val file = if (dbItem.filePath.isNotBlank()) File(dbItem.filePath) else null
                     val fileExists = file != null && file.exists()
                     val isHiddenByNoMedia = !showHiddenAlbums && dbItem.filePath.isNotBlank() &&
-                            NoMediaUtils.isPathHiddenByNoMedia(dbItem.filePath, noMediaCache)
+                        NoMediaUtils.isPathHiddenByNoMedia(dbItem.filePath, noMediaCache)
                     val shouldDelete = isMissingFromMediaStore || !fileExists || isHiddenByNoMedia || isHiddenVault
 
                     if (shouldDelete) {
@@ -525,13 +532,13 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
     /** AI indexing, geocoding and photo-sphere jobs after new photos (shared by full and fast sync). */
     private suspend fun scheduleIndexing(newPhotosCount: Int) {
         // AI Indexing & background workers (respect per-feature AI folder policy)
-        val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(appContext)
+        val (aiConfig, galleryExcluded) = AiIndexingSupport.loadScope(appContext)
 
         val autoIndexSmartEnabled = settingsRepo.smartSearchAutoIndexFlow.first()
         val smartSearchEngine = SmartSearchEngine.getInstance(appContext)
         // Count unindexed items only when this feature would actually use the count
         if (autoIndexSmartEnabled && newPhotosCount > 0 && smartSearchEngine.isModelDownloaded() &&
-            com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(database, aiConfig, galleryExcluded) > 0
+            AiIndexingSupport.getEligibleUnindexedSmartCount(database, aiConfig, galleryExcluded) > 0
         ) {
             val indexRequest = OneTimeWorkRequestBuilder<SmartSearchIndexWorker>().build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
@@ -545,9 +552,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val autoIndexFacesEnabled = settingsRepo.faceAutoIndexFlow.first()
         val faceEngine = FaceRecognitionEngine.getInstance(appContext)
         if (faceRecognitionEnabled && autoIndexFacesEnabled && faceEngine.isModelDownloaded() &&
-            com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(database, aiConfig, galleryExcluded) > 0
+            AiIndexingSupport.getEligibleUnindexedFaceCount(database, aiConfig, galleryExcluded) > 0
         ) {
-            val constraints = androidx.work.Constraints.Builder()
+            val constraints = Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
                 .build()
             val faceIndexRequest = OneTimeWorkRequestBuilder<FaceIndexWorker>()
@@ -561,11 +568,11 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         }
 
         val ocrEnabled = settingsRepo.ocrIndexingEnabledFlow.first()
-        val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(appContext)
+        val ocrEngine = OcrEngine.getInstance(appContext)
         if (ocrEnabled && ocrEngine.isModelDownloaded() && newPhotosCount > 0 &&
-            com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(database, aiConfig, galleryExcluded) > 0
+            AiIndexingSupport.getEligibleUnindexedOcrCount(database, aiConfig, galleryExcluded) > 0
         ) {
-            val constraints = androidx.work.Constraints.Builder()
+            val constraints = Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
                 .build()
             val ocrIndexRequest = OneTimeWorkRequestBuilder<OcrIndexWorker>()
@@ -587,7 +594,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
             )
 
             // Background photo sphere classification so refresh is instantaneous
-            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val sphereCandidates = database.mediaDao().getUncheckedSphereCandidates()
                     if (sphereCandidates.isNotEmpty()) {
@@ -623,4 +630,3 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         }
     }
 }
-

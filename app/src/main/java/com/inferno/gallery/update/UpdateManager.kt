@@ -9,6 +9,9 @@ import com.inferno.gallery.BuildConfig
 import com.inferno.gallery.R
 import com.inferno.gallery.data.network.UpdateChecker
 import com.inferno.gallery.data.network.UpdateInfo
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,9 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
-import java.io.FileOutputStream
-import java.util.concurrent.TimeUnit
 
 sealed class UpdateState {
     data object Idle : UpdateState()

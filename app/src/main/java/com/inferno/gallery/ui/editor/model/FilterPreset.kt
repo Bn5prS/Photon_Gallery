@@ -1,7 +1,7 @@
 package com.inferno.gallery.ui.editor.model
 
-import androidx.compose.ui.graphics.ColorMatrix
 import android.graphics.ColorMatrix as AndroidColorMatrix
+import androidx.compose.ui.graphics.ColorMatrix
 
 /**
  * 14 signature photo filters with precise 4x5 ColorMatrix transformations.
@@ -33,7 +33,7 @@ enum class FilterPreset(
             0.92f, 0.07f, 0.01f, 0f, 8f,
             0.02f, 0.97f, 0.01f, 0f, 8f,
             0.02f, 0.07f, 0.91f, 0f, 8f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -44,7 +44,7 @@ enum class FilterPreset(
             1.08f, 0.02f, 0.00f, 0f, 22f,
             0.00f, 1.02f, 0.00f, 0f, 14f,
             0.00f, 0.00f, 0.88f, 0f, 2f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -55,7 +55,7 @@ enum class FilterPreset(
             1.18f, 0.02f, 0.00f, 0f, -10f,
             0.02f, 1.12f, 0.00f, 0f, -15f,
             0.00f, 0.02f, 0.92f, 0f, -25f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -66,7 +66,7 @@ enum class FilterPreset(
             0.96f, 0.02f, 0.02f, 0f, -5f,
             0.00f, 1.12f, 0.02f, 0f, 0f,
             0.02f, 0.04f, 1.16f, 0f, 6f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -77,7 +77,7 @@ enum class FilterPreset(
             1.06f, 0.06f, 0.00f, 0f, 18f,
             0.04f, 0.92f, 0.02f, 0f, 16f,
             0.00f, 0.04f, 0.82f, 0f, 18f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -88,7 +88,7 @@ enum class FilterPreset(
             1.14f, 0.04f, 0.00f, 0f, 14f,
             0.04f, 0.98f, 0.00f, 0f, 4f,
             0.00f, 0.02f, 0.86f, 0f, -4f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -99,7 +99,7 @@ enum class FilterPreset(
             1.02f, 0.01f, 0.00f, 0f, -2f,
             0.00f, 1.06f, 0.02f, 0f, 2f,
             0.01f, 0.02f, 1.12f, 0f, 6f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -110,7 +110,7 @@ enum class FilterPreset(
             1.16f, 0.00f, 0.00f, 0f, -18f,
             0.00f, 1.14f, 0.02f, 0f, -14f,
             0.02f, 0.02f, 1.22f, 0f, -2f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -121,7 +121,7 @@ enum class FilterPreset(
             1.04f, 0.02f, 0.02f, 0f, 16f,
             0.02f, 0.98f, 0.02f, 0f, 6f,
             0.04f, 0.02f, 0.94f, 0f, 10f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -132,7 +132,7 @@ enum class FilterPreset(
             1.28f, -0.04f, -0.04f, 0f, -16f,
             -0.04f, 1.28f, -0.04f, 0f, -16f,
             -0.04f, -0.04f, 1.28f, 0f, -16f,
-            0f,     0f,     0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -143,7 +143,7 @@ enum class FilterPreset(
             0.90f, 0.06f, 0.02f, 0f, 22f,
             0.02f, 0.92f, 0.02f, 0f, 22f,
             0.02f, 0.06f, 0.94f, 0f, 24f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -154,7 +154,7 @@ enum class FilterPreset(
             0.287f, 0.965f, 0.098f, 0f, -24f,
             0.287f, 0.965f, 0.098f, 0f, -24f,
             0.287f, 0.965f, 0.098f, 0f, -24f,
-            0f,     0f,     0f,     1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     ),
 
@@ -165,7 +165,7 @@ enum class FilterPreset(
             0.35f, 0.65f, 0.12f, 0f, -32f,
             0.35f, 0.65f, 0.12f, 0f, -32f,
             0.35f, 0.65f, 0.12f, 0f, -32f,
-            0f,    0f,    0f,    1f, 0f
+            0f, 0f, 0f, 1f, 0f
         )
     );
 

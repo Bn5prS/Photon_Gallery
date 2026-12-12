@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -63,7 +63,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.editor.markup.MarkupPalette
 import com.inferno.gallery.ui.editor.markup.MarkupState
@@ -506,7 +505,7 @@ private fun ActiveDrawingModeView(
                 Color(0xFF1E88E5), // Blue
                 Color(0xFFFFD600), // Yellow
                 Color(0xFFFB8C00), // Orange
-                Color(0xFF8E24AA)  // Purple
+                Color(0xFF8E24AA) // Purple
             )
         }
 
@@ -989,7 +988,7 @@ fun StrokeWidthCapsuleSlider(
             shape = CircleShape,
             color = activeColor,
             shadowElevation = 4.dp,
-            border = androidx.compose.foundation.BorderStroke(
+            border = BorderStroke(
                 width = 2.dp,
                 color = Color.White.copy(alpha = 0.95f)
             ),

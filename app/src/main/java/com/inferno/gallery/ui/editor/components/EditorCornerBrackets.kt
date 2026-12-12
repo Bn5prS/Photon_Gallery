@@ -116,7 +116,6 @@ fun EditorCornerBrackets(
                     val pt = if (currentPhotoHeight > 0f) currentPhotoTop else (activeFrame.top - currentCropRect.top * ph)
 
                     if (handle != CornerHandle.INSIDE) {
-                        // ── CORNER OR EDGE HANDLE DRAGGING ────────────────────────
                         activeHandle = handle
                         isInteracting = true
                         currentOnDragHandleStateChange(true)
@@ -151,9 +150,7 @@ fun EditorCornerBrackets(
                         activeHandle = CornerHandle.NONE
                         isInteracting = false
                         currentOnDragHandleStateChange(false)
-
                     } else {
-                        // ── PHOTO PAN (1-FINGER) & PINCH-TO-ZOOM (2-FINGER) ANYWHERE ON CANVAS ──
                         activeHandle = CornerHandle.INSIDE
                         isInteracting = true
                         currentOnPhotoPanZoomStateChange(true)
@@ -386,4 +383,3 @@ private fun DrawScope.drawCornerLBracket(
         cap = StrokeCap.Square
     )
 }
-

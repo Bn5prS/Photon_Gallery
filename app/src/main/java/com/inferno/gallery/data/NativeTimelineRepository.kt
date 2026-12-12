@@ -11,11 +11,13 @@ import com.inferno.gallery.ui.GalleryViewModel
 import com.inferno.gallery.ui.SortOrder
 import com.inferno.gallery.ui.TimelineGroupBy
 import com.inferno.gallery.ui.ViewMode
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -116,7 +118,7 @@ class NativeTimelineRepository(
         val isLoaded: Boolean = false
     )
 
-    private val bucketCache = java.util.concurrent.ConcurrentHashMap<String, List<NativeTimelineItem>>()
+    private val bucketCache = ConcurrentHashMap<String, List<NativeTimelineItem>>()
     private fun cacheKey(bucket: String?): String = bucket ?: "__ALL_PHOTOS__"
 
     fun getCachedItems(bucket: String?): List<NativeTimelineItem> {
@@ -137,11 +139,17 @@ class NativeTimelineRepository(
 
     private var reloadJob: Job? = null
 
+    private var invalidationDebounceJob: Job? = null
+
     private val invalidationObserver = object : InvalidationTracker.Observer("core_media", "vault_media") {
         override fun onInvalidated(tables: Set<String>) {
-            reloadJob?.cancel()
-            reloadJob = scope.launch(ioDispatcher) {
-                reload()
+            // A sync writes many rows in a burst; collapse the whole burst into one reload
+            // instead of re-querying the full timeline for every change notification.
+            invalidationDebounceJob?.cancel()
+            invalidationDebounceJob = scope.launch(ioDispatcher) {
+                delay(250)
+                reloadJob?.cancel()
+                reloadJob = scope.launch(ioDispatcher) { reload() }
             }
         }
     }
@@ -219,7 +227,8 @@ class NativeTimelineRepository(
             _favIds.value == favIds &&
             _ftsIds.value == ftsIds &&
             _smartIds.value == smartIds &&
-            _albumMediaFilter.value == albumMediaFilter) {
+            _albumMediaFilter.value == albumMediaFilter
+        ) {
             return
         }
         if (_filterIndex.value != filterIndex ||
@@ -228,7 +237,8 @@ class NativeTimelineRepository(
             _groupBy.value != groupBy ||
             _excludedFolders.value != excluded ||
             _excludedPathRules.value != excludedPaths ||
-            _albumMediaFilter.value != albumMediaFilter) {
+            _albumMediaFilter.value != albumMediaFilter
+        ) {
             bucketCache.clear()
         }
         _currentBucket.value = bucket
@@ -362,12 +372,14 @@ class NativeTimelineRepository(
         )
         val whereClause = MediaQueryBuilder.buildWhereClause(qc)
         val orderClause = MediaQueryBuilder.buildOrderClause(sortOrder.name, bucket, smartIds)
-        val isDateSort = (sortOrder == SortOrder.NewToOld ||
-                         sortOrder == SortOrder.OldToNew ||
-                         sortOrder == SortOrder.DateModifiedNewToOld ||
-                         sortOrder == SortOrder.DateModifiedOldToNew) && 
-                         (viewMode == ViewMode.Grouped) &&
-                         !BucketNames.isFlatGridBucket(bucket)
+        val isDateSort = (
+            sortOrder == SortOrder.NewToOld ||
+                sortOrder == SortOrder.OldToNew ||
+                sortOrder == SortOrder.DateModifiedNewToOld ||
+                sortOrder == SortOrder.DateModifiedOldToNew
+            ) &&
+            (viewMode == ViewMode.Grouped) &&
+            !BucketNames.isFlatGridBucket(bucket)
 
         val sql = "SELECT cm.id, cm.filePath, cm.uriString, cm.dateAdded, cm.dateModified, cm.isVideo, cm.durationMs, cm.bucketName, cm.size FROM core_media cm $whereClause $orderClause"
 
@@ -485,7 +497,7 @@ class NativeTimelineRepository(
     fun close() {
         try {
             database?.invalidationTracker?.removeObserver(invalidationObserver)
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("NativeTimelineRepository", "Non-fatal failure", e) }
     }
 
     companion object {
@@ -498,10 +510,12 @@ class NativeTimelineRepository(
         ): List<NativeTimelineItem> {
             if (stubs.isEmpty()) return emptyList()
 
-            val isDateSort = (sortOrder == SortOrder.NewToOld ||
-                             sortOrder == SortOrder.OldToNew ||
-                             sortOrder == SortOrder.DateModifiedNewToOld ||
-                             sortOrder == SortOrder.DateModifiedOldToNew) && (viewMode == ViewMode.Grouped)
+            val isDateSort = (
+                sortOrder == SortOrder.NewToOld ||
+                    sortOrder == SortOrder.OldToNew ||
+                    sortOrder == SortOrder.DateModifiedNewToOld ||
+                    sortOrder == SortOrder.DateModifiedOldToNew
+                ) && (viewMode == ViewMode.Grouped)
 
             val estimatedCapacity = if (isDateSort) stubs.size + (stubs.size shr 4).coerceAtLeast(32) else stubs.size
             val timeline = ArrayList<NativeTimelineItem>(estimatedCapacity)

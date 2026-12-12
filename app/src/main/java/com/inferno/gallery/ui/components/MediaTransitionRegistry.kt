@@ -5,7 +5,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Lightweight window-coordinate registry bridging grid thumbnails ([NativePhotonGrid],
- * [PhotonGrid], Search, PersonDetailScreen) with Compose [DetailScreen] for pixel-accurate
+ * [NativePhotonGrid], Search, PersonDetailScreen) with Compose [DetailScreen] for pixel-accurate
  * container-transform open/close animations.
  *
  * Uses a LIFO resolver stack so nested screens (such as opening a Person detail screen over the

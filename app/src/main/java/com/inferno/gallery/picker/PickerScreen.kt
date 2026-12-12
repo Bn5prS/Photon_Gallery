@@ -1,8 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 
 package com.inferno.gallery.picker
-
-import androidx.compose.ui.res.stringResource
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,12 +30,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ElevatedButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -61,26 +59,24 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.inferno.gallery.R
+import com.inferno.gallery.data.ExcludedFolderMatcher
+import com.inferno.gallery.data.ExcludedPathRule
 import com.inferno.gallery.data.LocalMediaRepository
 import com.inferno.gallery.data.MediaUriUtils
 import com.inferno.gallery.data.SettingsRepository
-import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.ui.components.PhotonAsyncImage
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.ShapeExtraSmall
 import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeSmall
+import com.inferno.gallery.ui.utils.formatMediaDuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 data class PickerMediaItem(
     val id: Long,
@@ -99,14 +95,14 @@ internal fun filterPickerMediaItems(
     excludedFolders: Set<String>,
     vaultOriginalUris: Set<String>,
     vaultOriginalPaths: Set<String>,
-    excludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
+    excludedPaths: List<ExcludedPathRule> = emptyList()
 ): List<PickerMediaItem> {
     val isVideoOnly = mimeType.startsWith("video/", ignoreCase = true)
     val isImageOnly = mimeType.startsWith("image/", ignoreCase = true)
     return items.filter { item ->
         if (item.bucketName == "Trash") return@filter false
         if (item.bucketName in excludedFolders) return@filter false
-        if (com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(item.path, excludedPaths)) return@filter false
+        if (ExcludedFolderMatcher.matchesFilePath(item.path, excludedPaths)) return@filter false
         val uriStr = item.uri.toString()
         val normUri = MediaUriUtils.normalizeUriString(uriStr)
         if (uriStr in vaultOriginalUris || normUri in vaultOriginalUris) return@filter false
@@ -448,15 +444,13 @@ private fun PickerGridTile(
             .then(borderModifier)
             .clickable(onClick = onClick)
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(item.uri)
-                .size(384, 384)
-                .crossfade(false)
-                .build(),
+        PhotonAsyncImage(
+            data = item.uri,
             contentDescription = item.name,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            width = 384,
+            height = 384,
         )
 
         // Selected tint overlay
@@ -490,7 +484,7 @@ private fun PickerGridTile(
                     )
                     if (item.durationMs != null && item.durationMs > 0L) {
                         Text(
-                            text = formatDuration(item.durationMs),
+                            text = formatMediaDuration(item.durationMs),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -535,11 +529,4 @@ private fun PickerGridTile(
             }
         }
     }
-}
-
-private fun formatDuration(ms: Long): String {
-    val totalSeconds = ms / 1000
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format(Locale.US, "%d:%02d", minutes, seconds)
 }

@@ -145,4 +145,3 @@ class CropGeometryHelperTest {
         assertEquals(1.0f, pixelRatio, 0.01f)
     }
 }
-

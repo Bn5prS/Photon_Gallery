@@ -3,7 +3,10 @@ package com.inferno.gallery.data
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.inferno.gallery.R
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 
 enum class SearchMediaTypeFilter(val label: String, @param:StringRes val labelRes: Int) {
@@ -38,8 +41,11 @@ enum class SearchDatePreset(val label: String, @param:StringRes val labelRes: In
                 cal.set(Calendar.MILLISECOND, 0)
                 (cal.timeInMillis / 1000L) to nowEpochSec
             }
+
             LAST_7_DAYS -> (nowEpochSec - 7L * 86_400L).coerceAtLeast(0L) to nowEpochSec
+
             LAST_30_DAYS -> (nowEpochSec - 30L * 86_400L).coerceAtLeast(0L) to nowEpochSec
+
             THIS_YEAR -> {
                 cal.set(Calendar.MONTH, Calendar.JANUARY)
                 cal.set(Calendar.DAY_OF_MONTH, 1)
@@ -49,6 +55,7 @@ enum class SearchDatePreset(val label: String, @param:StringRes val labelRes: In
                 cal.set(Calendar.MILLISECOND, 0)
                 (cal.timeInMillis / 1000L) to nowEpochSec
             }
+
             LAST_YEAR -> {
                 val prevYear = cal.get(Calendar.YEAR) - 1
                 val startCal = Calendar.getInstance(timeZone).apply {
@@ -159,17 +166,18 @@ object SearchFilterQueryBuilder {
     }
 
     fun formatUtcPickerRangeLabel(startUtcMs: Long, endUtcMs: Long): String {
-        val fmt = java.text.SimpleDateFormat("MMM d, yy", java.util.Locale.getDefault()).apply {
+        val fmt = SimpleDateFormat("MMM d, yy", Locale.getDefault()).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
         return if (startUtcMs == endUtcMs) {
-            fmt.format(java.util.Date(startUtcMs))
+            fmt.format(Date(startUtcMs))
         } else {
-            "${fmt.format(java.util.Date(startUtcMs))} – ${fmt.format(java.util.Date(endUtcMs))}"
+            "${fmt.format(Date(startUtcMs))} – ${fmt.format(Date(endUtcMs))}"
         }
     }
 
     private const val SQL_IN_CHUNK_SIZE = 400
+
     // Keep total '?' host parameters safely below SQLite's SQLITE_MAX_VARIABLE_NUMBER (999).
     private const val MAX_BIND_PARAMS = 900
 
@@ -277,8 +285,11 @@ object SearchFilterQueryBuilder {
         // 4. Media Type
         when (filters.mediaType) {
             SearchMediaTypeFilter.ALL -> Unit
+
             SearchMediaTypeFilter.PHOTOS -> conditions.add("cm.isVideo = 0")
+
             SearchMediaTypeFilter.VIDEOS -> conditions.add("cm.isVideo = 1")
+
             SearchMediaTypeFilter.MOTION_PHOTOS -> {
                 conditions.add("cm.isVideo = 0")
                 conditions.add(
@@ -287,9 +298,11 @@ object SearchFilterQueryBuilder {
                 )
                 conditions.add("LOWER(cm.bucketName) NOT IN ('screenshots', 'screenshot')")
             }
+
             SearchMediaTypeFilter.SCREENSHOTS -> {
                 conditions.add("(LOWER(cm.bucketName) IN ('screenshots', 'screenshot') OR LOWER(cm.filePath) LIKE '%/screenshots/%')")
             }
+
             SearchMediaTypeFilter.RAW -> {
                 conditions.add(
                     "(LOWER(COALESCE(cm.mimeType, '')) LIKE '%raw%' OR LOWER(COALESCE(cm.mimeType, '')) LIKE '%dng%' " +
@@ -297,6 +310,7 @@ object SearchFilterQueryBuilder {
                         "OR LOWER(cm.name) LIKE '%.nef' OR LOWER(cm.name) LIKE '%.arw' OR LOWER(cm.name) LIKE '%.orf' OR LOWER(cm.name) LIKE '%.raf')"
                 )
             }
+
             SearchMediaTypeFilter.FAVORITES -> {
                 appendNumericIdInCondition(
                     conditions = conditions,

@@ -26,10 +26,13 @@ data class DeltaRow(
 interface DeltaSource {
     /** MediaStore.getGeneration for the external volume. */
     fun currentGeneration(): Long
+
     /** Rows added or modified after [generation] (trashed rows included, bucket "Trash"). */
     suspend fun changedSince(generation: Long): List<DeltaRow>
+
     /** All image/video ids in MediaStore, trashed included. */
     suspend fun allIds(): Set<Long>
+
     /** Trashed ids, including rows whose MEDIA_TYPE the OEM reset to 0. */
     suspend fun trashedIds(): Set<Long>
 }
@@ -44,8 +47,10 @@ interface DeltaStore {
 
 interface DeltaFiles {
     fun exists(path: String): Boolean
+
     /** Hidden by a .nomedia file or a dot-folder. Only called when hidden albums are not shown. */
     fun hiddenByNoMedia(path: String): Boolean
+
     /** Hidden parent directory (ignores `.trashed-*` filename prefix). */
     fun dirHiddenByNoMedia(path: String): Boolean = hiddenByNoMedia(path)
 }

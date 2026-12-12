@@ -33,4 +33,3 @@ sealed class NativeTimelineItem {
         override val key: String get() = id
     }
 }
-

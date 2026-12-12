@@ -6,6 +6,48 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.androidx.baselineprofile)
+}
+
+val ktlintCli = configurations.create("ktlintCli")
+
+dependencies {
+    ktlintCli("com.pinterest.ktlint:ktlint-cli:1.8.0:all")
+}
+
+val ktlintSourcePatterns = listOf(
+    "src/main/java/**/*.kt",
+    "src/test/java/**/*.kt",
+    "../benchmark/src/main/java/**/*.kt"
+)
+
+tasks.register<JavaExec>("ktlintCheck") {
+    group = "verification"
+    description = "Check Kotlin sources with ktlint."
+    classpath = ktlintCli
+    mainClass.set("com.pinterest.ktlint.Main")
+    workingDir = projectDir
+    args(ktlintSourcePatterns)
+}
+
+tasks.register<JavaExec>("ktlintFormat") {
+    group = "formatting"
+    description = "Format Kotlin sources with ktlint."
+    classpath = ktlintCli
+    mainClass.set("com.pinterest.ktlint.Main")
+    workingDir = projectDir
+    args(listOf("-F") + ktlintSourcePatterns)
+}
+
+tasks.register<Copy>("syncBaselineProfile") {
+    description = "Copies the generated baseline profile into src/main so every variant packages it."
+    from(layout.projectDirectory.file("src/baselineProfile/generated/baselineProfiles/baseline-prof.txt"))
+    into(layout.projectDirectory.dir("src/main"))
+    rename { "baseline-prof.txt" }
+}
+
+tasks.matching { it.name == "generateBaselineProfileBaselineProfile" }.configureEach {
+    finalizedBy("syncBaselineProfile")
 }
 
 android {
@@ -70,6 +112,12 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = false
         }
+        create("baselineProfile") {
+            initWith(buildTypes.getByName("release"))
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -83,6 +131,11 @@ android {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+
+    baselineProfile {
+        saveInSrc = true
+        dexLayoutOptimization = true
     }
 
     compileOptions {
@@ -137,6 +190,7 @@ dependencies {
     // Installs src/main/baseline-prof.txt on first run (AOT-compiles the grid hot path).
     // Without this the profile is packaged but never installed, i.e. a no-op.
     implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":benchmark"))
 
     // ── DataStore ──
     implementation(libs.androidx.datastore.preferences)

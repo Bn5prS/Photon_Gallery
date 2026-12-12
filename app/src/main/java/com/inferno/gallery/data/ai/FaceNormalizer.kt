@@ -63,11 +63,13 @@ data class SimilarityTransform(
 ) {
     fun toMatrix(): Matrix {
         val matrix = Matrix()
-        matrix.setValues(floatArrayOf(
-            a, -b, tx,
-            b,  a, ty,
-            0f, 0f, 1f
-        ))
+        matrix.setValues(
+            floatArrayOf(
+                a, -b, tx,
+                b, a, ty,
+                0f, 0f, 1f
+            )
+        )
         return matrix
     }
 
@@ -184,7 +186,9 @@ object FaceNormalizer {
                 (landmarks.leftEye.x + landmarks.rightEye.x) * 0.5f,
                 (landmarks.leftEye.y + landmarks.rightEye.y) * 0.5f
             )
+
             landmarks.leftEye != null -> landmarks.leftEye
+
             else -> landmarks.rightEye
         }
         val mouthMid = when {
@@ -192,7 +196,9 @@ object FaceNormalizer {
                 (landmarks.mouthLeft.x + landmarks.mouthRight.x) * 0.5f,
                 (landmarks.mouthLeft.y + landmarks.mouthRight.y) * 0.5f
             )
+
             landmarks.mouthLeft != null -> landmarks.mouthLeft
+
             else -> landmarks.mouthRight
         }
         val downAnchor = mouthMid ?: landmarks.nose
@@ -246,7 +252,9 @@ object FaceNormalizer {
                 (landmarks.leftEye.x + landmarks.rightEye.x) * 0.5f,
                 (landmarks.leftEye.y + landmarks.rightEye.y) * 0.5f
             )
+
             landmarks.leftEye != null -> landmarks.leftEye
+
             else -> landmarks.rightEye
         }
         val mouthMid = when {
@@ -254,7 +262,9 @@ object FaceNormalizer {
                 (landmarks.mouthLeft.x + landmarks.mouthRight.x) * 0.5f,
                 (landmarks.mouthLeft.y + landmarks.mouthRight.y) * 0.5f
             )
+
             landmarks.mouthLeft != null -> landmarks.mouthLeft
+
             else -> landmarks.mouthRight
         }
 

@@ -68,4 +68,3 @@ class MarkupModelsTest {
         assertTrue(scaledUp.isHitBy(Offset(0.58f, 0.5f), width = 1000f, height = 1000f))
     }
 }
-

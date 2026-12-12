@@ -1,6 +1,5 @@
 package com.inferno.gallery.ui.editor
 
-import androidx.compose.ui.graphics.ColorMatrix
 import com.inferno.gallery.ui.editor.model.FilterPreset
 import com.inferno.gallery.ui.editor.model.interpolate
 import com.inferno.gallery.ui.editor.studios.AutoSuggestionType

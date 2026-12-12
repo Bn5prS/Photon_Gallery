@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -40,7 +41,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import kotlin.math.sqrt
 
@@ -642,6 +642,7 @@ private fun DrawScope.drawStrokeItem(
                         strokePx = strokePx
                     )
                 }
+
                 RedactMode.BLUR -> {
                     drawBlurStroke(
                         points = stroke.points,
@@ -651,6 +652,7 @@ private fun DrawScope.drawStrokeItem(
                         blurredBitmap = blurredBitmap
                     )
                 }
+
                 RedactMode.MOSAIC -> {
                     drawMosaicStroke(
                         points = stroke.points,
@@ -945,7 +947,7 @@ private fun DrawScope.drawTextItem(
                 color = bgColor,
                 topLeft = Offset(rectLeft, rectTop),
                 size = Size(rectW, rectH),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f * baseScale, 10f * baseScale)
+                cornerRadius = CornerRadius(10f * baseScale, 10f * baseScale)
             )
         }
 
@@ -994,7 +996,7 @@ private fun DrawScope.drawTextItem(
                 color = selectionColor,
                 topLeft = Offset(selLeft, selTop),
                 size = Size(selW, selH),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f * baseScale, 10f * baseScale),
+                cornerRadius = CornerRadius(10f * baseScale, 10f * baseScale),
                 style = Stroke(
                     width = strokeWidthPx,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
@@ -1040,13 +1042,13 @@ private fun DrawScope.drawTextItem(
                     color = Color.White,
                     topLeft = Offset(pt.x - edgeHandleLen / 2f, pt.y - edgeHandleThick / 2f),
                     size = Size(edgeHandleLen, edgeHandleThick),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f)
+                    cornerRadius = CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f)
                 )
                 drawRoundRect(
                     color = selectionColor,
                     topLeft = Offset(pt.x - edgeHandleLen / 2f, pt.y - edgeHandleThick / 2f),
                     size = Size(edgeHandleLen, edgeHandleThick),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f),
+                    cornerRadius = CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f),
                     style = Stroke(width = 1.5f * baseScale)
                 )
             }
@@ -1056,13 +1058,13 @@ private fun DrawScope.drawTextItem(
                     color = Color.White,
                     topLeft = Offset(pt.x - edgeHandleThick / 2f, pt.y - edgeHandleLen / 2f),
                     size = Size(edgeHandleThick, edgeHandleLen),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f)
+                    cornerRadius = CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f)
                 )
                 drawRoundRect(
                     color = selectionColor,
                     topLeft = Offset(pt.x - edgeHandleThick / 2f, pt.y - edgeHandleLen / 2f),
                     size = Size(edgeHandleThick, edgeHandleLen),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f),
+                    cornerRadius = CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f),
                     style = Stroke(width = 1.5f * baseScale)
                 )
             }

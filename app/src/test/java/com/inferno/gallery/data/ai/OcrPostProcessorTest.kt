@@ -40,8 +40,8 @@ class OcrPostProcessorTest {
         // Line 2 (bottom row) written first in map scan? Actually top-left scanned first,
         // so place two blocks on the SAME visual row with slightly different y to test left-to-right swap!
         fillRect(72, 20, 112, 28, 0.85f) // Row 1, right word (y=20)
-        fillRect(14, 22, 54, 30, 0.88f)  // Row 1, left word  (y=22, within 10px tolerance)
-        fillRect(20, 74, 96, 84, 0.90f)  // Row 2, lower line
+        fillRect(14, 22, 54, 30, 0.88f) // Row 1, left word  (y=22, within 10px tolerance)
+        fillRect(20, 74, 96, 84, 0.90f) // Row 2, lower line
 
         // Sub-box-threshold noise (prob >= 0.30 thresh, but mean 0.40 < 0.55 boxThresh) -> filtered out
         fillRect(10, 100, 30, 110, 0.40f)

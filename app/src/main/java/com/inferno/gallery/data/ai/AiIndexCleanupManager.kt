@@ -1,11 +1,11 @@
 package com.inferno.gallery.data.ai
 
 import android.content.Context
-import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.data.db.GalleryDatabase
+import com.inferno.gallery.data.db.OcrCacheStore
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 data class ExcludedAiDataSummary(
     val smartSearchCount: Int = 0,
@@ -90,7 +90,7 @@ object AiIndexCleanupManager {
             )
             if (ocrIds.isNotEmpty()) {
                 ocrIds.chunked(500).forEach { chunk ->
-                    DatabaseProvider.deleteFtsRows(db, chunk)
+                    OcrCacheStore.deleteFtsRows(db, chunk)
                 }
                 db.mediaDao().deleteDocumentClassificationsByMediaIdsChunked(ocrIds)
                 db.ocrLayoutDao().deleteLayoutsByMediaIdsChunked(ocrIds)

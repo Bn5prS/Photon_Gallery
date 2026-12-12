@@ -21,21 +21,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.exifinterface.media.ExifInterface
 import com.inferno.gallery.ui.GalleryItem
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.math.ceil
-import kotlin.math.min
 
 class TileCache(maxSizeKb: Int = 32 * 1024) : LruCache<String, Bitmap>(maxSizeKb) {
     override fun sizeOf(key: String, value: Bitmap): Int {
@@ -69,7 +66,7 @@ class DeepZoomController(
 
     private val decoderLock = Any()
     val tileCache = TileCache()
-    val activeJobKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    val activeJobKeys = ConcurrentHashMap.newKeySet<String>()
 
     suspend fun initialize(): Boolean = withContext(Dispatchers.IO) {
         if (item.isVideo) return@withContext false
@@ -96,22 +93,22 @@ class DeepZoomController(
 
             val exifOrientation = try {
                 if (file != null && file.exists()) {
-                    val exif = androidx.exifinterface.media.ExifInterface(file.absolutePath)
-                    exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)
+                    val exif = ExifInterface(file.absolutePath)
+                    exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
                 } else {
                     context.contentResolver.openInputStream(item.uri)?.use { stream ->
-                        val exif = androidx.exifinterface.media.ExifInterface(stream)
-                        exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)
-                    } ?: androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                        val exif = ExifInterface(stream)
+                        exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                    } ?: ExifInterface.ORIENTATION_NORMAL
                 }
             } catch (e: Exception) {
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                ExifInterface.ORIENTATION_NORMAL
             }
 
             rotationDegrees = when (exifOrientation) {
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
                 else -> 0
             }
 
@@ -164,18 +161,21 @@ class DeepZoomController(
                         rect.bottom.coerceIn(0, rawW),
                         (rawH - rect.left).coerceIn(0, rawH)
                     )
+
                     180 -> Rect(
                         (rawW - rect.right).coerceIn(0, rawW),
                         (rawH - rect.bottom).coerceIn(0, rawH),
                         (rawW - rect.left).coerceIn(0, rawW),
                         (rawH - rect.top).coerceIn(0, rawH)
                     )
+
                     270 -> Rect(
                         (rawW - rect.bottom).coerceIn(0, rawW),
                         rect.left.coerceIn(0, rawH),
                         (rawW - rect.top).coerceIn(0, rawW),
                         rect.right.coerceIn(0, rawH)
                     )
+
                     else -> Rect(
                         rect.left.coerceIn(0, rawW),
                         rect.top.coerceIn(0, rawH),

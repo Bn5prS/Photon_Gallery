@@ -2,17 +2,16 @@ package com.inferno.gallery.data
 
 import android.content.Context
 import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.inferno.gallery.R
+import com.inferno.gallery.data.auth.BiometricAuth
+import com.inferno.gallery.data.auth.PinSecurity
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.security.MessageDigest
-import java.security.SecureRandom
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
 
 /**
  * Manages Master PIN and biometric authentication for Private Space.
@@ -33,9 +32,6 @@ class VaultAuthManager {
         private const val KEY_BIO_DEK_CIPHER = "vault_bio_dek_cipher"
         private const val KEY_FAILED_ATTEMPTS = "vault_failed_attempts"
         private const val KEY_LOCKOUT_UNTIL_MS = "vault_lockout_until_ms"
-        private const val MAX_ATTEMPTS = 5
-        private const val LOCKOUT_DURATION_MS = 30_000L
-        private const val PBKDF2_ITERATIONS = 10_000
         private const val RECOVERY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
     }
 
@@ -44,26 +40,17 @@ class VaultAuthManager {
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun hashPinPbkdf2(pin: String, saltHex: String): String {
-        val salt = saltHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val bytes = factory.generateSecret(spec).encoded
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
+    private fun hashPinPbkdf2(pin: String, saltHex: String): String =
+        PinSecurity.hashPin(pin, saltHex)
 
-    private fun generateSaltHex(): String {
-        val salt = ByteArray(16)
-        SecureRandom().nextBytes(salt)
-        return salt.joinToString("") { "%02x".format(it) }
-    }
+    private fun generateSaltHex(): String = PinSecurity.generateSaltHex()
 
     fun isPinConfigured(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.contains(KEY_PIN_HASH) || VaultPersistentStorage.hasPersistentAuth()
     }
 
-    private fun storeBioWrappedDek(prefs: android.content.SharedPreferences, dek: javax.crypto.SecretKey) {
+    private fun storeBioWrappedDek(prefs: android.content.SharedPreferences, dek: SecretKey) {
         val bioWrapped = VaultPersistentStorage.wrapDekForBiometrics(dek) ?: return
         prefs.edit()
             .putString(KEY_BIO_DEK_IV, bioWrapped.ivBase64)
@@ -71,7 +58,7 @@ class VaultAuthManager {
             .apply()
     }
 
-    private fun restoreBioWrappedDek(context: Context): javax.crypto.SecretKey? {
+    private fun restoreBioWrappedDek(context: Context): SecretKey? {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val iv = prefs.getString(KEY_BIO_DEK_IV, null) ?: return null
         val cipher = prefs.getString(KEY_BIO_DEK_CIPHER, null) ?: return null
@@ -105,28 +92,11 @@ class VaultAuthManager {
 
     fun getRemainingLockoutSeconds(context: Context): Int {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val until = prefs.getLong(KEY_LOCKOUT_UNTIL_MS, 0L)
-        val remainingMs = until - System.currentTimeMillis()
-        return if (remainingMs > 0L) ((remainingMs + 999L) / 1000L).toInt() else 0
+        return PinSecurity.remainingLockoutSeconds(prefs, KEY_LOCKOUT_UNTIL_MS)
     }
 
-    private fun recordAuthOutcome(prefs: android.content.SharedPreferences, matched: Boolean): Boolean {
-        if (matched) {
-            prefs.edit()
-                .remove(KEY_FAILED_ATTEMPTS)
-                .remove(KEY_LOCKOUT_UNTIL_MS)
-                .apply()
-        } else {
-            val attempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0) + 1
-            val editor = prefs.edit().putInt(KEY_FAILED_ATTEMPTS, attempts)
-            if (attempts >= MAX_ATTEMPTS) {
-                editor.putLong(KEY_LOCKOUT_UNTIL_MS, System.currentTimeMillis() + LOCKOUT_DURATION_MS)
-                editor.putInt(KEY_FAILED_ATTEMPTS, 0)
-            }
-            editor.apply()
-        }
-        return matched
-    }
+    private fun recordAuthOutcome(prefs: android.content.SharedPreferences, matched: Boolean): Boolean =
+        PinSecurity.recordAttempt(prefs, matched, KEY_FAILED_ATTEMPTS, KEY_LOCKOUT_UNTIL_MS)
 
     fun verifyPin(context: Context, pin: String): Boolean {
         if (getRemainingLockoutSeconds(context) > 0) return false
@@ -287,17 +257,15 @@ class VaultAuthManager {
             BiometricManager.Authenticators.BIOMETRIC_STRONG
         } else {
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
         }
     }
 
     /**
      * Check if strong biometrics are available and enrolled on the device.
      */
-    fun canAuthenticateWithBiometrics(context: Context): Boolean {
-        val biometricManager = BiometricManager.from(context)
-        return biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-    }
+    fun canAuthenticateWithBiometrics(context: Context): Boolean =
+        BiometricAuth.canAuthenticateStrong(context)
 
     /**
      * Trigger biometric authentication on demand.
@@ -329,57 +297,29 @@ class VaultAuthManager {
             }
         }
 
-        val executor = ContextCompat.getMainExecutor(activity)
-        val biometricPrompt = BiometricPrompt(activity, executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    if (VaultPersistentStorage.activeDek == null) {
-                        VaultPersistentStorage.activeDek = restoreBioWrappedDek(activity)
-                    }
-                    if (hasCustomPin && VaultPersistentStorage.activeDek == null) {
-                        // DEK cannot be unwrapped with biometrics alone (e.g. after Clear Data or biometric re-enrollment)
-                        onNegativeButton()
-                        return
-                    }
+        BiometricAuth.authenticate(
+            activity = activity,
+            title = resolvedTitle,
+            subtitle = resolvedSubtitle,
+            negativeButtonText = resolvedNegativeText,
+            allowDeviceCredential = !hasCustomPin,
+            onSuccess = {
+                if (VaultPersistentStorage.activeDek == null) {
+                    VaultPersistentStorage.activeDek = restoreBioWrappedDek(activity)
+                }
+                if (hasCustomPin && VaultPersistentStorage.activeDek == null) {
+                    // DEK cannot be unwrapped with biometrics alone (e.g. after Clear Data or biometric re-enrollment)
+                    onNegativeButton()
+                } else {
                     if (unlockSession) {
                         _isAuthenticated.value = true
                     }
                     onSuccess()
                 }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
-                        onNegativeButton()
-                    } else if (errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
-                        onFailure(errString.toString())
-                    }
-                }
-
-                override fun onAuthenticationFailed() {
-                    // Biometric didn't match — prompt stays open for retry
-                }
-            }
+            },
+            onNegativeButton = onNegativeButton,
+            onFailure = onFailure
         )
-
-        val promptInfoBuilder = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(resolvedTitle)
-            .setSubtitle(resolvedSubtitle)
-
-        if (hasCustomPin) {
-            // Strictly enforce BIOMETRIC_STRONG without DEVICE_CREDENTIAL.
-            // BiometricPrompt requires negative button text when DEVICE_CREDENTIAL is not used.
-            promptInfoBuilder
-                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .setNegativeButtonText(resolvedNegativeText)
-        } else {
-            // Fallback when no custom PIN has been configured
-            promptInfoBuilder.setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
-        }
-
-        biometricPrompt.authenticate(promptInfoBuilder.build())
     }
 
     fun authenticate(

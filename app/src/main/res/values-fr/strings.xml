@@ -1,24 +1,18 @@
 <resources>
     <!-- Application Brand -->
     <string name="app_name">Photon Gallery</string>
-    <string name="app_description">Une galerie Android open source et hors ligne conçue pour la confidentialité, la performance et des visuels époustouflants.</string>
-
     <!-- Navigation &amp; Tabs -->
     <string name="nav_photos">Photos</string>
     <string name="nav_albums">Albums</string>
     <string name="nav_collections">Collections</string>
     <string name="nav_search">Recherche</string>
-    <string name="nav_settings">Paramètres</string>
-
     <!-- Common Actions -->
     <string name="action_cancel">Annuler</string>
-    <string name="action_confirm">Confirmer</string>
     <string name="action_delete">Supprimer</string>
     <string name="action_share">Partager</string>
     <string name="action_rotate">Pivoter</string>
     <string name="action_rename">Renommer</string>
     <string name="action_edit">Modifier</string>
-    <string name="action_details">Détails</string>
     <string name="action_save">Enregistrer</string>
     <string name="action_copy">Copier</string>
     <string name="action_move">Déplacer</string>
@@ -26,42 +20,30 @@
     <string name="action_deselect_all">Tout désélectionner</string>
     <string name="action_close">Fermer</string>
     <string name="action_done">Terminé</string>
-    <string name="action_retry">Réessayer</string>
-    <string name="action_download">Télécharger</string>
-    <string name="action_set_as">Définir comme</string>
     <string name="action_favorite">Favori</string>
-    <string name="action_unfavorite">Retirer des favoris</string>
     <string name="action_restore">Restaurer</string>
 
     <!-- Gallery &amp; Media Grid -->
     <string name="today">Aujourd’hui</string>
     <string name="yesterday">Hier</string>
-    <string name="empty_gallery_title">Aucune photo ni vidéo</string>
-    <string name="empty_gallery_subtitle">Les moments capturés et les médias téléchargés apparaîtront ici</string>
     <string name="media_count_single">%1$d élément</string>
     <string name="media_count_multiple">%1$d éléments</string>
     <string name="selected_count">%1$d sélectionnés</string>
 
     <!-- Albums -->
-    <string name="album_camera">Appareil photo</string>
     <string name="album_screenshots">Captures d’écran</string>
     <string name="album_favorites">Favoris</string>
     <string name="album_videos">Vidéos</string>
     <string name="album_trash">Corbeille</string>
-    <string name="album_archive">Archives</string>
     <string name="album_vault">Coffre-fort privé</string>
     <string name="pinned_albums">Albums épinglés</string>
     <string name="all_albums">Tous les albums</string>
-    <string name="media_types">Types de médias</string>
     <string name="new_album">Nouvel album</string>
     <string name="album_name_hint">Nom de l’album</string>
 
     <!-- Search &amp; AI -->
-    <string name="search_hint">Rechercher photos, lieux, dates, texte...</string>
     <string name="smart_search">Recherche intelligente</string>
-    <string name="smart_search_description">Recherche en langage naturel sur l’appareil optimisée par SigLIP 2 Base</string>
     <string name="recent_searches">Recherches récentes</string>
-    <string name="clear_search_history">Effacer l’historique de recherche</string>
     <string name="no_search_results">Aucun résultat trouvé</string>
 
     <!-- Settings Categories -->
@@ -80,36 +62,19 @@
     <string name="theme_mode_light">Clair</string>
     <string name="theme_mode_dark">Sombre</string>
     <string name="material_you">Material You</string>
-    <string name="material_you_desc">Utiliser des couleurs dynamiques basées sur votre fond d’écran</string>
-    <string name="amoled_black">Noir AMOLED profond</string>
-    <string name="amoled_black_desc">Fond noir absolu en mode sombre</string>
-    <string name="color_scheme">Palette de couleurs et style</string>
-    <string name="full_screen_mode">Mode plein écran</string>
-    <string name="full_screen_mode_desc">Masquer les barres d’état et de navigation lors de la navigation</string>
     <string name="motion_style">Style d’animation</string>
-    <string name="motion_expressive">Expressif</string>
-    <string name="motion_standard">Standard</string>
-
     <!-- General Settings -->
-    <string name="confirm_delete">Confirmer la suppression</string>
-    <string name="confirm_delete_desc">Demander confirmation avant de déplacer vers la corbeille</string>
     <string name="auto_clean_trash">Nettoyage automatique de la corbeille</string>
     <string name="auto_clean_trash_desc">Supprimer automatiquement les anciens éléments de la corbeille</string>
 
     <!-- About &amp; Community -->
-    <string name="check_updates">Rechercher des mises à jour</string>
-    <string name="source_code">Code source sur GitHub</string>
-    <string name="report_issue">Signaler un problème ou envoyer un avis</string>
     <string name="open_source_licenses">Licences open source</string>
-    <string name="privacy_guarantee">Politique de confidentialité et garantie</string>
-
     <!-- Onboarding &amp; Language -->
     <string name="onboarding_welcome_to">Bienvenue sur</string>
     <string name="onboarding_welcome_tagline">Une galerie open-source pour parcourir, organiser et rechercher votre médiathèque.</string>
     <string name="onboarding_action_get_started">Commencer</string>
     <string name="onboarding_permissions_header">Accès aux médias</string>
     <string name="onboarding_permissions_subtitle">Photon Gallery a besoin de l\'accès au stockage pour afficher et organiser vos photos et vidéos. Vos médias restent strictement sur votre appareil.</string>
-    <string name="onboarding_required_permissions">Autorisations requises</string>
     <string name="onboarding_perm_photos_videos_title">Accès aux photos et vidéos</string>
     <string name="onboarding_perm_photos_videos_desc">Nécessaire pour afficher, organiser et gérer votre bibliothèque de photos et vidéos</string>
     <string name="onboarding_perm_storage_title">Accès au stockage</string>
@@ -127,7 +92,6 @@
     <string name="section_places">Lieux</string>
     <string name="section_documents">Documents</string>
     <string name="section_capture_modes">Modes de capture</string>
-    <string name="section_utilities">Utilitaires et outils</string>
     <string name="action_show_all">Tout afficher</string>
     <string name="settings_category_theme_sub">Thème, couleurs, noir AMOLED et préférences d\'affichage</string>
     <string name="settings_category_timeline_albums_sub">Colonnes, piles de photos, souvenirs et albums</string>
@@ -147,26 +111,12 @@
     <string name="setting_color_palette_sub">Choisir un thème de couleur d\'accentuation</string>
     <string name="setting_amoled_black">Noir AMOLED</string>
     <string name="setting_amoled_black_sub">Arrière-plan noir pur pour écrans OLED</string>
-    <string name="setting_high_refresh">Forcer le taux de rafraîchissement élevé</string>
-    <string name="setting_high_refresh_sub">Verrouiller l\'écran à 90Hz / 120Hz pour un défilement ultra-fluide</string>
-    <string name="setting_dock_style">Style de barre de navigation</string>
-    <string name="setting_dock_floating">Pilule flottante</string>
     <string name="setting_dock_classic">Barre de navigation pleine largeur</string>
     <string name="setting_dock_classic_sub">"Étendre la barre de navigation sur toute la largeur de l'écran au lieu d'une pilule flottante"</string>
     <string name="setting_dock_videos">Afficher l\'onglet Vidéos</string>
     <string name="setting_dock_videos_sub">Afficher un raccourci dédié aux vidéos dans la barre</string>
-    <string name="setting_grid_columns">Densité de la grille</string>
-    <string name="setting_timeline_layout">Disposition du flux</string>
-    <string name="setting_timeline_mosaic">Mosaïque expressive</string>
-    <string name="setting_timeline_grid">Grille uniforme</string>
-    <string name="setting_album_shapes">Formes des albums</string>
-    <string name="setting_album_shapes_sub">Appliquer des formes de squircle, fleur ou pilule aux albums</string>
-    <string name="setting_show_album_count">Afficher le nombre de photos</string>
-    <string name="setting_show_album_count_sub">Afficher le nombre de photos et vidéos sur les albums</string>
     <string name="setting_show_album_size">Afficher la taille de l\'album</string>
     <string name="setting_show_album_size_sub">Afficher l\'espace disque occupé sur les albums</string>
-    <string name="setting_app_language">Langue de l\'application</string>
-    <string name="setting_app_language_sub">Changer la langue d\'affichage de Photon Gallery</string>
     <string name="setting_show_hidden">Afficher les albums masqués</string>
     <string name="setting_show_hidden_sub">Afficher les dossiers masqués et préfixés par un point</string>
     <string name="setting_show_empty">Afficher les albums vides</string>
@@ -175,31 +125,13 @@
     <string name="setting_haptics_sub">Vibrer légèrement lors des gestes, touches et curseurs</string>
     <string name="setting_video_autoplay">Lecture automatique des vidéos</string>
     <string name="setting_video_autoplay_sub">Lire les vidéos en silence lors du défilement du flux</string>
-    <string name="setting_video_loop">Lire les vidéos en boucle</string>
-    <string name="setting_video_loop_sub">Redémarrer automatiquement la lecture une fois terminée</string>
     <string name="setting_confirm_delete">Confirmer la suppression</string>
     <string name="setting_confirm_delete_sub">Demander confirmation avant de déplacer vers la corbeille</string>
     <string name="setting_memories">Souvenirs en vedette</string>
     <string name="setting_memories_sub">Afficher les cartes souvenirs \'Ce jour-là\' en haut de la galerie</string>
-    <string name="setting_smart_search_title">Recherche sémantique IA</string>
-    <string name="setting_smart_search_desc">Recherche visuelle SigLIP 2 sur l\'appareil avec description en langage naturel</string>
-    <string name="setting_face_clustering">Reconnaissance faciale et personnes</string>
-    <string name="setting_face_clustering_desc">Regrouper les visages similaires dans des albums de personnes hors ligne</string>
-    <string name="setting_ocr_search">Recherche de texte OCR sur l\'appareil</string>
-    <string name="setting_ocr_search_desc">Rechercher du texte dans les captures d\'écran, reçus et documents</string>
-    <string name="setting_download_models">Télécharger les modèles IA</string>
-    <string name="setting_model_status_ready">Prêt et installé</string>
     <string name="setting_rescan_faces">Réanalyser tous les visages</string>
-    <string name="setting_clear_face_index">Effacer l\'index des visages</string>
-    <string name="setting_rebuild_ocr">Reconstruire l\'index de texte</string>
-    <string name="setting_delete_models">Supprimer les modèles IA</string>
-    <string name="setting_strip_exif">Supprimer la position au partage</string>
-    <string name="setting_strip_exif_sub">Supprimer les coordonnées GPS et métadonnées avant de partager</string>
-    <string name="setting_trash_retention">Vider la corbeille automatiquement</string>
-    <string name="setting_trash_retention_sub">Supprimer définitivement les éléments de la corbeille après 30 jours</string>
     <string name="setting_privacy_policy">Politique de confidentialité</string>
     <string name="setting_privacy_policy_sub">Entièrement hors ligne, zéro traceur, zéro télémétrie, respect total de la vie privée</string>
-    <string name="setting_app_version">Version de l\'application</string>
     <string name="setting_github_repo">Dépôt GitHub</string>
     <string name="setting_github_repo_sub">Consulter le code source, soutenir le projet ou contribuer</string>
     <string name="setting_report_bug">Signaler un bug ou commentaire</string>
@@ -212,18 +144,8 @@
     <string name="detail_delete">Supprimer</string>
     <string name="detail_more">Plus</string>
     <string name="detail_details">Détails</string>
-    <string name="detail_slideshow">Diaporama</string>
     <string name="detail_set_wallpaper">Définir comme fond d\'écran</string>
     <string name="detail_move_vault">Déplacer vers le Coffre Privé</string>
-    <string name="detail_info_title">Détails</string>
-    <string name="detail_info_date">Date et heure</string>
-    <string name="detail_info_dimensions">Dimensions</string>
-    <string name="detail_info_size">Taille du fichier</string>
-    <string name="detail_info_path">Chemin</string>
-    <string name="detail_info_device">Appareil photo</string>
-    <string name="detail_info_aperture">Ouverture</string>
-    <string name="detail_info_iso">ISO</string>
-    <string name="detail_info_exposure">Exposition</string>
     <string name="editor_tab_suggestions">Suggestions</string>
     <string name="editor_tab_crop">Recadrer</string>
     <string name="editor_tab_adjust">Ajuster</string>
@@ -238,12 +160,9 @@
     <string name="editor_action_redo">Rétablir</string>
     <string name="editor_action_original">Original</string>
     <string name="editor_action_done">Terminé</string>
-    <string name="editor_crop_transform">Transformer</string>
     <string name="editor_crop_straighten">Redresser</string>
     <string name="editor_crop_rotate">Pivoter</string>
     <string name="editor_crop_mirror">Miroir</string>
-    <string name="editor_crop_aspect_ratio">Format</string>
-    <string name="editor_crop_free">Libre</string>
     <string name="editor_crop_square">Carré</string>
     <string name="editor_adjust_brightness">Luminosité</string>
     <string name="editor_adjust_contrast">Contraste</string>
@@ -257,20 +176,14 @@
     <string name="editor_adjust_skin_tone">Teint</string>
     <string name="editor_adjust_deep_blue">Bleu profond</string>
     <string name="editor_adjust_vignette">Vignettage</string>
-    <string name="editor_adjust_sharpen">Netteté</string>
     <string name="editor_markup_pen">Stylo</string>
     <string name="editor_markup_highlighter">Surligneur</string>
     <string name="editor_markup_redact">Masquer</string>
     <string name="editor_markup_text">Texte</string>
     <string name="editor_redact_blur">Flou</string>
     <string name="editor_redact_blackout">Masque noir</string>
-    <string name="editor_redact_strength">Intensité du flou</string>
-    <string name="editor_text_align_left">Gauche</string>
-    <string name="editor_text_align_center">Centre</string>
-    <string name="editor_text_align_right">Droite</string>
     <string name="editor_more_other_apps">Autres applications de retouche</string>
     <string name="editor_more_no_apps">Aucune application de retouche trouvée</string>
-    <string name="search_placeholder">Rechercher photos, albums, lieux...</string>
     <string name="search_section_people">Personnes</string>
     <string name="search_section_matching_albums">Albums correspondants</string>
     <string name="search_section_photos_in_albums">Photos dans les albums</string>
@@ -304,7 +217,6 @@
     <string name="setting_albums_library_title">Albums et bibliothèque</string>
     <string name="setting_haptics_title">Retour tactile et vibrations</string>
     <string name="setting_haptic_strength">Intensité du retour tactile</string>
-    <string name="setting_media_playback_title">Lecture multimédia</string>
     <string name="setting_recycle_bin_title">Corbeille et suppression</string>
     <string name="setting_retention_period">Durée de conservation</string>
     <string name="days_count">%1$d jours</string>
@@ -314,7 +226,6 @@
     <string name="setting_metadata_privacy_title">Confidentialité des métadonnées</string>
     <string name="setting_strip_metadata_title">Supprimer les métadonnées avant partage</string>
     <string name="setting_strip_metadata_sub">Supprime le GPS, les détails de l\'appareil, l\'heure et l\'auteur lors du partage</string>
-    <string name="setting_excluded_folders_title">Dossiers exclus</string>
     <string name="setting_folder_visibility_title">Visibilité des dossiers</string>
     <string name="setting_excluded_folders_desc">Les dossiers exclus sont masqués dans Photos, Albums et Recherche. Vous pouvez les afficher à nouveau ici à tout moment.</string>
     <string name="about_developer">DÉVELOPPEUR</string>
@@ -326,8 +237,6 @@
     <string name="about_update_log_sub">Historique de chaque version : dates, builds et nouveautés</string>
     <string name="about_auto_check">Recherche automatique de mises à jour</string>
     <string name="about_auto_check_sub">Notifier les mises à jour au lancement et en arrière-plan</string>
-    <string name="about_community_support">Communauté et support</string>
-    <string name="about_privacy_opensource">Confidentialité et open source</string>
     <string name="about_project_opensource">Projet et open source</string>
     <string name="about_licenses">Licences open source</string>
     <string name="about_licenses_sub">Attributions pour les bibliothèques et outils tiers</string>
@@ -343,19 +252,9 @@
     <string name="notification_update_body_named">%1$s • Appuyez pour télécharger et installer</string>
     <string name="notification_update_body_version">La version %1$s est prête à être téléchargée et installée</string>
     <string name="notification_update_available">Mise à jour disponible</string>
-    <string name="setting_display_preferences_title">Préférences d\'affichage</string>
-    <string name="setting_media_viewer_title">Visionneuse de médias</string>
-    <string name="setting_media_viewer_sub">Arrière-plan flou, mini-carte et luminosité</string>
-    <string name="setting_typography_layout_title">Typographie et disposition</string>
-    <string name="setting_typography_layout_sub">Polices, échelle, alignement chronologique et badges</string>
     <string name="setting_custom_color_title">Couleur de thème personnalisée</string>
     <string name="setting_custom_color_sub">Affiner la chromaticité avec les curseurs TSL</string>
-    <string name="setting_palette_style_title">Style de palette</string>
-    <string name="setting_palette_style_sub">Profils de science des couleurs via MaterialKolor</string>
     <string name="action_customize">Personnaliser</string>
-    <string name="action_change">Modifier</string>
-    <string name="setting_dynamic_ambient_title">Couleur ambiante dynamique</string>
-    <string name="setting_dynamic_ambient_sub">Teinter l\'arrière-plan de la visionneuse avec les couleurs de la photo</string>
     <string name="setting_blur_viewer_bg_title">Arrière-plan flouté de la visionneuse</string>
     <string name="setting_blur_viewer_bg_sub">Afficher une version floutée de la photo en arrière-plan en plein écran</string>
     <string name="setting_zoom_navigator_title">Navigateur de zoom miniature</string>
@@ -365,10 +264,7 @@
     <string name="setting_use_system_font_title">Utiliser la police système</string>
     <string name="setting_use_system_font_sub">Utiliser la police par défaut de l\'appareil au lieu de la typographie personnalisée de Photon</string>
     <string name="setting_timeline_grid_title">Disposition et grille de la chronologie</string>
-    <string name="setting_grid_style_title">Style de grille de la galerie</string>
-    <string name="setting_grid_style_sub">Choisissez la disposition des photos et vidéos sur votre chronologie principale</string>
     <string name="setting_grid_items_per_row">Éléments par ligne de grille</string>
-    <string name="setting_grid_items_sub">Nombre de colonnes sur la chronologie</string>
     <string name="columns_count">%1$d colonnes</string>
     <string name="setting_dock_navigation_title">Barre inférieure et navigation</string>
     <string name="setting_restore_spotlight_title">Restaurer la bannière souvenirs</string>
@@ -377,7 +273,6 @@
     <string name="setting_font_scale_sub">Ajuster la taille du texte dans toute l\'application</string>
     <string name="setting_live_typography_preview">Aperçu typographique en direct</string>
     <string name="setting_live_typography_desc">Le texte s\'adapte dynamiquement avec une hiérarchie expressive et des interlignes proportionnels.</string>
-    <string name="setting_live_layout_preview">Aperçu de disposition en direct</string>
     <string name="explore_map">Explorer la carte</string>
     <string name="quick_tip">Conseil rapide</string>
     <string name="action_change_cover">Changer la couverture</string>
@@ -388,7 +283,6 @@
     <string name="setting_no_folders_found_sub">Les dossiers multimédias apparaîtront ici après analyse</string>
     <string name="tip_albums_customize">Appuyez longuement sur un album pour changer sa photo de couverture ou choisir des formes personnalisées.</string>
     <string name="tip_motion_photo">Appuyez longuement sur la photo pour lire la vidéo animée.</string>
-    <string name="tip_markup_gesture">Touchez le texte ou les flèches pour déplacer, redimensionner et faire pivoter librement avec deux doigts.</string>
     <string name="action_create">Créer</string>
     <string name="action_discard">Ignorer</string>
     <string name="action_keep_editing">Continuer l\'édition</string>
@@ -396,7 +290,6 @@
     <string name="action_open_with">Ouvrir avec</string>
     <string name="action_extract_frame">Extraire l\'image</string>
     <string name="dialog_move_to_trash_title">Placer dans la corbeille</string>
-    <string name="dialog_move_to_trash_msg">Cet élément sera placé dans la corbeille.</string>
     <string name="dialog_move_to_trash_confirm">Mettre à la corbeille</string>
     <string name="dialog_rename_title">Renommer le fichier</string>
     <string name="dialog_rename_label">Nom du fichier</string>
@@ -418,16 +311,8 @@
     <string name="sort_date_taken_oldest">Date de prise (plus ancienne)</string>
     <string name="sort_date_added_newest">Date d\'ajout (plus récente)</string>
     <string name="sort_date_added_oldest">Date d\'ajout (plus ancienne)</string>
-    <string name="sort_size_big_to_small">Taille (grande à petite)</string>
-    <string name="sort_size_small_to_big">Taille (petite à grande)</string>
     <string name="sort_name_a_to_z">Nom (A - Z)</string>
     <string name="sort_name_z_to_a">Nom (Z - A)</string>
-    <string name="editor_save_copy">Enregistrer une copie</string>
-    <string name="editor_overwrite">Écraser l\'original</string>
-    <string name="editor_rotate">Pivoter</string>
-    <string name="editor_flip_h">Miroir H</string>
-    <string name="editor_flip_v">Miroir V</string>
-    <string name="editor_reset">Réinitialiser</string>
     <string name="places_no_geotag_title">Aucune photo géolocalisée</string>
     <string name="places_no_geotag_desc">Les photos avec coordonnées GPS apparaîtront ici groupées par lieu et ville.</string>
     <string name="map_title">Carte des photos</string>
@@ -436,11 +321,7 @@
     <string name="vault_lock_now">Verrouiller le coffre-fort</string>
     <string name="vault_change_pin">Modifier le code PIN principal</string>
     <string name="vault_empty_title">L\'espace privé est vide</string>
-    <string name="people_merge_similar">Fusionner les visages similaires</string>
     <string name="people_filter_count">Filtrer par nombre de photos</string>
-    <string name="cleaner_select_copies">Sélectionner les copies</string>
-    <string name="cleaner_exact_hash_badge">Ces fichiers ont exactement le même contenu, vérifié par hachage de fichier</string>
-    <string name="cleaner_exact_hash_match">Correspondance de hachage exacte</string>
     <string name="action_collage">Collage</string>
     <string name="action_stitch">Fusionner</string>
     <string name="action_hide">Masquer</string>
@@ -497,18 +378,10 @@ Vous ne pourrez plus détecter de nouveaux visages sans le retélécharger. Les 
     <string name="dialog_rebuild_text_index_msg">Cela effacera tout le texte OCR en cache et réindexera toutes les images depuis le début. Continuer ?</string>
     <string name="dialog_privacy_notice_title">Avis de confidentialité</string>
     <string name="dialog_understood">Compris</string>
-    <string name="btn_start_indexing">Démarrer l\'indexation</string>
-    <string name="btn_stop_indexing">Arrêter l\'indexation</string>
     <string name="btn_rebuild_index">Reconstruire l\'index</string>
     <string name="btn_clear_index">Effacer l\'index</string>
-    <string name="btn_download_ai_models">Télécharger les modèles d\'IA</string>
-    <string name="btn_download_face_model">Télécharger le modèle de visages</string>
-    <string name="btn_start_scanning">Démarrer l\'analyse</string>
-    <string name="btn_stop_scanning">Arrêter l\'analyse</string>
-    <string name="btn_clear_faces">Effacer les visages</string>
     <string name="action_export_motion_mp4">Exporter la photo animée (MP4)</string>
     <string name="people_hide_show_faces">Masquer et afficher des visages</string>
-    <string name="people_photos_count_filter">%1$d+ photos (%2$d)</string>
     <string name="people_move_photos_title">Déplacer les photos vers...</string>
     <string name="people_move_photos_desc">Sélectionnez une personne vers laquelle déplacer %1$d photo(s).</string>
     <string name="vault_empty_instruction">Sélectionnez des photos et appuyez sur « Masquer » pour les déplacer dans cet espace chiffré.</string>
@@ -517,43 +390,19 @@ Vous ne pourrez plus détecter de nouveaux visages sans le retélécharger. Les 
     <string name="cd_more_options">Plus d\'options</string>
     <string name="cd_expand_collapse">Développer/Réduire</string>
     <string name="cd_favorite">Favori</string>
-    <string name="cd_delete">Supprimer</string>
-    <string name="cd_share">Partager</string>
-    <string name="cd_search">Rechercher</string>
     <string name="cd_clear_search">Effacer la recherche</string>
     <string name="cd_pinned">Épinglé</string>
     <string name="toast_max_pinned_albums">Vous pouvez épingler jusqu\'à 15 albums</string>
     <string name="exif_date_taken">Date de prise / création</string>
     <string name="exif_date_modified">Date de modification</string>
     <string name="exif_file_size">Taille du fichier</string>
-    <string name="exif_geometry_dimensions">Géométrie et dimensions</string>
     <string name="exif_dimensions">Dimensions</string>
-    <string name="exif_pixel_count">Nombre de pixels</string>
-    <string name="exif_aspect_ratio">Format d\'image</string>
-    <string name="exif_color_space">Espace colorimétrique</string>
-    <string name="exif_aperture">Ouverture</string>
-    <string name="exif_shutter">Obturateur</string>
     <string name="exif_focal_length">Distance focale</string>
-    <string name="exif_flash">Flash</string>
-    <string name="exif_white_balance">Balance des blancs</string>
-    <string name="exif_coordinates">Coordonnées</string>
-    <string name="exif_dump">Données EXIF brutes</string>
     <string name="exif_filter_tags">Filtrer les balises de métadonnées…</string>
     <string name="preset_enhance">Améliorer</string>
-    <string name="preset_auto_balanced">Équilibré auto</string>
     <string name="preset_warm">Chaud</string>
-    <string name="preset_golden_hour">Heure dorée</string>
     <string name="preset_cool">Froid</string>
-    <string name="preset_crisp_chill">Frais net</string>
     <string name="preset_dynamic">Dynamique</string>
-    <string name="preset_high_pop">Contraste élevé</string>
-    <string name="setting_auto_index_images">Indexation automatique des nouvelles images</string>
-    <string name="setting_auto_index_images_sub">Indexation IA automatique des nouvelles photos en arrière-plan</string>
-    <string name="setting_auto_index_ocr">Indexation automatique du texte OCR</string>
-    <string name="setting_auto_index_ocr_sub">Extraire et indexer automatiquement le texte des nouvelles photos en arrière-plan</string>
-    <string name="setting_auto_index_faces">Détection automatique des nouveaux visages</string>
-    <string name="setting_auto_index_faces_sub">Détecter et regrouper automatiquement les visages lors de nouvelles photos</string>
-    <string name="people_filter_all">Tous (%1$d)</string>
     <string name="search_show_all_fts">Afficher toutes les correspondances (%1$d)</string>
     <string name="search_show_all_semantic">Afficher toutes les correspondances sémantiques (%1$d)</string>
     <string name="toast_collage_saved">Collage enregistré dans la galerie !</string>
@@ -564,8 +413,6 @@ Vous ne pourrez plus détecter de nouveaux visages sans le retélécharger. Les 
     <string name="toast_no_app_wallpaper">Aucune application pour définir le fond d\'écran</string>
     <string name="toast_no_editor">Aucun éditeur disponible sur l\'appareil</string>
     <string name="toast_cannot_delete">Impossible de supprimer cet élément</string>
-    <string name="toast_coords_copied">Coordonnées copiées !</string>
-    <string name="toast_metadata_copied">Toutes les métadonnées ont été copiées dans le presse-papiers !</string>
     <string name="toast_pin_success">Code PIN du coffre-fort créé avec succès !</string>
     <string name="toast_pin_mismatch">Les codes PIN ne correspondent pas, veuillez réessayer</string>
     <string name="toast_pin_incorrect">Code PIN incorrect</string>

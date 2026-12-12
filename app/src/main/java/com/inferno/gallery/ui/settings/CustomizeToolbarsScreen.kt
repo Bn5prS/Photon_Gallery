@@ -2,7 +2,7 @@ package com.inferno.gallery.ui.settings
 
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -39,10 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -53,12 +50,14 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.inferno.gallery.R
+import com.inferno.gallery.ui.SettingsViewModel
 import com.inferno.gallery.ui.components.DragActionType
 import com.inferno.gallery.ui.components.DragDropTargetZone
 import com.inferno.gallery.ui.components.ExpressiveButton
@@ -67,8 +66,8 @@ import com.inferno.gallery.ui.components.rememberToolbarDragDropState
 import com.inferno.gallery.ui.model.SelectionDockAction
 import com.inferno.gallery.ui.model.ViewerToolbarAction
 import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.getSegmentShape
+import com.inferno.gallery.ui.utils.ResponsiveLayoutHelper
 
 enum class ToolbarCustomizationTarget {
     VIEWER,
@@ -79,13 +78,13 @@ enum class ToolbarCustomizationTarget {
 @Composable
 fun CustomizeToolbarsScreen(
     onBackClick: () -> Unit,
-    settingsViewModel: com.inferno.gallery.ui.SettingsViewModel,
+    settingsViewModel: SettingsViewModel,
     initialTarget: ToolbarCustomizationTarget = ToolbarCustomizationTarget.VIEWER,
     showTopBar: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
+    val resources = LocalResources.current
     val haptics = LocalHapticFeedback.current
 
     var selectedTarget by remember { mutableStateOf(initialTarget) }
@@ -119,12 +118,11 @@ fun CustomizeToolbarsScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletSettingsMaxWidth)
+                .widthIn(max = ResponsiveLayoutHelper.TabletSettingsMaxWidth)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // ── Header ─────────────────────────────────────────
             if (showTopBar) {
                 Row(
                     modifier = Modifier
@@ -149,7 +147,6 @@ fun CustomizeToolbarsScreen(
                 }
             }
 
-            // ── Target Switcher ────────────────────────────────
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -177,11 +174,10 @@ fun CustomizeToolbarsScreen(
                 )
             }
 
-            // ── Live Interactive Preview Area ───────────────────
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = androidx.compose.foundation.BorderStroke(
+                border = BorderStroke(
                     width = 1.dp,
                     color = if (dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR)
                         MaterialTheme.colorScheme.primary
@@ -263,12 +259,12 @@ fun CustomizeToolbarsScreen(
                                         )
 
                                         val isBeingDragged = dragDropState.isDragging &&
-                                                dragDropState.dragSourceZone == DragDropTargetZone.TOOLBAR &&
-                                                dragDropState.draggedId == id
+                                            dragDropState.dragSourceZone == DragDropTargetZone.TOOLBAR &&
+                                            dragDropState.draggedId == id
 
                                         val isSlotHovered = dragDropState.isDragging &&
-                                                dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR &&
-                                                dragDropState.hoverSlotIndex == index
+                                            dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR &&
+                                            dragDropState.hoverSlotIndex == index
 
                                         val slotScale by animateFloatAsState(
                                             targetValue = when {
@@ -387,12 +383,12 @@ fun CustomizeToolbarsScreen(
                                         )
 
                                         val isBeingDragged = dragDropState.isDragging &&
-                                                dragDropState.dragSourceZone == DragDropTargetZone.TOOLBAR &&
-                                                dragDropState.draggedId == id
+                                            dragDropState.dragSourceZone == DragDropTargetZone.TOOLBAR &&
+                                            dragDropState.draggedId == id
 
                                         val isSlotHovered = dragDropState.isDragging &&
-                                                dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR &&
-                                                dragDropState.hoverSlotIndex == index
+                                            dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR &&
+                                            dragDropState.hoverSlotIndex == index
 
                                         val slotScale by animateFloatAsState(
                                             targetValue = when {
@@ -485,11 +481,10 @@ fun CustomizeToolbarsScreen(
                 }
             }
 
-            // ── Available Tools Shelf (Drop zone to remove) ─────
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = androidx.compose.foundation.BorderStroke(
+                border = BorderStroke(
                     width = 1.dp,
                     color = if (dragDropState.hoverTargetZone == DragDropTargetZone.SHELF)
                         MaterialTheme.colorScheme.error
@@ -552,15 +547,15 @@ fun CustomizeToolbarsScreen(
                                 }
 
                                 val isBeingDragged = dragDropState.isDragging &&
-                                        dragDropState.dragSourceZone == DragDropTargetZone.SHELF &&
-                                        dragDropState.draggedId == id
+                                    dragDropState.dragSourceZone == DragDropTargetZone.SHELF &&
+                                    dragDropState.draggedId == id
 
                                 var itemPositionInRoot by remember { mutableStateOf(Offset.Zero) }
 
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                     modifier = Modifier
                                         .onGloballyPositioned { coords ->
                                             itemPositionInRoot = coords.positionInRoot()
@@ -630,7 +625,6 @@ fun CustomizeToolbarsScreen(
                 }
             }
 
-            // ── Reset to Defaults ──────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -647,7 +641,7 @@ fun CustomizeToolbarsScreen(
                         }
                         Toast.makeText(context, resources.getString(R.string.toolbar_reset_toast), Toast.LENGTH_SHORT).show()
                     },
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     shape = CircleShape
@@ -670,7 +664,6 @@ fun CustomizeToolbarsScreen(
             }
         }
 
-        // ── Floating Dragged Action Overlay ───────────────────
         if (dragDropState.isDragging && dragDropState.draggedId != null) {
             val draggedId = dragDropState.draggedId!!
             val (iconRes, labelRes) = if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
@@ -691,7 +684,7 @@ fun CustomizeToolbarsScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 shadowElevation = 12.dp,
                 tonalElevation = 6.dp,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .zIndex(999f)
                     .graphicsLayer {
@@ -717,4 +710,3 @@ fun CustomizeToolbarsScreen(
         }
     }
 }
-

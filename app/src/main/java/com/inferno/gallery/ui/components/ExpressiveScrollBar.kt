@@ -49,7 +49,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.inferno.gallery.data.ThumbnailScrollThrottle
 import com.inferno.gallery.ui.theme.ShapeFull
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 
@@ -137,8 +140,10 @@ fun ExpressiveScrollBar(
 ) {
     val canScroll by remember(listState, gridState) {
         derivedStateOf {
-            (listState?.canScrollForward == true || listState?.canScrollBackward == true ||
-                gridState?.canScrollForward == true || gridState?.canScrollBackward == true)
+            (
+                listState?.canScrollForward == true || listState?.canScrollBackward == true ||
+                    gridState?.canScrollForward == true || gridState?.canScrollBackward == true
+                )
         }
     }
 
@@ -175,7 +180,7 @@ fun ExpressiveScrollBar(
                 if (active) {
                     isScrollbarVisible = true
                 } else {
-                    kotlinx.coroutines.delay(1200L)
+                    delay(1200L)
                     isScrollbarVisible = false
                 }
             }
@@ -183,7 +188,7 @@ fun ExpressiveScrollBar(
 
     DisposableEffect(Unit) {
         onDispose {
-            com.inferno.gallery.data.ThumbnailScrollThrottle.isFastScrolling = false
+            ThumbnailScrollThrottle.isFastScrolling = false
             currentOnFastScrollStateChanged?.invoke(false)
         }
     }
@@ -212,11 +217,11 @@ fun ExpressiveScrollBar(
     // Throttled scroll dispatcher (prevents main-thread choking & Coil queue flooding)
     LaunchedEffect(isDragging) {
         if (!isDragging) {
-            com.inferno.gallery.data.ThumbnailScrollThrottle.isFastScrolling = false
+            ThumbnailScrollThrottle.isFastScrolling = false
             currentOnFastScrollStateChanged?.invoke(false)
             return@LaunchedEffect
         }
-        com.inferno.gallery.data.ThumbnailScrollThrottle.isFastScrolling = true
+        ThumbnailScrollThrottle.isFastScrolling = true
         currentOnFastScrollStateChanged?.invoke(true)
         var lastScrolledIndex = -1
         while (isDragging) {
@@ -227,10 +232,10 @@ fun ExpressiveScrollBar(
                     gridState?.scrollToItem(target)
                     listState?.scrollToItem(target)
                 } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException && !isActive) throw e
+                    if (e is CancellationException && !isActive) throw e
                 }
             }
-            kotlinx.coroutines.delay(16L)
+            delay(16L)
         }
         val finalTarget = pendingScrollIndex
         if (finalTarget >= 0 && finalTarget != lastScrolledIndex) {
@@ -238,7 +243,7 @@ fun ExpressiveScrollBar(
                 gridState?.scrollToItem(finalTarget)
                 listState?.scrollToItem(finalTarget)
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException && !isActive) throw e
+                if (e is CancellationException && !isActive) throw e
             }
         }
     }

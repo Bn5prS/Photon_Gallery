@@ -4,8 +4,10 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
 data class MediaPersonInfo(
@@ -24,8 +26,6 @@ data class MediaFaceQuality(
 @Dao
 interface FaceDao {
 
-    // ── Person Operations ──
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPerson(person: PersonEntity): Long
 
@@ -38,7 +38,8 @@ interface FaceDao {
     @Query("SELECT * FROM persons WHERE id = :id")
     suspend fun getPersonById(id: Long): PersonEntity?
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM (
             SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
@@ -51,10 +52,12 @@ interface FaceDao {
         )
         WHERE faceCount > 0
         ORDER BY isFavorite DESC, faceCount DESC
-    """)
+    """
+    )
     fun observePromotedPersons(): Flow<List<PersonEntity>>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM (
             SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
@@ -67,13 +70,15 @@ interface FaceDao {
         )
         WHERE faceCount > 0
         ORDER BY isFavorite DESC, faceCount DESC
-    """)
+    """
+    )
     fun observeAllVisiblePersons(): Flow<List<PersonEntity>>
 
     @Query("SELECT * FROM persons WHERE centroid IS NOT NULL")
     suspend fun getAllPersonsWithCentroids(): List<PersonEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM (
             SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
@@ -86,10 +91,12 @@ interface FaceDao {
         )
         WHERE faceCount > 0
         ORDER BY faceCount DESC
-    """)
+    """
+    )
     fun observeHiddenPersons(): Flow<List<PersonEntity>>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM (
             SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
@@ -101,13 +108,15 @@ interface FaceDao {
         )
         WHERE faceCount > 0
         ORDER BY isFavorite DESC, isHidden ASC, faceCount DESC
-    """)
+    """
+    )
     fun observeAllPersonsIncludingHidden(): Flow<List<PersonEntity>>
 
     @Query("SELECT * FROM persons WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name)) AND id != :excludePersonId LIMIT 1")
     suspend fun findPersonByName(name: String, excludePersonId: Long): PersonEntity?
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM (
             SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
@@ -120,7 +129,8 @@ interface FaceDao {
         )
         WHERE faceCount > 0
         ORDER BY faceCount DESC
-    """)
+    """
+    )
     suspend fun searchPersonsByName(query: String): List<PersonEntity>
 
     @Query("UPDATE persons SET name = :name WHERE id = :id")
@@ -158,21 +168,26 @@ interface FaceDao {
     @Query("SELECT * FROM faces WHERE mediaId = :mediaId AND personId = :personId LIMIT 1")
     suspend fun getFaceForMediaAndPerson(mediaId: Long, personId: Long): FaceEntity?
 
-    @Query("""
+    @Query(
+        """
         SELECT DISTINCT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.faceCount, p.createdAt FROM persons p
         INNER JOIN faces f ON p.id = f.personId
         WHERE f.mediaId = :mediaId AND p.isHidden = 0
-    """)
+    """
+    )
     fun observePersonsForMedia(mediaId: Long): Flow<List<PersonEntity>>
 
-    @Query("""
+    @Query(
+        """
         SELECT DISTINCT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.faceCount, p.createdAt FROM persons p
         INNER JOIN faces f ON p.id = f.personId
         WHERE f.mediaId = :mediaId AND p.isHidden = 0
-    """)
+    """
+    )
     suspend fun getPersonsForMedia(mediaId: Long): List<PersonEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT 
             f.id AS faceId,
             f.personId AS personId,
@@ -190,10 +205,9 @@ interface FaceDao {
         LEFT JOIN persons p ON f.personId = p.id
         WHERE f.mediaId = :mediaId AND (p.isHidden IS NULL OR p.isHidden = 0)
         GROUP BY COALESCE(f.personId, -f.id)
-    """)
+    """
+    )
     fun observePeopleForMedia(mediaId: Long): Flow<List<MediaPersonInfo>>
-
-    // ── Face Operations ──
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFace(face: FaceEntity): Long
@@ -222,17 +236,20 @@ interface FaceDao {
     @Query("SELECT * FROM faces WHERE personId IS NULL")
     suspend fun getUnassignedFaces(): List<FaceEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
         INNER JOIN core_media c ON f.mediaId = c.id 
         WHERE f.personId = :personId 
           AND c.bucketName != 'Trash' 
           AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
           AND c.filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     suspend fun countDistinctMediaForPerson(personId: Long): Int
 
-    @Query("""
+    @Query(
+        """
         UPDATE persons SET faceCount = COALESCE((
             SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
             INNER JOIN core_media c ON f.mediaId = c.id 
@@ -240,10 +257,12 @@ interface FaceDao {
               AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
               AND c.filePath NOT IN (SELECT originalPath FROM vault_media)
         ), 0)
-    """)
+    """
+    )
     suspend fun recalculateAllPersonFaceCounts()
 
-    @Query("""
+    @Query(
+        """
         SELECT DISTINCT c.* FROM core_media c
         INNER JOIN faces f ON c.id = f.mediaId
         WHERE f.personId = :personId
@@ -251,10 +270,12 @@ interface FaceDao {
           AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
           AND c.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY c.dateAdded DESC
-    """)
+    """
+    )
     fun observeMediaForPerson(personId: Long): Flow<List<CoreMediaEntity>>
 
-    @Query("""
+    @Query(
+        """
         SELECT DISTINCT c.* FROM core_media c
         INNER JOIN faces f ON c.id = f.mediaId
         WHERE f.personId = :personId
@@ -262,7 +283,8 @@ interface FaceDao {
           AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
           AND c.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY c.dateAdded DESC
-    """)
+    """
+    )
     suspend fun getMediaForPerson(personId: Long): List<CoreMediaEntity>
 
     @Query("SELECT COUNT(*) FROM faces")
@@ -271,7 +293,8 @@ interface FaceDao {
     @Query("SELECT DISTINCT mediaId FROM faces")
     suspend fun getIndexedMediaIds(): List<Long>
 
-    @Query("""
+    @Query(
+        """
         SELECT id FROM core_media 
         WHERE (isVideo = 0 OR (isVideo = 1 AND (durationMs IS NULL OR durationMs <= 900000)))
           AND bucketName != 'Trash' 
@@ -279,27 +302,30 @@ interface FaceDao {
           AND filePath NOT IN (SELECT originalPath FROM vault_media)
           AND id NOT IN (SELECT mediaId FROM media_face_status)
         ORDER BY isVideo ASC, dateAdded DESC
-    """)
+    """
+    )
     suspend fun getUnindexedMediaIds(): List<Long>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(id) FROM core_media 
         WHERE (isVideo = 0 OR (isVideo = 1 AND (durationMs IS NULL OR durationMs <= 900000)))
           AND bucketName != 'Trash' 
           AND uriString NOT IN (SELECT originalUri FROM vault_media)
           AND filePath NOT IN (SELECT originalPath FROM vault_media)
           AND id NOT IN (SELECT mediaId FROM media_face_status)
-    """)
+    """
+    )
     fun observeUnindexedCount(): Flow<Int>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class, MediaFaceStatusEntity::class, VaultMediaEntity::class, FaceEntity::class])
-    fun observeFaceIntRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<Int>
+    @RawQuery(observedEntities = [CoreMediaEntity::class, MediaFaceStatusEntity::class, VaultMediaEntity::class, FaceEntity::class])
+    fun observeFaceIntRaw(query: SupportSQLiteQuery): Flow<Int>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class, MediaFaceStatusEntity::class, VaultMediaEntity::class, FaceEntity::class])
-    suspend fun getFaceIntRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Int
+    @RawQuery(observedEntities = [CoreMediaEntity::class, MediaFaceStatusEntity::class, VaultMediaEntity::class, FaceEntity::class])
+    suspend fun getFaceIntRaw(query: SupportSQLiteQuery): Int
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class, MediaFaceStatusEntity::class, VaultMediaEntity::class, FaceEntity::class])
-    suspend fun getFaceLongListRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<Long>
+    @RawQuery(observedEntities = [CoreMediaEntity::class, MediaFaceStatusEntity::class, VaultMediaEntity::class, FaceEntity::class])
+    suspend fun getFaceLongListRaw(query: SupportSQLiteQuery): List<Long>
 
     @Query("SELECT cropCachePath FROM faces WHERE mediaId IN (:mediaIds) AND cropCachePath IS NOT NULL")
     suspend fun getCropPathsForMediaIds(mediaIds: List<Long>): List<String>
@@ -364,8 +390,6 @@ interface FaceDao {
         }
     }
 
-    // ── Face Scan Status Operations ──
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFaceStatus(status: MediaFaceStatusEntity)
 
@@ -398,13 +422,15 @@ interface FaceDao {
         }
     }
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(id) FROM core_media 
         WHERE isVideo = 0 
           AND bucketName != 'Trash' 
           AND uriString NOT IN (SELECT originalUri FROM vault_media)
           AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     suspend fun getTotalNonVaultMediaCount(): Int
 
     @Transaction
@@ -478,8 +504,6 @@ interface FaceDao {
         }
     }
 
-    // ── Ignored Non-Face Exemplars ──
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertIgnoredFaceExemplars(exemplars: List<IgnoredFaceExemplarEntity>)
 
@@ -492,15 +516,15 @@ interface FaceDao {
     @Query("DELETE FROM ignored_face_exemplars")
     suspend fun clearIgnoredFaceExemplars()
 
-    @Query("""
+    @Query(
+        """
         DELETE FROM ignored_face_exemplars
         WHERE id NOT IN (
             SELECT id FROM ignored_face_exemplars ORDER BY createdAt DESC LIMIT :maxKeep
         )
-    """)
+    """
+    )
     suspend fun pruneIgnoredFaceExemplars(maxKeep: Int = 500)
-
-    // ── Merge Suggestions ──
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMergeSuggestions(suggestions: List<PersonMergeSuggestionEntity>)
@@ -515,7 +539,8 @@ interface FaceDao {
     suspend fun deleteMergeSuggestionsForPerson(personId: Long)
 
     @Transaction
-    @Query("""
+    @Query(
+        """
         SELECT s.* FROM person_merge_suggestions s
         INNER JOIN persons pa ON s.personIdA = pa.id
         INNER JOIN persons pb ON s.personIdB = pb.id
@@ -536,16 +561,18 @@ interface FaceDao {
                 AND cb.filePath NOT IN (SELECT originalPath FROM vault_media)
           )
         ORDER BY s.similarity DESC
-    """)
+    """
+    )
     fun observePendingMergeSuggestions(): Flow<List<MergeSuggestionWithPersons>>
 
-    @Query("""
+    @Query(
+        """
         SELECT f.mediaId AS mediaId, MAX(f.qualityScore) AS maxQuality
         FROM faces f
         LEFT JOIN persons p ON f.personId = p.id
         WHERE p.id IS NULL OR p.isHidden = 0
         GROUP BY f.mediaId
-    """)
+    """
+    )
     fun observeMediaFaceQualities(): Flow<List<MediaFaceQuality>>
 }
-

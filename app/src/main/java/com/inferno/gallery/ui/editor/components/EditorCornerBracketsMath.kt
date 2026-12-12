@@ -252,40 +252,48 @@ object EditorCornerBracketsMath {
                     l = (l + deltaXNormalized).coerceIn(0f, maxL)
                     t = (t + deltaYNormalized).coerceIn(0f, maxT)
                 }
+
                 CornerHandle.TOP_RIGHT -> {
                     val minR = (l + minDimensionNormalized).coerceAtMost(1f)
                     val maxT = (b - minDimensionNormalized).coerceAtLeast(0f)
                     r = (r + deltaXNormalized).coerceIn(minR, 1f)
                     t = (t + deltaYNormalized).coerceIn(0f, maxT)
                 }
+
                 CornerHandle.BOTTOM_LEFT -> {
                     val maxL = (r - minDimensionNormalized).coerceAtLeast(0f)
                     val minB = (t + minDimensionNormalized).coerceAtMost(1f)
                     l = (l + deltaXNormalized).coerceIn(0f, maxL)
                     b = (b + deltaYNormalized).coerceIn(minB, 1f)
                 }
+
                 CornerHandle.BOTTOM_RIGHT -> {
                     val minR = (l + minDimensionNormalized).coerceAtMost(1f)
                     val minB = (t + minDimensionNormalized).coerceAtMost(1f)
                     r = (r + deltaXNormalized).coerceIn(minR, 1f)
                     b = (b + deltaYNormalized).coerceIn(minB, 1f)
                 }
+
                 CornerHandle.EDGE_TOP -> {
                     val maxT = (b - minDimensionNormalized).coerceAtLeast(0f)
                     t = (t + deltaYNormalized).coerceIn(0f, maxT)
                 }
+
                 CornerHandle.EDGE_BOTTOM -> {
                     val minB = (t + minDimensionNormalized).coerceAtMost(1f)
                     b = (b + deltaYNormalized).coerceIn(minB, 1f)
                 }
+
                 CornerHandle.EDGE_LEFT -> {
                     val maxL = (r - minDimensionNormalized).coerceAtLeast(0f)
                     l = (l + deltaXNormalized).coerceIn(0f, maxL)
                 }
+
                 CornerHandle.EDGE_RIGHT -> {
                     val minR = (l + minDimensionNormalized).coerceAtMost(1f)
                     r = (r + deltaXNormalized).coerceIn(minR, 1f)
                 }
+
                 else -> {}
             }
             return Rect(l, t, r, b)
@@ -317,6 +325,7 @@ object EditorCornerBracketsMath {
                 val chosenW = chosenH * rNorm
                 Rect(anchorX, anchorY, anchorX + chosenW, anchorY + chosenH)
             }
+
             CornerHandle.BOTTOM_LEFT -> {
                 val anchorX = currentRect.right
                 val anchorY = currentRect.top
@@ -334,6 +343,7 @@ object EditorCornerBracketsMath {
                 val chosenW = chosenH * rNorm
                 Rect(anchorX - chosenW, anchorY, anchorX, anchorY + chosenH)
             }
+
             CornerHandle.TOP_RIGHT -> {
                 val anchorX = currentRect.left
                 val anchorY = currentRect.bottom
@@ -351,6 +361,7 @@ object EditorCornerBracketsMath {
                 val chosenW = chosenH * rNorm
                 Rect(anchorX, anchorY - chosenH, anchorX + chosenW, anchorY)
             }
+
             CornerHandle.TOP_LEFT -> {
                 val anchorX = currentRect.right
                 val anchorY = currentRect.bottom
@@ -368,6 +379,7 @@ object EditorCornerBracketsMath {
                 val chosenW = chosenH * rNorm
                 Rect(anchorX - chosenW, anchorY - chosenH, anchorX, anchorY)
             }
+
             CornerHandle.EDGE_TOP -> {
                 val candH = (currentRect.bottom - (currentRect.top + deltaYNormalized)).coerceAtLeast(minH)
                 val maxAllowedH = currentRect.bottom.coerceAtLeast(minH)
@@ -380,6 +392,7 @@ object EditorCornerBracketsMath {
                 val newRight = (newLeft + newW).coerceIn(0f, 1f)
                 Rect(newLeft, newTop, newRight, currentRect.bottom)
             }
+
             CornerHandle.EDGE_BOTTOM -> {
                 val candH = ((currentRect.bottom + deltaYNormalized) - currentRect.top).coerceAtLeast(minH)
                 val maxAllowedH = (1f - currentRect.top).coerceAtLeast(minH)
@@ -392,6 +405,7 @@ object EditorCornerBracketsMath {
                 val newRight = (newLeft + newW).coerceIn(0f, 1f)
                 Rect(newLeft, currentRect.top, newRight, newBottom)
             }
+
             CornerHandle.EDGE_LEFT -> {
                 val candW = (currentRect.right - (currentRect.left + deltaXNormalized)).coerceAtLeast(minW)
                 val maxAllowedW = currentRect.right.coerceAtLeast(minW)
@@ -404,6 +418,7 @@ object EditorCornerBracketsMath {
                 val newBottom = (newTop + newH).coerceIn(0f, 1f)
                 Rect(newLeft, newTop, currentRect.right, newBottom)
             }
+
             CornerHandle.EDGE_RIGHT -> {
                 val candW = ((currentRect.right + deltaXNormalized) - currentRect.left).coerceAtLeast(minW)
                 val maxAllowedW = (1f - currentRect.left).coerceAtLeast(minW)
@@ -416,6 +431,7 @@ object EditorCornerBracketsMath {
                 val newBottom = (newTop + newH).coerceIn(0f, 1f)
                 Rect(currentRect.left, newTop, newRight, newBottom)
             }
+
             else -> currentRect
         }
     }
@@ -570,4 +586,3 @@ object EditorCornerBracketsMath {
         return Rect(clampedL, clampedT, clampedL + newW, clampedT + newH)
     }
 }
-

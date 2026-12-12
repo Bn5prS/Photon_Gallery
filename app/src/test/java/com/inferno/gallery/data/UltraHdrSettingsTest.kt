@@ -20,4 +20,3 @@ class UltraHdrSettingsTest {
         assertTrue(defaultVal)
     }
 }
-

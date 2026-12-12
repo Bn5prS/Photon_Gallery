@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "FluidGallery"
 include(":app")
+include(":benchmark")

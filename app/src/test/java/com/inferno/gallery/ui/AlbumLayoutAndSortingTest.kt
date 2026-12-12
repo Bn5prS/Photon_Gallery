@@ -2,6 +2,7 @@ package com.inferno.gallery.ui
 
 import android.net.FakeUri
 import com.inferno.gallery.data.AlbumLayoutMode
+import com.inferno.gallery.data.MediaQueryBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -115,10 +116,10 @@ class AlbumLayoutAndSortingTest {
 
     @Test
     fun testMediaQueryBuilderOrderClauses() {
-        assertEquals("ORDER BY cm.dateAdded DESC, cm.id DESC", com.inferno.gallery.data.MediaQueryBuilder.buildOrderClause("NewToOld"))
-        assertEquals("ORDER BY cm.dateAdded ASC, cm.id ASC", com.inferno.gallery.data.MediaQueryBuilder.buildOrderClause("OldToNew"))
-        assertEquals("ORDER BY cm.dateModified DESC, cm.id DESC", com.inferno.gallery.data.MediaQueryBuilder.buildOrderClause("DateModifiedNewToOld"))
-        assertEquals("ORDER BY cm.dateModified ASC, cm.id ASC", com.inferno.gallery.data.MediaQueryBuilder.buildOrderClause("DateModifiedOldToNew"))
-        assertEquals("ORDER BY cm.name DESC, cm.id DESC", com.inferno.gallery.data.MediaQueryBuilder.buildOrderClause("NameDesc"))
+        assertEquals("ORDER BY cm.dateAdded DESC, cm.id DESC", MediaQueryBuilder.buildOrderClause("NewToOld"))
+        assertEquals("ORDER BY cm.dateAdded ASC, cm.id ASC", MediaQueryBuilder.buildOrderClause("OldToNew"))
+        assertEquals("ORDER BY cm.dateModified DESC, cm.id DESC", MediaQueryBuilder.buildOrderClause("DateModifiedNewToOld"))
+        assertEquals("ORDER BY cm.dateModified ASC, cm.id ASC", MediaQueryBuilder.buildOrderClause("DateModifiedOldToNew"))
+        assertEquals("ORDER BY cm.name DESC, cm.id DESC", MediaQueryBuilder.buildOrderClause("NameDesc"))
     }
 }

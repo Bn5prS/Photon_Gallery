@@ -2,7 +2,6 @@ package com.inferno.gallery.ui.editor
 
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorMatrix
-import com.inferno.gallery.R
 import com.inferno.gallery.ui.editor.engine.ImageProcessingEngine
 import com.inferno.gallery.ui.editor.model.AdjustTool
 import com.inferno.gallery.ui.editor.model.TuneValues
@@ -244,12 +243,14 @@ class ImageProcessingEngineTest {
     fun testFilterMatrixPostConcatenation() {
         val tune = TuneValues(brightness = 20f)
         // Invert filter matrix: diagonal -1, offset 255
-        val invertFilter = ColorMatrix(floatArrayOf(
-            -1f, 0f, 0f, 0f, 255f,
-            0f, -1f, 0f, 0f, 255f,
-            0f, 0f, -1f, 0f, 255f,
-            0f, 0f, 0f, 1f, 0f
-        ))
+        val invertFilter = ColorMatrix(
+            floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
 
         val combined = ImageProcessingEngine.buildCombinedMatrix(tune, invertFilter)
         // With inversion, diagonal should be negative

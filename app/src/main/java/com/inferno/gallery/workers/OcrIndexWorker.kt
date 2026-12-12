@@ -5,8 +5,8 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.exifinterface.media.ExifInterface
@@ -15,13 +15,27 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.inferno.gallery.R
+import com.inferno.gallery.data.IndexingProgressManager
+import com.inferno.gallery.data.ai.AiIndexingFeature
+import com.inferno.gallery.data.ai.AiIndexingSupport
+import com.inferno.gallery.data.ai.DocumentClassifier
 import com.inferno.gallery.data.ai.OcrEngine
+import com.inferno.gallery.data.ai.OcrModelRegistry
+import com.inferno.gallery.data.ai.OcrResult
+import com.inferno.gallery.data.ai.OcrResultCodec
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
-import android.graphics.BitmapFactory
+import com.inferno.gallery.data.db.DocumentClassificationEntity
+import com.inferno.gallery.data.db.OcrCacheStore
+import com.inferno.gallery.data.db.OcrLayoutEntity
+import com.inferno.gallery.workers.utils.ScanThermalPacer
+import java.io.File
+import java.io.FileNotFoundException
 import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -91,7 +105,7 @@ class OcrIndexWorker(
 
     private data class EmbeddedImage(
         val entity: CoreMediaEntity,
-        val ocrResult: com.inferno.gallery.data.ai.OcrResult?
+        val ocrResult: OcrResult?
     )
 
     private data class OcrWorkPlan(
@@ -130,9 +144,9 @@ class OcrIndexWorker(
             Log.d(TAG, "ContentResolver failed to open Uri $uriString: ${e.message}")
         }
 
-        val file = java.io.File(filePath)
+        val file = File(filePath)
         if (!file.exists() || !file.canRead()) {
-            throw java.io.FileNotFoundException("File does not exist or cannot be read: $filePath")
+            throw FileNotFoundException("File does not exist or cannot be read: $filePath")
         }
         return file.inputStream()
     }
@@ -182,7 +196,7 @@ class OcrIndexWorker(
     override suspend fun doWork(): Result {
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-        } catch (_: Throwable) {}
+        } catch (e: Throwable) { android.util.Log.w("OcrIndexWorker", "Non-fatal failure", e) }
         (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         try {
             safeSetForeground(applicationContext.getString(R.string.worker_ocr_starting))
@@ -198,12 +212,12 @@ class OcrIndexWorker(
             }
 
             val db = DatabaseProvider.getDatabase(applicationContext)
-            val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+            val (aiConfig, galleryExcluded) = AiIndexingSupport.loadScope(applicationContext)
 
             val (unindexed, backfillIds, totalImageCount, unindexedCount) = withContext(Dispatchers.IO) {
-                val eligibleTotal = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
+                val eligibleTotal = AiIndexingSupport.getEligibleTotalCount(
                     db,
-                    com.inferno.gallery.data.ai.AiIndexingFeature.OCR_TEXT,
+                    AiIndexingFeature.OCR_TEXT,
                     aiConfig,
                     galleryExcluded
                 )
@@ -217,7 +231,7 @@ class OcrIndexWorker(
                     cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
                 } catch (_: Exception) { 0 }
 
-                val unindexedBefore = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(
+                val unindexedBefore = AiIndexingSupport.getEligibleUnindexedOcrCount(
                     db,
                     aiConfig,
                     galleryExcluded
@@ -232,12 +246,12 @@ class OcrIndexWorker(
                     workerPrefs.edit().putBoolean(KEY_OCR_FTS_RECOVERY_V1_DONE, true).apply()
                 }
 
-                val list = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrMedia(
+                val list = AiIndexingSupport.getEligibleUnindexedOcrMedia(
                     db,
                     aiConfig,
                     galleryExcluded
                 )
-                val backfillList = com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleOcrLayoutBackfillMedia(
+                val backfillList = AiIndexingSupport.getEligibleOcrLayoutBackfillMedia(
                     db,
                     aiConfig,
                     galleryExcluded
@@ -268,28 +282,30 @@ class OcrIndexWorker(
             )
 
             if (!isBackfillOnly) {
-                com.inferno.gallery.data.IndexingProgressManager.updateOcrProgress(
+                IndexingProgressManager.updateOcrProgress(
                     isIndexing = true,
                     progress = alreadyIndexed,
                     total = totalImageCount,
                     currentImageName = applicationContext.getString(R.string.worker_ocr_starting)
                 )
 
-                setProgress(workDataOf(
-                    "progress" to alreadyIndexed,
-                    "total" to totalImageCount,
-                    "recent_uris" to emptyArray<String>()
-                ))
+                setProgress(
+                    workDataOf(
+                        "progress" to alreadyIndexed,
+                        "total" to totalImageCount,
+                        "recent_uris" to emptyArray<String>()
+                    )
+                )
             }
 
-            val loadChannel  = Channel<LoadedImage>(LOAD_CHANNEL_CAPACITY)
+            val loadChannel = Channel<LoadedImage>(LOAD_CHANNEL_CAPACITY)
             val embedChannel = Channel<EmbeddedImage>(EMBED_CHANNEL_CAPACITY)
 
             coroutineScope {
                 launch(Dispatchers.IO) {
                     try {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                    } catch (_: Throwable) {}
+                    } catch (e: Throwable) { android.util.Log.w("OcrIndexWorker", "Non-fatal failure", e) }
                     for (entity in unindexed) {
                         if (isStopped) break
                         try {
@@ -301,12 +317,11 @@ class OcrIndexWorker(
                                 Log.w(TAG, "Bitmap decoding returned null for OCR: ${entity.name}. Marking as indexed.")
                                 db.mediaDao().updateOcrIndexStatus(entity.id, true)
                             }
-
-                        } catch (e: kotlinx.coroutines.CancellationException) {
+                        } catch (e: CancellationException) {
                             throw e
-                        } catch (e: java.io.FileNotFoundException) {
+                        } catch (e: FileNotFoundException) {
                             Log.e(TAG, "FileNotFoundException loading ${entity.id} for OCR (${e.message}). Marking as indexed.")
-                            runCatching { 
+                            runCatching {
                                 db.mediaDao().updateOcrIndexStatus(entity.id, true)
                             }
                         } catch (e: SecurityException) {
@@ -321,8 +336,8 @@ class OcrIndexWorker(
                 launch(Dispatchers.Default.limitedParallelism(1)) {
                     try {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                    } catch (_: Throwable) {}
-                    val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
+                    } catch (e: Throwable) { android.util.Log.w("OcrIndexWorker", "Non-fatal failure", e) }
+                    val pacer = ScanThermalPacer(
                         context = applicationContext,
                         workerTag = "OCR",
                         batchSize = 100,
@@ -347,16 +362,15 @@ class OcrIndexWorker(
                                 ocrEngine.recognize(
                                     bitmap = loaded.bitmap,
                                     rotationDegrees = loaded.rotationDegrees,
-                                    detLimitSideLen = com.inferno.gallery.data.ai.OcrModelRegistry.DET_INDEX_LIMIT_SIDE_LEN,
-                                    recMaxWidth = com.inferno.gallery.data.ai.OcrModelRegistry.VIEWER_REC_MAX_WIDTH
+                                    detLimitSideLen = OcrModelRegistry.DET_INDEX_LIMIT_SIDE_LEN,
+                                    recMaxWidth = OcrModelRegistry.VIEWER_REC_MAX_WIDTH
                                 )
                             } else {
                                 null
                             }
 
                             embedChannel.send(EmbeddedImage(loaded.entity, ocrResult))
-
-                        } catch (e: kotlinx.coroutines.CancellationException) {
+                        } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
                             Log.e(TAG, "Stage2 inference failed for ${loaded.entity.name}: ${e.message}")
@@ -371,9 +385,9 @@ class OcrIndexWorker(
                 launch(Dispatchers.IO) {
                     try {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                    } catch (_: Throwable) {}
+                    } catch (e: Throwable) { android.util.Log.w("OcrIndexWorker", "Non-fatal failure", e) }
                     val ocrIndexedBatch = mutableListOf<Long>()
-                    val ocrLayoutsBatch = mutableListOf<com.inferno.gallery.data.db.OcrLayoutEntity>()
+                    val ocrLayoutsBatch = mutableListOf<OcrLayoutEntity>()
 
                     suspend fun flush() {
                         if (ocrLayoutsBatch.isNotEmpty()) {
@@ -394,29 +408,29 @@ class OcrIndexWorker(
                         if (res != null) {
                             val extractedText = res.fullText
                             if (!isBackfillItem && extractedText.isNotBlank()) {
-                                DatabaseProvider.insertFtsRow(db, embedded.entity.id, extractedText, "")
+                                OcrCacheStore.insertFtsRow(db, embedded.entity.id, extractedText, "")
                             }
                             if (res.imageWidth > 0 && res.imageHeight > 0) {
                                 ocrLayoutsBatch.add(
-                                    com.inferno.gallery.data.db.OcrLayoutEntity(
+                                    OcrLayoutEntity(
                                         mediaId = embedded.entity.id,
                                         dateModified = embedded.entity.dateModified,
                                         imageWidth = res.imageWidth,
                                         imageHeight = res.imageHeight,
-                                        layoutBlob = com.inferno.gallery.data.ai.OcrResultCodec.encodeLines(res.lines)
+                                        layoutBlob = OcrResultCodec.encodeLines(res.lines)
                                     )
                                 )
                             }
                             if (!isBackfillItem) {
                                 // Classify document categories
-                                val categories = com.inferno.gallery.data.ai.DocumentClassifier.classify(
+                                val categories = DocumentClassifier.classify(
                                     extractedText = extractedText,
                                     filePath = embedded.entity.filePath,
                                     bucketName = embedded.entity.bucketName
                                 )
                                 if (categories.isNotEmpty()) {
                                     val docEntities = categories.map { cat ->
-                                        com.inferno.gallery.data.db.DocumentClassificationEntity(
+                                        DocumentClassificationEntity(
                                             mediaId = embedded.entity.id,
                                             category = cat
                                         )
@@ -444,18 +458,20 @@ class OcrIndexWorker(
 
                         if (!isBackfillItem) {
                             val current = alreadyIndexed + processedNewCount
-                            com.inferno.gallery.data.IndexingProgressManager.updateOcrProgress(
+                            IndexingProgressManager.updateOcrProgress(
                                 isIndexing = true,
                                 progress = current,
                                 total = totalImageCount,
                                 currentImageName = embedded.entity.name
                             )
-                            setProgress(workDataOf(
-                                "progress" to current,
-                                "total" to totalImageCount,
-                                "current_image" to embedded.entity.name,
-                                "recent_uris" to recentUris.toTypedArray()
-                            ))
+                            setProgress(
+                                workDataOf(
+                                    "progress" to current,
+                                    "total" to totalImageCount,
+                                    "current_image" to embedded.entity.name,
+                                    "recent_uris" to recentUris.toTypedArray()
+                                )
+                            )
                             safeSetForeground(
                                 applicationContext.getString(
                                     R.string.worker_ocr_images_progress,
@@ -468,29 +484,27 @@ class OcrIndexWorker(
 
                     flush()
                 }
-            } 
+            }
 
             Log.d(TAG, "OCR indexing complete. Indexed $processedNewCount new images, backfilled up to ${backfillIds.size} layouts.")
             return if (isStopped) Result.retry() else Result.success()
-
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             Log.e(TAG, "OcrIndexWorker failed fatally: ${e.message}")
-            e.printStackTrace()
             return Result.retry()
         } finally {
-            withContext(kotlinx.coroutines.NonCancellable) {
+            withContext(NonCancellable) {
                 runCatching { OcrEngine.getInstance(applicationContext).unloadModels() }
                 val db = DatabaseProvider.getDatabase(applicationContext)
                 val scope = runCatching {
-                    com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+                    AiIndexingSupport.loadScope(applicationContext)
                 }.getOrNull()
                 val total = if (scope != null) {
                     runCatching {
-                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
+                        AiIndexingSupport.getEligibleTotalCount(
                             db,
-                            com.inferno.gallery.data.ai.AiIndexingFeature.OCR_TEXT,
+                            AiIndexingFeature.OCR_TEXT,
                             scope.first,
                             scope.second
                         )
@@ -498,14 +512,14 @@ class OcrIndexWorker(
                 } else 0
                 val unindexed = if (scope != null) {
                     runCatching {
-                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(
+                        AiIndexingSupport.getEligibleUnindexedOcrCount(
                             db,
                             scope.first,
                             scope.second
                         )
                     }.getOrDefault(0)
                 } else 0
-                com.inferno.gallery.data.IndexingProgressManager.updateOcrProgress(
+                IndexingProgressManager.updateOcrProgress(
                     isIndexing = false,
                     progress = (total - unindexed).coerceAtLeast(0),
                     total = total,

@@ -18,18 +18,18 @@ import androidx.work.workDataOf
 import com.inferno.gallery.R
 import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.ai.OcrModelRegistry
+import com.inferno.gallery.workers.utils.ModelChecksum
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.BufferedOutputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 
 /**
  * Downloads and SHA-256 verifies the Apache-2.0 PaddleOCR PP-OCRv5 Mobile ONNX models
@@ -144,7 +144,7 @@ class OcrModelDownloadWorker(
 
                 // 1. Already present and valid
                 if (targetFile.exists() && targetFile.length() > 1024 * 1024L) {
-                    if (verifyChecksum(targetFile, target.expectedSha256)) {
+                    if (ModelChecksum.verify(targetFile, target.expectedSha256)) {
                         completedBytes += target.expectedSize
                         val pct = ((completedBytes * 100) / totalExpected).toInt().coerceIn(0, 100)
                         setProgress(
@@ -169,7 +169,7 @@ class OcrModelDownloadWorker(
                             FileOutputStream(targetFile).use { output -> input.copyTo(output) }
                         }
                     }
-                    if (targetFile.exists() && verifyChecksum(targetFile, target.expectedSha256)) {
+                    if (targetFile.exists() && ModelChecksum.verify(targetFile, target.expectedSha256)) {
                         Log.d(TAG, "Copied ${target.fileName} from bundled assets.")
                         completedBytes += target.expectedSize
                         val pct = ((completedBytes * 100) / totalExpected).toInt().coerceIn(0, 100)
@@ -252,7 +252,7 @@ class OcrModelDownloadWorker(
                     response.close()
                 }
 
-                if (!verifyChecksum(tempFile, target.expectedSha256)) {
+                if (!ModelChecksum.verify(tempFile, target.expectedSha256)) {
                     Log.e(TAG, "SHA-256 verification failed for ${target.fileName}.")
                     tempFile.delete()
                     return@withContext Result.retry()
@@ -300,26 +300,6 @@ class OcrModelDownloadWorker(
             )
         } catch (e: Exception) {
             Log.w(TAG, "Could not auto-trigger OcrIndexWorker: ${e.message}")
-        }
-    }
-
-    private fun verifyChecksum(file: File, expectedSha256: String): Boolean {
-        if (expectedSha256.isBlank()) return true
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                var read = input.read(buffer)
-                while (read > 0) {
-                    digest.update(buffer, 0, read)
-                    read = input.read(buffer)
-                }
-            }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            actual.equals(expectedSha256, ignoreCase = true)
-        } catch (e: Exception) {
-            Log.e(TAG, "Checksum error for ${file.name}: ${e.message}")
-            false
         }
     }
 }

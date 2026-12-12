@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -20,7 +21,7 @@ interface VaultDao {
     @Query("SELECT * FROM vault_media WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<Long>): List<VaultMediaEntity>
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun getByIdsChunked(ids: List<Long>): List<VaultMediaEntity> {
         if (ids.isEmpty()) return emptyList()
         return ids.distinct().chunked(500).flatMap { getByIds(it) }
@@ -44,7 +45,7 @@ interface VaultDao {
     @Query("DELETE FROM vault_media WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun deleteByIdsChunked(ids: List<Long>) {
         if (ids.isEmpty()) return
         ids.distinct().chunked(500).forEach { deleteByIds(it) }

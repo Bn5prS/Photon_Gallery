@@ -32,7 +32,6 @@ import com.inferno.gallery.ui.ThemeMode
 import com.inferno.gallery.ui.components.AppLockOverlay
 import com.inferno.gallery.ui.theme.PhotonGalleryTheme
 
-
 /**
  * System Media Picker Activity supporting:
  * - android.intent.action.GET_CONTENT

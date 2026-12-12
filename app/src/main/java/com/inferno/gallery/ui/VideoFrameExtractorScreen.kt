@@ -1,6 +1,6 @@
 @file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
-    androidx.compose.material3.ExperimentalMaterial3Api::class
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalMaterial3Api::class
 )
 
 package com.inferno.gallery.ui
@@ -19,11 +19,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -49,6 +47,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -83,6 +83,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +99,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
@@ -110,18 +112,18 @@ import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeLarge
 import com.inferno.gallery.ui.theme.ShapeLargeIncreased
 import com.inferno.gallery.ui.theme.ShapeMedium
+import com.inferno.gallery.ui.utils.formatTimecode
 import com.inferno.gallery.ui.video.FrameExportFormat
 import com.inferno.gallery.ui.video.VideoFrameExportHelper
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoFrameExtractorScreen(
     videoUri: Uri,
@@ -130,7 +132,7 @@ fun VideoFrameExtractorScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -248,9 +250,11 @@ fun VideoFrameExtractorScreen(
                 val frameCount = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull()
                 val computedFps = when {
                     captureFps != null && captureFps in 10f..240f -> captureFps
+
                     frameCount != null && frameCount > 1 && dur > 0L -> {
                         ((frameCount * 1000.0) / dur.toDouble()).toFloat().takeIf { it in 10f..240f }
                     }
+
                     else -> null
                 }
 
@@ -442,8 +446,8 @@ fun VideoFrameExtractorScreen(
     val metadataSubtitle = remember(videoWidth, videoHeight, detectedFps, resources) {
         val resLabel = when {
             videoWidth <= 0 || videoHeight <= 0 -> null
-            maxOf(videoWidth, videoHeight) >= 3840 -> "4K (${videoWidth}×${videoHeight})"
-            else -> "${videoWidth}×${videoHeight}"
+            maxOf(videoWidth, videoHeight) >= 3840 -> "4K ($videoWidth×$videoHeight)"
+            else -> "$videoWidth×$videoHeight"
         }
         val fpsLabel = resources.getString(R.string.video_fps_format, detectedFps.roundToInt())
         if (resLabel != null) "$resLabel • $fpsLabel" else fpsLabel
@@ -455,425 +459,425 @@ fun VideoFrameExtractorScreen(
 
     // ── Studio Screen Layout ──────────────────────────────────────────────────
     PhotonStudioTheme {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        // ── Top Bar ──
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = Modifier.size(40.dp)
+            // ── Top Bar ──
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                    contentDescription = stringResource(R.string.cd_back),
-                    modifier = Modifier.size(20.dp)
+                FilledTonalIconButton(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
+                        contentDescription = stringResource(R.string.cd_back),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_extract_frame),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = metadataSubtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Segmented JPG / PNG format pill
+                FormatSegmentedPill(
+                    selectedFormat = exportFormat,
+                    onSelect = { next ->
+                        if (exportFormat != next) {
+                            exportFormat = next
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
                 )
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            // ── Live Hardware Video Viewport (Tap to Play/Pause, Pinch/Double-Tap to Inspect Sharpness) ──
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 10.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.action_extract_frame),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = metadataSubtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Segmented JPG / PNG format pill
-            FormatSegmentedPill(
-                selectedFormat = exportFormat,
-                onSelect = { next ->
-                    if (exportFormat != next) {
-                        exportFormat = next
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(ShapeLargeIncreased)
+                    .background(MaterialTheme.colorScheme.background)
+                    .clipToBounds()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { togglePlayback() },
+                            onDoubleTap = {
+                                if (previewScale > 1.05f) {
+                                    previewScale = 1f
+                                    previewOffsetX = 0f
+                                    previewOffsetY = 0f
+                                } else {
+                                    previewScale = 2.5f
+                                }
+                            }
+                        )
                     }
-                }
-            )
-        }
-
-        // ── Live Hardware Video Viewport (Tap to Play/Pause, Pinch/Double-Tap to Inspect Sharpness) ──
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .clip(ShapeLargeIncreased)
-                .background(MaterialTheme.colorScheme.background)
-                .clipToBounds()
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { togglePlayback() },
-                        onDoubleTap = {
-                            if (previewScale > 1.05f) {
-                                previewScale = 1f
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val nextScale = (previewScale * zoom).coerceIn(1f, 4f)
+                            previewScale = nextScale
+                            if (nextScale <= 1.01f) {
                                 previewOffsetX = 0f
                                 previewOffsetY = 0f
                             } else {
-                                previewScale = 2.5f
+                                val maxX = (size.width * (nextScale - 1f)) / 2f
+                                val maxY = (size.height * (nextScale - 1f)) / 2f
+                                previewOffsetX = (previewOffsetX + pan.x).coerceIn(-maxX, maxX)
+                                previewOffsetY = (previewOffsetY + pan.y).coerceIn(-maxY, maxY)
                             }
                         }
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val nextScale = (previewScale * zoom).coerceIn(1f, 4f)
-                        previewScale = nextScale
-                        if (nextScale <= 1.01f) {
-                            previewOffsetX = 0f
-                            previewOffsetY = 0f
-                        } else {
-                            val maxX = (size.width * (nextScale - 1f)) / 2f
-                            val maxY = (size.height * (nextScale - 1f)) / 2f
-                            previewOffsetX = (previewOffsetX + pan.x).coerceIn(-maxX, maxX)
-                            previewOffsetY = (previewOffsetY + pan.y).coerceIn(-maxY, maxY)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        val view = android.view.LayoutInflater.from(ctx)
+                            .inflate(R.layout.view_video_player, null, false) as PlayerView
+                        view.apply {
+                            useController = false
+                            controllerAutoShow = false
+                            hideController()
+                            isClickable = false
+                            isFocusable = false
+                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            player = exoPlayer
                         }
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            AndroidView(
-                factory = { ctx ->
-                    val view = android.view.LayoutInflater.from(ctx)
-                        .inflate(R.layout.view_video_player, null, false) as PlayerView
-                    view.apply {
-                        useController = false
-                        controllerAutoShow = false
-                        hideController()
-                        isClickable = false
-                        isFocusable = false
-                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        player = exoPlayer
-                    }
-                },
-                update = { view ->
-                    if (view.player != exoPlayer) view.player = exoPlayer
-                },
-                onRelease = { view ->
-                    view.player = null
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = previewScale
-                        scaleY = previewScale
-                        translationX = previewOffsetX
-                        translationY = previewOffsetY
-                    }
-            )
-
-            // Loading indicator before first video frame renders
-            if (!hasFirstFrame) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(34.dp)
-                )
-            }
-
-            // Camera shutter flash feedback on Save
-            if (shutterFlashAlpha.value > 0.01f) {
-                Box(
+                    },
+                    update = { view ->
+                        if (view.player != exoPlayer) view.player = exoPlayer
+                    },
+                    onRelease = { view ->
+                        view.player = null
+                    },
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.White.copy(alpha = shutterFlashAlpha.value))
+                        .graphicsLayer {
+                            scaleX = previewScale
+                            scaleY = previewScale
+                            translationX = previewOffsetX
+                            translationY = previewOffsetY
+                        }
                 )
-            }
 
-            // Floating "Reset Zoom" chip when magnified to inspect sharpness
-            androidx.compose.animation.AnimatedVisibility(
-                visible = previewScale > 1.05f,
-                enter = fadeIn(MotionTokens.fastEffectsSpec()) + scaleIn(MotionTokens.snappySpring()),
-                exit = fadeOut(MotionTokens.fastEffectsSpec()) + scaleOut(MotionTokens.fastEffectsSpec()),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp)
-            ) {
-                Surface(
-                    onClick = {
-                        previewScale = 1f
-                        previewOffsetX = 0f
-                        previewOffsetY = 0f
-                    },
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Text(
-                        text = stringResource(R.string.video_zoom_reset, previewScale),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                // Loading indicator before first video frame renders
+                if (!hasFirstFrame) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(34.dp)
                     )
                 }
-            }
 
-            // Floating Saved Confirmation Pill (allows multi-frame capture without leaving screen)
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showSavedBanner && savedCount > 0,
-                enter = fadeIn(MotionTokens.fastEffectsSpec()) + scaleIn(MotionTokens.snappySpring()),
-                exit = fadeOut(MotionTokens.fastEffectsSpec()) + scaleOut(MotionTokens.fastEffectsSpec()),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp)
-            ) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shadowElevation = 3.dp
+                // Camera shutter flash feedback on Save
+                if (shutterFlashAlpha.value > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White.copy(alpha = shutterFlashAlpha.value))
+                    )
+                }
+
+                // Floating "Reset Zoom" chip when magnified to inspect sharpness
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = previewScale > 1.05f,
+                    enter = fadeIn(MotionTokens.fastEffectsSpec()) + scaleIn(MotionTokens.snappySpring()),
+                    exit = fadeOut(MotionTokens.fastEffectsSpec()) + scaleOut(MotionTokens.fastEffectsSpec()),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        onClick = {
+                            previewScale = 1f
+                            previewOffsetX = 0f
+                            previewOffsetY = 0f
+                        },
+                        shape = ShapeFull,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
                         Text(
-                            text = if (savedCount == 1) {
-                                stringResource(R.string.video_frame_saved_format, exportFormat.label)
-                            } else {
-                                stringResource(R.string.video_frame_saved_count, savedCount)
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                            text = stringResource(R.string.video_zoom_reset, previewScale),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
-            }
-        }
 
-        // ── Bottom Studio Dock (Timecode + Interactive Filmstrip + Precision Transport + Save/Share) ──
-        Surface(
-            shape = ShapeLargeIncreased,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Timecode & Frame Number Readout
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Floating Saved Confirmation Pill (allows multi-frame capture without leaving screen)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showSavedBanner && savedCount > 0,
+                    enter = fadeIn(MotionTokens.fastEffectsSpec()) + scaleIn(MotionTokens.snappySpring()),
+                    exit = fadeOut(MotionTokens.fastEffectsSpec()) + scaleOut(MotionTokens.fastEffectsSpec()),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = formatTimeCode(currentPositionMs),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "/ ${formatTimeCode(durationMs)}",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 3.dp)
-                        )
-                    }
-
                     Surface(
                         shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shadowElevation = 3.dp
                     ) {
-                        Text(
-                            text = stringResource(R.string.video_frame_number, currentFrameNumber),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                // Interactive Full-Width Filmstrip Scrubber with Playhead Needle
-                InteractiveFilmstripScrubber(
-                    bitmaps = filmstripBitmaps,
-                    currentPositionMs = currentPositionMs,
-                    durationMs = durationMs,
-                    onScrubStart = {
-                        isScrubbing = true
-                        exoPlayer.pause()
-                    },
-                    onScrubPosition = { posMs ->
-                        scrubLive(posMs)
-                    },
-                    onScrubEnd = { posMs ->
-                        isScrubbing = false
-                        seekExact(posMs)
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                )
-
-                // Precision Transport & Exact Frame-Step Controls
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    NudgePillButton(label = "-1s") {
-                        seekExact(currentPositionMs - 1000L)
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-
-                    NudgePillButton(label = "-1f") {
-                        seekExact(currentPositionMs - frameStepMs)
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-
-                    FilledIconButton(
-                        onClick = { togglePlayback() },
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier.size(46.dp)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(
-                                if (isPlaying) R.drawable.ic_ms_pause else R.drawable.ic_ms_play_arrow
-                            ),
-                            contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    NudgePillButton(label = "+1f") {
-                        seekExact(currentPositionMs + frameStepMs)
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-
-                    NudgePillButton(label = "+1s") {
-                        seekExact(currentPositionMs + 1000L)
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                }
-
-                // Primary Save & Share Actions
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalButton(
-                        onClick = { shareFrame() },
-                        enabled = !isSaving && !isSharing && hasFirstFrame,
-                        shape = ShapeFull,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        modifier = Modifier.height(48.dp)
-                    ) {
-                        if (isSharing) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_share),
-                                contentDescription = stringResource(R.string.detail_share),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.detail_share),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = { saveFrame() },
-                        enabled = !isSaving && !isSharing && hasFirstFrame,
-                        shape = ShapeFull,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        if (isSaving) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (savedCount == 0) {
-                                    stringResource(R.string.video_save_frame_fmt, exportFormat.label)
+                                text = if (savedCount == 1) {
+                                    stringResource(R.string.video_frame_saved_format, exportFormat.label)
                                 } else {
-                                    stringResource(R.string.video_save_another_fmt, savedCount)
+                                    stringResource(R.string.video_frame_saved_count, savedCount)
                                 },
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
                     }
                 }
             }
+
+            // ── Bottom Studio Dock (Timecode + Interactive Filmstrip + Precision Transport + Save/Share) ──
+            Surface(
+                shape = ShapeLargeIncreased,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Timecode & Frame Number Readout
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = formatTimecode(currentPositionMs),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "/ ${formatTimecode(durationMs)}",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 3.dp)
+                            )
+                        }
+
+                        Surface(
+                            shape = ShapeFull,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ) {
+                            Text(
+                                text = stringResource(R.string.video_frame_number, currentFrameNumber),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    // Interactive Full-Width Filmstrip Scrubber with Playhead Needle
+                    InteractiveFilmstripScrubber(
+                        bitmaps = filmstripBitmaps,
+                        currentPositionMs = currentPositionMs,
+                        durationMs = durationMs,
+                        onScrubStart = {
+                            isScrubbing = true
+                            exoPlayer.pause()
+                        },
+                        onScrubPosition = { posMs ->
+                            scrubLive(posMs)
+                        },
+                        onScrubEnd = { posMs ->
+                            isScrubbing = false
+                            seekExact(posMs)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    )
+
+                    // Precision Transport & Exact Frame-Step Controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NudgePillButton(label = "-1s") {
+                            seekExact(currentPositionMs - 1000L)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+
+                        NudgePillButton(label = "-1f") {
+                            seekExact(currentPositionMs - frameStepMs)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+
+                        FilledIconButton(
+                            onClick = { togglePlayback() },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(
+                                    if (isPlaying) R.drawable.ic_ms_pause else R.drawable.ic_ms_play_arrow
+                                ),
+                                contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        NudgePillButton(label = "+1f") {
+                            seekExact(currentPositionMs + frameStepMs)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+
+                        NudgePillButton(label = "+1s") {
+                            seekExact(currentPositionMs + 1000L)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+
+                    // Primary Save & Share Actions
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalButton(
+                            onClick = { shareFrame() },
+                            enabled = !isSaving && !isSharing && hasFirstFrame,
+                            shape = ShapeFull,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            if (isSharing) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_share),
+                                    contentDescription = stringResource(R.string.detail_share),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.detail_share),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = { saveFrame() },
+                            enabled = !isSaving && !isSharing && hasFirstFrame,
+                            shape = ShapeFull,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            if (isSaving) {
+                                CircularProgressIndicator(
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (savedCount == 0) {
+                                        stringResource(R.string.video_save_frame_fmt, exportFormat.label)
+                                    } else {
+                                        stringResource(R.string.video_save_another_fmt, savedCount)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
-    }
     }
 }
 
@@ -1055,13 +1059,4 @@ private fun NudgePillButton(
             )
         )
     }
-}
-
-private fun formatTimeCode(ms: Long): String {
-    val safeMs = ms.coerceAtLeast(0L)
-    val totalSeconds = safeMs / 1000L
-    val minutes = totalSeconds / 60L
-    val seconds = totalSeconds % 60L
-    val millis = safeMs % 1000L
-    return String.format(Locale.US, "%02d:%02d.%03d", minutes, seconds, millis)
 }

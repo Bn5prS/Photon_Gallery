@@ -1,197 +1,105 @@
 package com.inferno.gallery.ui
 
-import androidx.compose.ui.res.stringResource
-
-import android.Manifest
-import com.inferno.gallery.ui.utils.pressScale
-import com.inferno.gallery.ui.components.PhotonEmptyState
-import com.inferno.gallery.ui.components.thumbnailMemoryKey
-import com.inferno.gallery.ui.components.thumbnailTargetPx
-import com.inferno.gallery.ui.components.toGalleryItem
-import com.inferno.gallery.data.TimelineLayoutMode
-import com.inferno.gallery.ui.theme.MotionTokens
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.Settings
-import android.graphics.drawable.Animatable
-import androidx.compose.foundation.Image
-import androidx.paging.compose.LazyPagingItems
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import kotlin.math.roundToInt
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.draw.rotate
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.gestures.scrollBy
-
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-
-
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.saveable.rememberSaveable
-
-import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.ui.platform.LocalDensity
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.request.CachePolicy
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import coil3.request.bitmapConfig
-import coil3.size.Precision
-import coil3.size.Size
-import coil3.compose.rememberAsyncImagePainter
-import coil3.compose.AsyncImagePainter
-import coil3.asDrawable
-
-import androidx.compose.foundation.layout.width
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import coil3.asImage
-import androidx.compose.ui.platform.LocalHapticFeedback
-import com.inferno.gallery.ui.utils.tick
-import com.inferno.gallery.ui.utils.thud
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.inferno.gallery.R
+import com.inferno.gallery.data.AlbumMediaFilter
+import com.inferno.gallery.data.BucketNames
+import com.inferno.gallery.data.MemoryDayGroup
+import com.inferno.gallery.data.NativeTimelineItem
+import com.inferno.gallery.data.PhotoStackPlanner
+import com.inferno.gallery.data.TimelineLayoutMode
+import com.inferno.gallery.ui.GalleryListItem
+import com.inferno.gallery.ui.components.ExpressiveScrollBar
+import com.inferno.gallery.ui.components.MemoriesSpotlightCard
+import com.inferno.gallery.ui.components.MemoryReelViewer
+import com.inferno.gallery.ui.components.NativePhotonGrid
+import com.inferno.gallery.ui.components.PhotonEmptyState
+import com.inferno.gallery.ui.components.PhotonGrid
+import com.inferno.gallery.ui.theme.MotionTokens
+import com.inferno.gallery.ui.theme.ShapeFull
+import com.inferno.gallery.ui.theme.TimelineDateHeaderStyle
+import com.inferno.gallery.ui.utils.ResponsiveLayoutHelper
+import com.inferno.gallery.ui.utils.rememberScreenWidthDp
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import com.inferno.gallery.data.db.DatabaseProvider
-import com.inferno.gallery.data.SettingsRepository
-import com.inferno.gallery.ui.theme.ShapeExtraSmall
-import com.inferno.gallery.ui.theme.ShapeMedium
-import com.inferno.gallery.ui.theme.ShapeFull
-import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
-import androidx.paging.compose.itemContentType
-import com.inferno.gallery.ui.GalleryListItem
-import com.inferno.gallery.data.MemoryDayGroup
-import com.inferno.gallery.ui.components.MemoriesSpotlightCard
-import com.inferno.gallery.ui.components.MemoryReelViewer
-import androidx.compose.ui.res.vectorResource
-import com.inferno.gallery.R
-import androidx.compose.ui.graphics.vector.ImageVector
-
-
-
 
 // Removed resolvedUriCache
 
 // Profiling switch for the prefetch pipeline (kept false to prevent thread competition during fling deceleration)
 private const val PREFETCH_EXPERIMENT_ENABLED = false
 
-@OptIn(ExperimentalSharedTransitionApi::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GalleryScreen(
     sharedTransitionScope: SharedTransitionScope,
@@ -230,7 +138,7 @@ fun GalleryScreen(
     val photoStackIndex by viewModel.photoStackIndex.collectAsState()
     val nativeTimelineItems = remember(nativeTimelineItemsRaw, photoStacksEnabled, photoStackIndex, bucketName, selectedFilterIndex) {
         if (photoStacksEnabled && bucketName == null && selectedFilterIndex == 0 && !photoStackIndex.isEmpty) {
-            com.inferno.gallery.data.PhotoStackPlanner.collapseNativeTimeline(nativeTimelineItemsRaw, photoStackIndex)
+            PhotoStackPlanner.collapseNativeTimeline(nativeTimelineItemsRaw, photoStackIndex)
         } else {
             nativeTimelineItemsRaw
         }
@@ -243,8 +151,8 @@ fun GalleryScreen(
         sortOrder == SortOrder.OldToNew ||
         sortOrder == SortOrder.DateModifiedNewToOld ||
         sortOrder == SortOrder.DateModifiedOldToNew
-    val showDateBadge = !com.inferno.gallery.data.BucketNames.isFlatGridBucket(bucketName) && isDateSorted
-    val showFastScroller = com.inferno.gallery.data.BucketNames.supportsFastScroller(bucketName)
+    val showDateBadge = !BucketNames.isFlatGridBucket(bucketName) && isDateSorted
+    val showFastScroller = BucketNames.supportsFastScroller(bucketName)
 
     var showNativeDateBadge by remember { mutableStateOf(false) }
     var activeNativeDateBadge by remember { mutableStateOf("") }
@@ -266,17 +174,16 @@ fun GalleryScreen(
     val selectedUrisRaw by viewModel.selectedUris.collectAsState()
     // Re-wrap so the grid receives a stable, content-comparable type. See StableUriSet.
     val selectedUris = remember(selectedUrisRaw) { StableUriSet(selectedUrisRaw) }
-    val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+    val screenWidthDp = rememberScreenWidthDp()
     val baseGridCellsCount by viewModel.gridCellsCount.collectAsState()
     val gridCellsCount = remember(baseGridCellsCount, screenWidthDp) {
-        com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(baseGridCellsCount, screenWidthDp)
+        ResponsiveLayoutHelper.adaptiveMediaGridColumns(baseGridCellsCount, screenWidthDp)
     }
     val tabletColumnBoost = gridCellsCount - baseGridCellsCount
     val thumbnailCornerRadius by viewModel.thumbnailCornerRadius.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
     val totalMediaCount by viewModel.currentMediaCount.collectAsState()
 
-    // ── On This Day Memories ──
     val onThisDayMemories by viewModel.onThisDayMemories.collectAsState()
     val isMemoriesDismissed by viewModel.isMemoriesDismissed.collectAsState()
     val showMemoriesSetting by viewModel.showMemoriesSetting.collectAsState()
@@ -313,7 +220,7 @@ fun GalleryScreen(
         { count: Int -> viewModel.setGridCellsCount((count - tabletColumnBoost).coerceIn(2, 8)) }
     }
     val onToggleSelectionStable = remember(viewModel) {
-        { media: com.inferno.gallery.data.NativeTimelineItem.Media -> viewModel.toggleSelection(media.uriString) }
+        { media: NativeTimelineItem.Media -> viewModel.toggleSelection(media.uriString) }
     }
     val onToggleDateGroupStable = remember(viewModel) {
         { uris: List<String> -> viewModel.toggleSelectionBatch(uris) }
@@ -353,7 +260,7 @@ fun GalleryScreen(
     }
 
     val isRefreshing by viewModel.isRefreshing.collectAsState()
-    val pullToRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    val pullToRefreshState = rememberPullToRefreshState()
     val haptic = LocalHapticFeedback.current
 
     val memoriesHeaderContent = remember(shouldShowMemoriesHeader, onThisDayMemories, isMemoriesDismissed, memoriesCarouselStyle) {
@@ -377,7 +284,7 @@ fun GalleryScreen(
         } else null
     }
 
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+    PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -386,7 +293,7 @@ fun GalleryScreen(
         modifier = Modifier.fillMaxSize(),
         state = pullToRefreshState,
         indicator = {
-            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+            PullToRefreshDefaults.Indicator(
                 state = pullToRefreshState,
                 isRefreshing = isRefreshing,
                 modifier = Modifier
@@ -398,243 +305,239 @@ fun GalleryScreen(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
-        if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) {
-            EditorialMosaicGridHost(
-                viewModel = viewModel,
-                bucketName = bucketName,
-                selectedFilterIndex = selectedFilterIndex,
-                sortOrder = sortOrder,
-                viewMode = viewMode,
-                albumMediaFilter = albumMediaFilter,
-                gridCellsCount = gridCellsCount,
-                onGridCountChange = onGridCountChange,
-                isSelectionMode = isSelectionMode,
-                selectedUris = selectedUris,
-                onPhotoClick = onPhotoClick,
-                thumbnailCornerRadius = thumbnailCornerRadius,
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = animatedVisibilityScope,
-                contentPadding = contentPadding,
-                shouldShowMemoriesHeader = shouldShowMemoriesHeader,
-                totalMediaCount = totalMediaCount,
-                isRefreshing = isRefreshing,
-                showFastScroller = showFastScroller,
-                showDateBadge = showDateBadge,
-                headerContent = memoriesHeaderContent,
-                onDateBadgeChanged = { visible, dateText ->
-                    showMosaicDateBadge = visible
-                    if (!dateText.isNullOrBlank()) {
-                        activeMosaicDateBadge = dateText
-                    }
-                },
-                onLoadStateChanged = { empty, notLoading ->
-                    isMosaicEmpty = empty
-                    isMosaicNotLoading = notLoading
-                },
-                modifier = modifier
-            )
-        } else {
-            androidx.compose.runtime.key(bucketName) {
-                val (savedIndex, savedOffset) = remember(bucketName) { viewModel.getSavedGridScrollPosition(bucketName) }
-                val nativeScrollToTopKey = remember(selectedFilterIndex, bucketName, sortOrder, viewMode) {
-                    Triple(selectedFilterIndex, bucketName, sortOrder to viewMode)
-                }
-                com.inferno.gallery.ui.components.NativePhotonGrid(
-                    items = nativeTimelineItems,
-                    initialFirstVisibleItemIndex = savedIndex,
-                    initialFirstVisibleItemScrollOffset = savedOffset,
+            if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) {
+                EditorialMosaicGridHost(
+                    viewModel = viewModel,
+                    bucketName = bucketName,
+                    selectedFilterIndex = selectedFilterIndex,
+                    sortOrder = sortOrder,
+                    viewMode = viewMode,
+                    albumMediaFilter = albumMediaFilter,
                     gridCellsCount = gridCellsCount,
                     onGridCountChange = onGridCountChange,
                     isSelectionMode = isSelectionMode,
                     selectedUris = selectedUris,
-                    favoriteIds = favoriteIds,
-                    onMediaClick = onNativeMediaClick,
-                    onToggleSelection = onToggleSelectionStable,
-                    onToggleDateGroup = onToggleDateGroupStable,
-                    onMediaLongClick = onToggleSelectionStable,
-                    onStartDragSelection = onStartDragSelectionStable,
-                    onUpdateDragSelection = onUpdateDragSelectionStable,
-                    onEndDragSelection = onEndDragSelectionStable,
+                    onPhotoClick = onPhotoClick,
                     thumbnailCornerRadius = thumbnailCornerRadius,
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                     contentPadding = contentPadding,
-                    headerContent = memoriesHeaderContent,
-                    scrollToTopTrigger = if (bucketName == com.inferno.gallery.data.BucketNames.VIDEOS) {
-                        viewModel.videosScrollToTopTrigger
-                    } else {
-                        viewModel.photosScrollToTopTrigger
-                    },
-                    scrollToTopKey = nativeScrollToTopKey,
-                    onScrolledAwayFromTop = onScrolledAwayFromTopStable,
-                    onSaveScrollPosition = onSaveScrollPositionStable,
-                    onScrollDateStateChanged = if (showDateBadge) onScrollDateStateChangedStable else null,
+                    shouldShowMemoriesHeader = shouldShowMemoriesHeader,
+                    totalMediaCount = totalMediaCount,
+                    isRefreshing = isRefreshing,
                     showFastScroller = showFastScroller,
-                    showFastScrollerDateBubble = showDateBadge,
-                    onFastScrollStateChanged = remember(viewModel) {
-                        { active: Boolean -> viewModel.setFastScrolling(active) }
-                    }
+                    showDateBadge = showDateBadge,
+                    headerContent = memoriesHeaderContent,
+                    onDateBadgeChanged = { visible, dateText ->
+                        showMosaicDateBadge = visible
+                        if (!dateText.isNullOrBlank()) {
+                            activeMosaicDateBadge = dateText
+                        }
+                    },
+                    onLoadStateChanged = { empty, notLoading ->
+                        isMosaicEmpty = empty
+                        isMosaicNotLoading = notLoading
+                    },
+                    modifier = modifier
                 )
-            }
-        }
-
-        // ── Initial sync loading ────────────────────────────────────────────
-        val isSyncRunning by viewModel.isInitialSyncRunning.collectAsState()
-        val isNativeTimelineLoading by viewModel.isNativeTimelineLoading.collectAsState()
-        val isNativeTimelineLoaded by viewModel.isNativeTimelineLoaded.collectAsState()
-        val isNotLoading = if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) {
-            isMosaicNotLoading
-        } else {
-            isNativeTimelineLoaded && !isNativeTimelineLoading
-        }
-        AnimatedVisibility(
-            visible = isGridEmpty.value && isSyncRunning,
-            enter = fadeIn(MotionTokens.snappySpring()),
-            exit  = fadeOut(MotionTokens.snappySpring()),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    androidx.compose.material3.ContainedLoadingIndicator(
-                        modifier = Modifier.size(56.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.scanning_media),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                key(bucketName) {
+                    val (savedIndex, savedOffset) = remember(bucketName) { viewModel.getSavedGridScrollPosition(bucketName) }
+                    val nativeScrollToTopKey = remember(selectedFilterIndex, bucketName, sortOrder, viewMode) {
+                        Triple(selectedFilterIndex, bucketName, sortOrder to viewMode)
+                    }
+                    NativePhotonGrid(
+                        items = nativeTimelineItems,
+                        initialFirstVisibleItemIndex = savedIndex,
+                        initialFirstVisibleItemScrollOffset = savedOffset,
+                        gridCellsCount = gridCellsCount,
+                        onGridCountChange = onGridCountChange,
+                        isSelectionMode = isSelectionMode,
+                        selectedUris = selectedUris,
+                        favoriteIds = favoriteIds,
+                        onMediaClick = onNativeMediaClick,
+                        onToggleSelection = onToggleSelectionStable,
+                        onToggleDateGroup = onToggleDateGroupStable,
+                        onMediaLongClick = onToggleSelectionStable,
+                        onStartDragSelection = onStartDragSelectionStable,
+                        onUpdateDragSelection = onUpdateDragSelectionStable,
+                        onEndDragSelection = onEndDragSelectionStable,
+                        thumbnailCornerRadius = thumbnailCornerRadius,
+                        contentPadding = contentPadding,
+                        headerContent = memoriesHeaderContent,
+                        scrollToTopTrigger = if (bucketName == BucketNames.VIDEOS) {
+                            viewModel.videosScrollToTopTrigger
+                        } else {
+                            viewModel.photosScrollToTopTrigger
+                        },
+                        scrollToTopKey = nativeScrollToTopKey,
+                        onScrolledAwayFromTop = onScrolledAwayFromTopStable,
+                        onSaveScrollPosition = onSaveScrollPositionStable,
+                        onScrollDateStateChanged = if (showDateBadge) onScrollDateStateChangedStable else null,
+                        showFastScroller = showFastScroller,
+                        showFastScrollerDateBubble = showDateBadge,
+                        onFastScrollStateChanged = remember(viewModel) {
+                            { active: Boolean -> viewModel.setFastScrolling(active) }
+                        }
                     )
                 }
             }
-        }
 
-        // ── Empty state ────────────────────────────────────────────────────
-        AnimatedVisibility(
-            visible = isGridEmpty.value && isNotLoading && !isSyncRunning,
-            enter = fadeIn(MotionTokens.snappySpring()) +
-                    scaleIn(MotionTokens.snappySpring(), initialScale = 0.7f),
-            exit  = fadeOut(MotionTokens.snappySpring()),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-        ) {
-            val emptyIcon = when (bucketName) {
-                "Trash" -> ImageVector.vectorResource(R.drawable.ic_ms_delete)
-                "Favorites" -> ImageVector.vectorResource(R.drawable.ic_ms_check_circle)
-                "search_text", "search_smart" -> ImageVector.vectorResource(R.drawable.ic_ms_search)
-                null -> ImageVector.vectorResource(R.drawable.ic_ms_image)
-                else -> ImageVector.vectorResource(R.drawable.ic_ms_image)
+            val isSyncRunning by viewModel.isInitialSyncRunning.collectAsState()
+            val isNativeTimelineLoading by viewModel.isNativeTimelineLoading.collectAsState()
+            val isNativeTimelineLoaded by viewModel.isNativeTimelineLoaded.collectAsState()
+            val isNotLoading = if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) {
+                isMosaicNotLoading
+            } else {
+                isNativeTimelineLoaded && !isNativeTimelineLoading
             }
-            val (title, subtitle) = when (bucketName) {
-                "Trash" -> stringResource(R.string.empty_trash_title) to stringResource(R.string.empty_trash_sub)
-                "Favorites" -> stringResource(R.string.empty_favorites_title) to stringResource(R.string.empty_favorites_sub)
-                "search_text", "search_smart" -> stringResource(R.string.no_search_results) to stringResource(R.string.empty_search_sub)
-                null -> stringResource(R.string.empty_photos_title) to stringResource(R.string.empty_photos_sub)
-                else -> stringResource(R.string.empty_album_title) to stringResource(R.string.empty_album_sub, bucketName)
-            }
-            PhotonEmptyState(
-                icon = emptyIcon,
-                title = title,
-                subtitle = subtitle,
-                modifier = Modifier.fillMaxSize(),
-                action = null
-            )
-        }
-
-        // ── Top Gradient Scrim (Refined Status Bar & Notch Vignette) ──────────
-        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        if (contentPadding.calculateTopPadding() > 0.dp) {
-            val scrimHeight = statusBarTop + 16.dp
-            val scrimColor = MaterialTheme.colorScheme.surfaceContainerLow
-            Box(
+            AnimatedVisibility(
+                visible = isGridEmpty.value && isSyncRunning,
+                enter = fadeIn(MotionTokens.snappySpring()),
+                exit = fadeOut(MotionTokens.snappySpring()),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(scrimHeight)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to scrimColor.copy(alpha = 0.82f),
-                            0.35f to scrimColor.copy(alpha = 0.60f),
-                            0.65f to scrimColor.copy(alpha = 0.32f),
-                            0.85f to scrimColor.copy(alpha = 0.10f),
-                            1.0f to Color.Transparent
+                    .fillMaxSize()
+                    .padding(contentPadding)
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        ContainedLoadingIndicator(
+                            modifier = Modifier.size(56.dp)
                         )
-                    )
-            )
-        }
+                        Text(
+                            text = stringResource(R.string.scanning_media),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
 
-        // ── Dynamic Date Badge ──────────────────────────────────────────────
-        val topBarContentPadding = contentPadding.calculateTopPadding()
-        val density = LocalDensity.current
-        val maxUpwardShiftPx = remember(topBarContentPadding, statusBarTop, density) {
-            with(density) {
-                // Expanded top offset: topBarContentPadding + 12dp.
-                // Collapsed top offset: statusBarTop + 8dp.
-                val expandedTop = topBarContentPadding + 12.dp
-                val collapsedTop = statusBarTop + 8.dp
-                (expandedTop - collapsedTop).coerceAtLeast(0.dp).toPx()
+            AnimatedVisibility(
+                visible = isGridEmpty.value && isNotLoading && !isSyncRunning,
+                enter = fadeIn(MotionTokens.snappySpring()) +
+                    scaleIn(MotionTokens.snappySpring(), initialScale = 0.7f),
+                exit = fadeOut(MotionTokens.snappySpring()),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+            ) {
+                val emptyIcon = when (bucketName) {
+                    "Trash" -> ImageVector.vectorResource(R.drawable.ic_ms_delete)
+                    "Favorites" -> ImageVector.vectorResource(R.drawable.ic_ms_check_circle)
+                    "search_text", "search_smart" -> ImageVector.vectorResource(R.drawable.ic_ms_search)
+                    null -> ImageVector.vectorResource(R.drawable.ic_ms_image)
+                    else -> ImageVector.vectorResource(R.drawable.ic_ms_image)
+                }
+                val (title, subtitle) = when (bucketName) {
+                    "Trash" -> stringResource(R.string.empty_trash_title) to stringResource(R.string.empty_trash_sub)
+                    "Favorites" -> stringResource(R.string.empty_favorites_title) to stringResource(R.string.empty_favorites_sub)
+                    "search_text", "search_smart" -> stringResource(R.string.no_search_results) to stringResource(R.string.empty_search_sub)
+                    null -> stringResource(R.string.empty_photos_title) to stringResource(R.string.empty_photos_sub)
+                    else -> stringResource(R.string.empty_album_title) to stringResource(R.string.empty_album_sub, bucketName)
+                }
+                PhotonEmptyState(
+                    icon = emptyIcon,
+                    title = title,
+                    subtitle = subtitle,
+                    modifier = Modifier.fillMaxSize(),
+                    action = null
+                )
+            }
+
+            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            if (contentPadding.calculateTopPadding() > 0.dp) {
+                val scrimHeight = statusBarTop + 16.dp
+                val scrimColor = MaterialTheme.colorScheme.surfaceContainerLow
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(scrimHeight)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to scrimColor.copy(alpha = 0.82f),
+                                0.35f to scrimColor.copy(alpha = 0.60f),
+                                0.65f to scrimColor.copy(alpha = 0.32f),
+                                0.85f to scrimColor.copy(alpha = 0.10f),
+                                1.0f to Color.Transparent
+                            )
+                        )
+                )
+            }
+
+            val topBarContentPadding = contentPadding.calculateTopPadding()
+            val density = LocalDensity.current
+            val maxUpwardShiftPx = remember(topBarContentPadding, statusBarTop, density) {
+                with(density) {
+                    // Expanded top offset: topBarContentPadding + 12dp.
+                    // Collapsed top offset: statusBarTop + 8dp.
+                    val expandedTop = topBarContentPadding + 12.dp
+                    val collapsedTop = statusBarTop + 8.dp
+                    (expandedTop - collapsedTop).coerceAtLeast(0.dp).toPx()
+                }
+            }
+
+            if (showDateBadge) {
+                DynamicDateBadge(
+                    // Lambda, not a value: reading showDateBadge/activeDateBadge in the screen's
+                    // composition subscribed the whole GalleryScreen to state that is written every
+                    // ~60ms while scrolling, forcing a full-screen recompose mid-fling. The reads now
+                    // happen inside DynamicDateBadge's own (small) restart scope.
+                    visible = {
+                        !isFastScrolling &&
+                            (!isMainTab || topBarCollapseFractionProvider() >= 0.5f) &&
+                            (if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) showMosaicDateBadge else showNativeDateBadge)
+                    },
+                    dateText = {
+                        if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) activeMosaicDateBadge else activeNativeDateBadge
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(
+                            top = topBarContentPadding + 12.dp,
+                            start = 14.dp
+                        )
+                        .graphicsLayer {
+                            translationY = -topBarCollapseFractionProvider() * maxUpwardShiftPx
+                        }
+                )
+            }
+
+            // Full-screen Memory Reel Viewer
+            val activeGroup = activeMemoryReelGroup
+            if (activeGroup != null) {
+                MemoryReelViewer(
+                    group = activeGroup,
+                    favoriteIds = favoriteIds,
+                    onToggleFavorite = { id -> viewModel.toggleFavorite(id) },
+                    onOpenPhotoDetail = { mediaId ->
+                        activeMemoryReelGroup = null
+                        onPhotoClick(mediaId, null, null)
+                    },
+                    onDismiss = { activeMemoryReelGroup = null },
+                    stripMetadataFlow = viewModel.settingsRepository.stripMetadataOnShareFlow
+                )
             }
         }
-
-        if (showDateBadge) {
-            DynamicDateBadge(
-                // Lambda, not a value: reading showDateBadge/activeDateBadge in the screen's
-                // composition subscribed the whole GalleryScreen to state that is written every
-                // ~60ms while scrolling, forcing a full-screen recompose mid-fling. The reads now
-                // happen inside DynamicDateBadge's own (small) restart scope.
-                visible = {
-                    !isFastScrolling &&
-                        (!isMainTab || topBarCollapseFractionProvider() >= 0.5f) &&
-                        (if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) showMosaicDateBadge else showNativeDateBadge)
-                },
-                dateText = {
-                    if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) activeMosaicDateBadge else activeNativeDateBadge
-                },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(
-                        top = topBarContentPadding + 12.dp,
-                        start = 14.dp
-                    )
-                    .graphicsLayer {
-                        translationY = -topBarCollapseFractionProvider() * maxUpwardShiftPx
-                    }
-            )
-        }
-
-        // Full-screen Memory Reel Viewer
-        val activeGroup = activeMemoryReelGroup
-        if (activeGroup != null) {
-            MemoryReelViewer(
-                group = activeGroup,
-                favoriteIds = favoriteIds,
-                onToggleFavorite = { id -> viewModel.toggleFavorite(id) },
-                onOpenPhotoDetail = { mediaId ->
-                    activeMemoryReelGroup = null
-                    onPhotoClick(mediaId, null, null)
-                },
-                onDismiss = { activeMemoryReelGroup = null },
-                stripMetadataFlow = viewModel.settingsRepository.stripMetadataOnShareFlow
-            )
-        }
-    }
     }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
+private fun BoxScope.EditorialMosaicGridHost(
     viewModel: GalleryViewModel,
     bucketName: String?,
     selectedFilterIndex: Int,
     sortOrder: SortOrder,
     viewMode: ViewMode,
-    albumMediaFilter: com.inferno.gallery.data.AlbumMediaFilter,
+    albumMediaFilter: AlbumMediaFilter,
     gridCellsCount: Int,
     onGridCountChange: (Int) -> Unit,
     isSelectionMode: Boolean,
@@ -654,7 +557,7 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
     onLoadStateChanged: (isEmpty: Boolean, isNotLoading: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val lazyGridState = androidx.compose.runtime.key(bucketName) {
+    val lazyGridState = key(bucketName) {
         val savedPosition = remember(bucketName) { viewModel.getSavedGridScrollPosition(bucketName) }
         rememberLazyGridState(
             initialFirstVisibleItemIndex = savedPosition.first,
@@ -664,7 +567,7 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
 
     val pagedMedia = viewModel.pagedMedia.collectAsLazyPagingItems()
 
-    var previousFilter by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(selectedFilterIndex) }
+    var previousFilter by rememberSaveable { mutableIntStateOf(selectedFilterIndex) }
     var previousBucket by rememberSaveable { mutableStateOf(bucketName) }
     var previousSortOrder by rememberSaveable { mutableStateOf(sortOrder) }
     var previousViewMode by rememberSaveable { mutableStateOf(viewMode) }
@@ -683,7 +586,7 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
     }
 
     LaunchedEffect(viewModel, bucketName) {
-        if (bucketName == com.inferno.gallery.data.BucketNames.VIDEOS) {
+        if (bucketName == BucketNames.VIDEOS) {
             viewModel.videosScrollToTopTrigger.collect {
                 lazyGridState.animateScrollToItem(0, 0)
             }
@@ -728,7 +631,7 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
 
     LaunchedEffect(pagedMedia) {
         snapshotFlow {
-            (pagedMedia.itemCount == 0) to (pagedMedia.loadState.refresh is androidx.paging.LoadState.NotLoading)
+            (pagedMedia.itemCount == 0) to (pagedMedia.loadState.refresh is LoadState.NotLoading)
         }
             .distinctUntilChanged()
             .collect { (empty, notLoading) ->
@@ -745,7 +648,7 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
         var cachedDateString = ""
         var badgeVisible = false
 
-        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        @OptIn(FlowPreview::class)
         snapshotFlow { lazyGridState.firstVisibleItemIndex to lazyGridState.isScrollInProgress }
             .debounce(40L)
             .collectLatest { (index, inProgress) ->
@@ -755,6 +658,7 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
                     val listItem = pagedMedia.peek(index)
                     val dateStr = when (listItem) {
                         is GalleryListItem.Header -> listItem.title
+
                         is GalleryListItem.Item -> {
                             val seconds = listItem.galleryItem.dateAdded
                             if (seconds > 0) {
@@ -766,6 +670,7 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
                                 cachedDateString
                             } else null
                         }
+
                         null -> null
                     }
                     if (!dateStr.isNullOrBlank()) {
@@ -806,7 +711,7 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
         }
     }
 
-    com.inferno.gallery.ui.components.PhotonGrid(
+    PhotonGrid(
         pagedMedia = pagedMedia,
         lazyGridState = lazyGridState,
         gridCellsCount = gridCellsCount,
@@ -843,28 +748,9 @@ private fun androidx.compose.foundation.layout.BoxScope.EditorialMosaicGridHost(
     }
 }
 
-
-fun formatDuration(millis: Long?): String {
-    if (millis == null || millis <= 0) return ""
-    val totalSeconds = millis / 1000
-    val seconds = totalSeconds % 60
-    val minutes = (totalSeconds / 60) % 60
-    val hours = totalSeconds / 3600
-    return if (hours > 0) {
-        val s = if (seconds < 10) "0$seconds" else "$seconds"
-        val m = if (minutes < 10) "0$minutes" else "$minutes"
-        "$hours:$m:$s"
-    } else {
-        val s = if (seconds < 10) "0$seconds" else "$seconds"
-        "$minutes:$s"
-    }
-}
-
-
-
 @Composable
 fun FastScroller(
-    lazyGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    lazyGridState: LazyGridState,
     pagedMedia: LazyPagingItems<GalleryListItem>,
     modifier: Modifier = Modifier,
     headerOffset: Int = 0,
@@ -903,7 +789,7 @@ fun FastScroller(
 
     val todayLabel = stringResource(R.string.today)
     val yesterdayLabel = stringResource(R.string.yesterday)
-    com.inferno.gallery.ui.components.ExpressiveScrollBar(
+    ExpressiveScrollBar(
         gridState = lazyGridState,
         totalItemsCount = totalEstimatedItems,
         labelProvider = { index ->
@@ -943,7 +829,7 @@ private fun DynamicDateBadge(
             shape = ShapeFull,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             shadowElevation = 3.dp,
-            border = androidx.compose.foundation.BorderStroke(
+            border = BorderStroke(
                 width = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             )
@@ -956,7 +842,7 @@ private fun DynamicDateBadge(
             }
             Text(
                 text = displayDate,
-                style = com.inferno.gallery.ui.theme.TimelineDateHeaderStyle,
+                style = TimelineDateHeaderStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(
                     horizontal = 12.dp,
@@ -966,5 +852,3 @@ private fun DynamicDateBadge(
         }
     }
 }
-
-

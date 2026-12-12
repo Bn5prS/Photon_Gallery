@@ -5,12 +5,15 @@ import android.content.Context
 import android.database.Cursor
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.inferno.gallery.data.ai.DocumentClassifier
+import com.inferno.gallery.data.ai.SqlQuerySpec
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class SearchMediaResult(
     val entity: CoreMediaEntity,
@@ -30,28 +33,29 @@ object SearchMatchType {
 
 object DatabaseProvider {
     @Volatile
-    private var INSTANCE: GalleryDatabase? = null
+    private var instance: GalleryDatabase? = null
 
     fun getDatabase(context: Context): GalleryDatabase {
-        return INSTANCE ?: synchronized(this) {
+        return instance ?: synchronized(this) {
             // ── Database Migrations ──
             // Migrations 1→4 cover early schema evolution before public release.
             // These are no-ops since any user on v1-3 already went through destructive
             // fallback. They exist to maintain a complete migration chain going forward.
-            val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            val migration1To2 = object : Migration(1, 2) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     // Early dev: no schema changes tracked
                 }
             }
-            val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            val migration2To3 = object : Migration(2, 3) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     // Early dev: no schema changes tracked
                 }
             }
-            val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            val migration3To4 = object : Migration(3, 4) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     // Telegram backups table + embeddings table added
-                    db.execSQL("""
+                    db.execSQL(
+                        """
                         CREATE TABLE IF NOT EXISTS telegram_backups (
                             mediaId INTEGER PRIMARY KEY NOT NULL,
                             telegramFileId TEXT,
@@ -60,35 +64,41 @@ object DatabaseProvider {
                             backupStatus TEXT NOT NULL,
                             backupTimestamp INTEGER NOT NULL
                         )
-                    """.trimIndent())
-                    db.execSQL("""
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
                         CREATE TABLE IF NOT EXISTS media_embeddings (
                             mediaId INTEGER PRIMARY KEY NOT NULL,
                             embedding BLOB NOT NULL
                         )
-                    """.trimIndent())
+                        """.trimIndent()
+                    )
                 }
             }
-            val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            val migration4To5 = object : Migration(4, 5) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE telegram_backups ADD COLUMN telegramMessageId INTEGER DEFAULT NULL")
                 }
             }
-            val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            val migration5To6 = object : Migration(5, 6) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     // Ensure embeddings table exists for smart search
-                    db.execSQL("""
+                    db.execSQL(
+                        """
                         CREATE TABLE IF NOT EXISTS media_embeddings (
                             mediaId INTEGER PRIMARY KEY NOT NULL,
                             embedding BLOB NOT NULL
                         )
-                    """.trimIndent())
+                        """.trimIndent()
+                    )
                 }
             }
 
-            val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            val migration6To7 = object : Migration(6, 7) {
                 override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("""
+                    db.execSQL(
+                        """
                         CREATE TABLE IF NOT EXISTS vault_media (
                             id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                             originalUri TEXT NOT NULL,
@@ -103,18 +113,19 @@ object DatabaseProvider {
                             dateAdded INTEGER NOT NULL DEFAULT 0,
                             dateHidden INTEGER NOT NULL DEFAULT 0
                         )
-                    """.trimIndent())
+                        """.trimIndent()
+                    )
                 }
             }
 
-            val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            val migration7To8 = object : Migration(7, 8) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE vault_media ADD COLUMN originalRelativePath TEXT NOT NULL DEFAULT ''")
                     db.execSQL("ALTER TABLE vault_media ADD COLUMN dateModified INTEGER NOT NULL DEFAULT 0")
                 }
             }
 
-            val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            val migration8To9 = object : Migration(8, 9) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE core_media ADD COLUMN pHash INTEGER")
                     db.execSQL("ALTER TABLE core_media ADD COLUMN latitude REAL")
@@ -122,7 +133,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_9_10 = object : androidx.room.migration.Migration(9, 10) {
+            val migration9To10 = object : Migration(9, 10) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE core_media ADD COLUMN fileHash TEXT")
                     // Reset pHash so dHash is recomputed (aHash -> dHash algorithm change)
@@ -130,14 +141,14 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+            val migration10To11 = object : Migration(10, 11) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE media_embeddings ADD COLUMN dateModified INTEGER NOT NULL DEFAULT 0")
                     db.execSQL("ALTER TABLE media_embeddings ADD COLUMN size INTEGER NOT NULL DEFAULT 0")
                 }
             }
 
-            val MIGRATION_11_12 = object : androidx.room.migration.Migration(11, 12) {
+            val migration11To12 = object : Migration(11, 12) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -153,7 +164,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_12_13 = object : androidx.room.migration.Migration(12, 13) {
+            val migration12To13 = object : Migration(12, 13) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -171,7 +182,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_13_14 = object : androidx.room.migration.Migration(13, 14) {
+            val migration13To14 = object : Migration(13, 14) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -183,40 +194,40 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_14_15 = object : androidx.room.migration.Migration(14, 15) {
+            val migration14To15 = object : Migration(14, 15) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE telegram_backups ADD COLUMN viewCount INTEGER NOT NULL DEFAULT 0")
                     db.execSQL("ALTER TABLE telegram_backups ADD COLUMN lastViewedAt INTEGER NOT NULL DEFAULT 0")
                 }
             }
 
-            val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
+            val migration15To16 = object : Migration(15, 16) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE telegram_backups ADD COLUMN retryCount INTEGER NOT NULL DEFAULT 0")
                     db.execSQL("ALTER TABLE telegram_backups ADD COLUMN nextRetryAt INTEGER NOT NULL DEFAULT 0")
                 }
             }
 
-            val MIGRATION_16_17 = object : androidx.room.migration.Migration(16, 17) {
+            val migration16To17 = object : Migration(16, 17) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE telegram_backups ADD COLUMN minithumbnail TEXT DEFAULT NULL")
                 }
             }
 
-            val MIGRATION_17_18 = object : androidx.room.migration.Migration(17, 18) {
+            val migration17To18 = object : Migration(17, 18) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE telegram_backups ADD COLUMN chatId INTEGER NOT NULL DEFAULT 0")
                 }
             }
 
-            val MIGRATION_18_19 = object : androidx.room.migration.Migration(18, 19) {
+            val migration18To19 = object : Migration(18, 19) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE telegram_backups ADD COLUMN isEncrypted INTEGER NOT NULL DEFAULT 0")
                 }
             }
 
             // v20: Telegram cloud feature removed. Drop telegram_backups and sync_queue tables.
-            val MIGRATION_19_20 = object : androidx.room.migration.Migration(19, 20) {
+            val migration19To20 = object : Migration(19, 20) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("DROP TABLE IF EXISTS telegram_backups")
                     db.execSQL("DROP TABLE IF EXISTS sync_queue")
@@ -224,18 +235,19 @@ object DatabaseProvider {
             }
 
             // v21: Photo Stacks feature fully pruned. Drop manual_unstack table.
-            val MIGRATION_20_21 = object : androidx.room.migration.Migration(20, 21) {
+            val migration20To21 = object : Migration(20, 21) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("DROP TABLE IF EXISTS manual_unstack")
                 }
             }
 
             // v22: Face Detection & Recognition with Person Clustering
-            val MIGRATION_21_22 = object : androidx.room.migration.Migration(21, 22) {
+            val migration21To22 = object : Migration(21, 22) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE core_media ADD COLUMN is_indexed_faces INTEGER NOT NULL DEFAULT 0")
                     db.execSQL("DROP TABLE IF EXISTS faces")
-                    db.execSQL("""
+                    db.execSQL(
+                        """
                         CREATE TABLE IF NOT EXISTS faces (
                             id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                             mediaId INTEGER NOT NULL,
@@ -248,10 +260,12 @@ object DatabaseProvider {
                             embedding BLOB,
                             FOREIGN KEY(mediaId) REFERENCES core_media(id) ON DELETE CASCADE
                         )
-                    """.trimIndent())
+                        """.trimIndent()
+                    )
                     db.execSQL("CREATE INDEX IF NOT EXISTS index_faces_mediaId ON faces(mediaId)")
                     db.execSQL("CREATE INDEX IF NOT EXISTS index_faces_clusterId ON faces(clusterId)")
-                    db.execSQL("""
+                    db.execSQL(
+                        """
                         CREATE TABLE IF NOT EXISTS person_clusters (
                             clusterId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                             name TEXT,
@@ -264,12 +278,13 @@ object DatabaseProvider {
                             isHidden INTEGER NOT NULL DEFAULT 0,
                             updatedAt INTEGER NOT NULL DEFAULT 0
                         )
-                    """.trimIndent())
+                        """.trimIndent()
+                    )
                 }
             }
 
             // v23: Composite indices for keyset pagination and high-speed filtering
-            val MIGRATION_22_23 = object : androidx.room.migration.Migration(22, 23) {
+            val migration22To23 = object : Migration(22, 23) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("DROP INDEX IF EXISTS index_core_media_dateAdded_id")
                     db.execSQL("DROP INDEX IF EXISTS index_core_media_bucketName_dateAdded_id")
@@ -282,7 +297,7 @@ object DatabaseProvider {
             }
 
             // v24: Ensure index schema matches Room expectations exactly
-            val MIGRATION_23_24 = object : androidx.room.migration.Migration(23, 24) {
+            val migration23To24 = object : Migration(23, 24) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("DROP INDEX IF EXISTS index_core_media_dateAdded_id")
                     db.execSQL("DROP INDEX IF EXISTS index_core_media_bucketName_dateAdded_id")
@@ -294,7 +309,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_22_24 = object : androidx.room.migration.Migration(22, 24) {
+            val migration22To24 = object : Migration(22, 24) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("DROP INDEX IF EXISTS index_core_media_dateAdded_id")
                     db.execSQL("DROP INDEX IF EXISTS index_core_media_bucketName_dateAdded_id")
@@ -306,28 +321,14 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_24_25 = object : androidx.room.migration.Migration(24, 25) {
+            val migration24To25 = object : Migration(24, 25) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("DROP TABLE IF EXISTS faces")
                     db.execSQL("DROP TABLE IF EXISTS person_clusters")
                 }
             }
 
-            val MIGRATION_23_25 = object : androidx.room.migration.Migration(23, 25) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("DROP INDEX IF EXISTS index_core_media_dateAdded_id")
-                    db.execSQL("DROP INDEX IF EXISTS index_core_media_bucketName_dateAdded_id")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_dateAdded_id ON core_media(dateAdded, id)")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_bucketName_dateAdded_id ON core_media(bucketName, dateAdded, id)")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_uriString ON core_media(uriString)")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_filePath ON core_media(filePath)")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_isVideo_bucketName ON core_media(isVideo, bucketName)")
-                    db.execSQL("DROP TABLE IF EXISTS faces")
-                    db.execSQL("DROP TABLE IF EXISTS person_clusters")
-                }
-            }
-
-            val MIGRATION_22_25 = object : androidx.room.migration.Migration(22, 25) {
+            val migration23To25 = object : Migration(23, 25) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("DROP INDEX IF EXISTS index_core_media_dateAdded_id")
                     db.execSQL("DROP INDEX IF EXISTS index_core_media_bucketName_dateAdded_id")
@@ -341,7 +342,21 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_25_26 = object : androidx.room.migration.Migration(25, 26) {
+            val migration22To25 = object : Migration(22, 25) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("DROP INDEX IF EXISTS index_core_media_dateAdded_id")
+                    db.execSQL("DROP INDEX IF EXISTS index_core_media_bucketName_dateAdded_id")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_dateAdded_id ON core_media(dateAdded, id)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_bucketName_dateAdded_id ON core_media(bucketName, dateAdded, id)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_uriString ON core_media(uriString)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_filePath ON core_media(filePath)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_core_media_isVideo_bucketName ON core_media(isVideo, bucketName)")
+                    db.execSQL("DROP TABLE IF EXISTS faces")
+                    db.execSQL("DROP TABLE IF EXISTS person_clusters")
+                }
+            }
+
+            val migration25To26 = object : Migration(25, 26) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -354,7 +369,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_26_27 = object : androidx.room.migration.Migration(26, 27) {
+            val migration26To27 = object : Migration(26, 27) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -405,7 +420,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_27_28 = object : androidx.room.migration.Migration(27, 28) {
+            val migration27To28 = object : Migration(27, 28) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -427,7 +442,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_28_29 = object : androidx.room.migration.Migration(28, 29) {
+            val migration28To29 = object : Migration(28, 29) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -452,7 +467,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_29_30 = object : androidx.room.migration.Migration(29, 30) {
+            val migration29To30 = object : Migration(29, 30) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -466,7 +481,7 @@ object DatabaseProvider {
                 }
             }
 
-            val MIGRATION_30_31 = object : androidx.room.migration.Migration(30, 31) {
+            val migration30To31 = object : Migration(30, 31) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
@@ -492,215 +507,215 @@ object DatabaseProvider {
                 }
             }
 
-            val instance = Room.databaseBuilder(
+            val database = Room.databaseBuilder(
                 context.applicationContext,
                 GalleryDatabase::class.java,
                 "gallery_database.db"
             )
-            .addMigrations(
-                MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-                MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
-                MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_22_24,
-                MIGRATION_24_25, MIGRATION_23_25, MIGRATION_22_25, MIGRATION_25_26,
-                MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
-                MIGRATION_30_31
-            )
-            .fallbackToDestructiveMigrationOnDowngrade(true)
-            .fallbackToDestructiveMigration(true)
-            .addCallback(object : RoomDatabase.Callback() {
-                override fun onCreate(db: SupportSQLiteDatabase) {
-                    super.onCreate(db)
-                    // FTS5 virtual table created via raw SQL callback.
-                    // Intentionally NOT in @Database entities — the @Fts5 annotation has a
-                    // KSP 2.2.x incompatibility ([MissingType] / compile-time validator errors).
-                    // Porter tokenizer enables stemmed searches (run/running/ran all match).
-                    db.execSQL(
-                        """
-                        CREATE VIRTUAL TABLE IF NOT EXISTS image_fts
-                        USING fts4(
-                            mediaId,
-                            extractedText,
-                            generatedTags,
-                            tokenize=porter
-                        )
-                        """.trimIndent()
-                    )
-
-                    // Create trigger to clean up FTS index when core_media is deleted
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_fts_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM image_fts WHERE mediaId = CAST(old.id AS TEXT);
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Photo Spheres classification cache table
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS photo_spheres (
-                            mediaId INTEGER PRIMARY KEY,
-                            isSphere INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_spheres_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM photo_spheres WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Document classifications table
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS document_classifications (
-                            mediaId INTEGER NOT NULL,
-                            category TEXT NOT NULL,
-                            PRIMARY KEY(mediaId, category)
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_category ON document_classifications(category)")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_mediaId ON document_classifications(mediaId)")
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_doc_classifications_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM document_classifications WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS ocr_layouts (
-                            mediaId INTEGER NOT NULL PRIMARY KEY,
-                            dateModified INTEGER NOT NULL,
-                            imageWidth INTEGER NOT NULL,
-                            imageHeight INTEGER NOT NULL,
-                            layoutBlob BLOB NOT NULL,
-                            updatedAtMs INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-                }
-
-                override fun onOpen(db: SupportSQLiteDatabase) {
-                    super.onOpen(db)
-                    // Normalize any legacy non-standard external_primary URIs to canonical external URIs
-                    try {
-                        db.execSQL("UPDATE core_media SET uriString = REPLACE(uriString, 'content://media/external_primary/', 'content://media/external/') WHERE uriString LIKE 'content://media/external_primary/%'")
-                        db.execSQL("UPDATE vault_media SET originalUri = REPLACE(originalUri, 'content://media/external_primary/', 'content://media/external/') WHERE originalUri LIKE 'content://media/external_primary/%'")
-                    } catch (_: Exception) {}
-                    // Create FTS table if it doesn't exist — in onOpen (not just onCreate)
-                    // so that users who upgraded through migrations also get the table.
-                    db.execSQL(
-                        """
-                        CREATE VIRTUAL TABLE IF NOT EXISTS image_fts
-                        USING fts4(
-                            mediaId,
-                            extractedText,
-                            generatedTags,
-                            tokenize=porter
-                        )
-                        """.trimIndent()
-                    )
-                    // Ensure trigger exists for cleaning up FTS index on media deletion
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_fts_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM image_fts WHERE mediaId = CAST(old.id AS TEXT);
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Ensure photo_spheres table and trigger exist
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS photo_spheres (
-                            mediaId INTEGER PRIMARY KEY,
-                            isSphere INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_spheres_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM photo_spheres WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Ensure document_classifications table, indices, and trigger exist
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS document_classifications (
-                            mediaId INTEGER NOT NULL,
-                            category TEXT NOT NULL,
-                            PRIMARY KEY(mediaId, category)
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_category ON document_classifications(category)")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_mediaId ON document_classifications(mediaId)")
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_doc_classifications_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM document_classifications WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS ocr_layouts (
-                            mediaId INTEGER NOT NULL PRIMARY KEY,
-                            dateModified INTEGER NOT NULL,
-                            imageWidth INTEGER NOT NULL,
-                            imageHeight INTEGER NOT NULL,
-                            layoutBlob BLOB NOT NULL,
-                            updatedAtMs INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Recalculate person face counts to ensure photo counts accurately reflect distinct photos
-                    try {
+                .addMigrations(
+                    migration1To2, migration2To3, migration3To4, migration4To5, migration5To6,
+                    migration6To7, migration7To8, migration8To9, migration9To10, migration10To11,
+                    migration11To12, migration12To13, migration13To14, migration14To15, migration15To16,
+                    migration16To17, migration17To18, migration18To19, migration19To20, migration20To21,
+                    migration21To22, migration22To23, migration23To24, migration22To24,
+                    migration24To25, migration23To25, migration22To25, migration25To26,
+                    migration26To27, migration27To28, migration28To29, migration29To30,
+                    migration30To31
+                )
+                .fallbackToDestructiveMigrationOnDowngrade(true)
+                .fallbackToDestructiveMigration(true)
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        super.onCreate(db)
+                        // FTS5 virtual table created via raw SQL callback.
+                        // Intentionally NOT in @Database entities — the @Fts5 annotation has a
+                        // KSP 2.2.x incompatibility ([MissingType] / compile-time validator errors).
+                        // Porter tokenizer enables stemmed searches (run/running/ran all match).
                         db.execSQL(
                             """
+                        CREATE VIRTUAL TABLE IF NOT EXISTS image_fts
+                        USING fts4(
+                            mediaId,
+                            extractedText,
+                            generatedTags,
+                            tokenize=porter
+                        )
+                            """.trimIndent()
+                        )
+
+                        // Create trigger to clean up FTS index when core_media is deleted
+                        db.execSQL(
+                            """
+                        CREATE TRIGGER IF NOT EXISTS core_media_fts_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM image_fts WHERE mediaId = CAST(old.id AS TEXT);
+                        END;
+                            """.trimIndent()
+                        )
+
+                        // Photo Spheres classification cache table
+                        db.execSQL(
+                            """
+                        CREATE TABLE IF NOT EXISTS photo_spheres (
+                            mediaId INTEGER PRIMARY KEY,
+                            isSphere INTEGER NOT NULL
+                        )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                        CREATE TRIGGER IF NOT EXISTS core_media_spheres_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM photo_spheres WHERE mediaId = old.id;
+                        END;
+                            """.trimIndent()
+                        )
+
+                        // Document classifications table
+                        db.execSQL(
+                            """
+                        CREATE TABLE IF NOT EXISTS document_classifications (
+                            mediaId INTEGER NOT NULL,
+                            category TEXT NOT NULL,
+                            PRIMARY KEY(mediaId, category)
+                        )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_category ON document_classifications(category)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_mediaId ON document_classifications(mediaId)")
+                        db.execSQL(
+                            """
+                        CREATE TRIGGER IF NOT EXISTS core_media_doc_classifications_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM document_classifications WHERE mediaId = old.id;
+                        END;
+                            """.trimIndent()
+                        )
+
+                        db.execSQL(
+                            """
+                        CREATE TABLE IF NOT EXISTS ocr_layouts (
+                            mediaId INTEGER NOT NULL PRIMARY KEY,
+                            dateModified INTEGER NOT NULL,
+                            imageWidth INTEGER NOT NULL,
+                            imageHeight INTEGER NOT NULL,
+                            layoutBlob BLOB NOT NULL,
+                            updatedAtMs INTEGER NOT NULL
+                        )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
+                        END;
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        // Normalize any legacy non-standard external_primary URIs to canonical external URIs
+                        try {
+                            db.execSQL("UPDATE core_media SET uriString = REPLACE(uriString, 'content://media/external_primary/', 'content://media/external/') WHERE uriString LIKE 'content://media/external_primary/%'")
+                            db.execSQL("UPDATE vault_media SET originalUri = REPLACE(originalUri, 'content://media/external_primary/', 'content://media/external/') WHERE originalUri LIKE 'content://media/external_primary/%'")
+                        } catch (e: Exception) { android.util.Log.w("DatabaseProvider", "Non-fatal failure", e) }
+                        // Create FTS table if it doesn't exist — in onOpen (not just onCreate)
+                        // so that users who upgraded through migrations also get the table.
+                        db.execSQL(
+                            """
+                        CREATE VIRTUAL TABLE IF NOT EXISTS image_fts
+                        USING fts4(
+                            mediaId,
+                            extractedText,
+                            generatedTags,
+                            tokenize=porter
+                        )
+                            """.trimIndent()
+                        )
+                        // Ensure trigger exists for cleaning up FTS index on media deletion
+                        db.execSQL(
+                            """
+                        CREATE TRIGGER IF NOT EXISTS core_media_fts_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM image_fts WHERE mediaId = CAST(old.id AS TEXT);
+                        END;
+                            """.trimIndent()
+                        )
+
+                        // Ensure photo_spheres table and trigger exist
+                        db.execSQL(
+                            """
+                        CREATE TABLE IF NOT EXISTS photo_spheres (
+                            mediaId INTEGER PRIMARY KEY,
+                            isSphere INTEGER NOT NULL
+                        )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                        CREATE TRIGGER IF NOT EXISTS core_media_spheres_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM photo_spheres WHERE mediaId = old.id;
+                        END;
+                            """.trimIndent()
+                        )
+
+                        // Ensure document_classifications table, indices, and trigger exist
+                        db.execSQL(
+                            """
+                        CREATE TABLE IF NOT EXISTS document_classifications (
+                            mediaId INTEGER NOT NULL,
+                            category TEXT NOT NULL,
+                            PRIMARY KEY(mediaId, category)
+                        )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_category ON document_classifications(category)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_mediaId ON document_classifications(mediaId)")
+                        db.execSQL(
+                            """
+                        CREATE TRIGGER IF NOT EXISTS core_media_doc_classifications_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM document_classifications WHERE mediaId = old.id;
+                        END;
+                            """.trimIndent()
+                        )
+
+                        db.execSQL(
+                            """
+                        CREATE TABLE IF NOT EXISTS ocr_layouts (
+                            mediaId INTEGER NOT NULL PRIMARY KEY,
+                            dateModified INTEGER NOT NULL,
+                            imageWidth INTEGER NOT NULL,
+                            imageHeight INTEGER NOT NULL,
+                            layoutBlob BLOB NOT NULL,
+                            updatedAtMs INTEGER NOT NULL
+                        )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
+                        END;
+                            """.trimIndent()
+                        )
+
+                        // Recalculate person face counts to ensure photo counts accurately reflect distinct photos
+                        try {
+                            db.execSQL(
+                                """
                             UPDATE persons SET faceCount = COALESCE((
                                 SELECT COUNT(DISTINCT f.mediaId) FROM faces f 
                                 INNER JOIN core_media c ON f.mediaId = c.id 
@@ -708,14 +723,14 @@ object DatabaseProvider {
                                   AND c.uriString NOT IN (SELECT originalUri FROM vault_media)
                                   AND c.filePath NOT IN (SELECT originalPath FROM vault_media)
                             ), 0)
-                            """.trimIndent()
-                        )
-                    } catch (_: Exception) {}
-                }
-            })
-            .build()
-            INSTANCE = instance
-            instance
+                                """.trimIndent()
+                            )
+                        } catch (e: Exception) { android.util.Log.w("DatabaseProvider", "Non-fatal failure", e) }
+                    }
+                })
+                .build()
+            instance = database
+            database
         }
     }
 
@@ -744,7 +759,7 @@ object DatabaseProvider {
                     list.add(id to target)
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("DatabaseProvider", "Non-fatal failure", e) }
         list
     }
 
@@ -760,7 +775,7 @@ object DatabaseProvider {
                 put("isSphere", if (isSphere) 1 else 0)
             }
             rawDb.insert("photo_spheres", android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE, cv)
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("DatabaseProvider", "Non-fatal failure", e) }
     }
 
     suspend fun backfillDocumentClassifications(db: GalleryDatabase, forceReclassify: Boolean = false) = withContext(Dispatchers.IO) {
@@ -791,7 +806,7 @@ object DatabaseProvider {
                     val path = if (pathCol >= 0) it.getString(pathCol) else null
                     val bucket = if (bucketCol >= 0) it.getString(bucketCol) else null
 
-                    val categories = com.inferno.gallery.data.ai.DocumentClassifier.classify(
+                    val categories = DocumentClassifier.classify(
                         extractedText = text,
                         filePath = path,
                         bucketName = bucket
@@ -804,128 +819,7 @@ object DatabaseProvider {
             if (batch.isNotEmpty()) {
                 db.mediaDao().insertDocumentClassifications(batch)
             }
-        } catch (_: Exception) {}
-    }
-
-    /**
-     * Insert or replace an FTS5 row for a given media item.
-     * Uses openHelper directly since the table is not in the @Database schema.
-     * Must be called from a coroutine on Dispatchers.IO.
-     */
-    suspend fun insertFtsRow(
-        db: GalleryDatabase,
-        mediaId: Long,
-        extractedText: String,
-        generatedTags: String
-    ) = withContext(Dispatchers.IO) {
-        val rawDb = db.openHelper.writableDatabase
-        // Delete existing row first (FTS5 UPDATE is an INSERT + DELETE)
-        rawDb.execSQL("DELETE FROM image_fts WHERE mediaId = ?", arrayOf(mediaId.toString()))
-        val cv = ContentValues().apply {
-            put("mediaId", mediaId.toString())
-            put("extractedText", extractedText)
-            put("generatedTags", generatedTags)
-        }
-        rawDb.insert("image_fts", 0, cv)
-    }
-
-    suspend fun deleteFtsRows(
-        db: GalleryDatabase,
-        mediaIds: List<Long>
-    ) = withContext(Dispatchers.IO) {
-        if (mediaIds.isEmpty()) return@withContext
-        val rawDb = db.openHelper.writableDatabase
-        mediaIds.distinct().chunked(500).forEach { chunk ->
-            val placeholders = chunk.joinToString(",") { "?" }
-            rawDb.execSQL(
-                "DELETE FROM image_fts WHERE mediaId IN ($placeholders)",
-                chunk.map { it.toString() }.toTypedArray()
-            )
-        }
-    }
-
-    suspend fun hasFtsText(
-        db: GalleryDatabase,
-        mediaId: Long
-    ): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            db.openHelper.readableDatabase.query(
-                "SELECT 1 FROM image_fts WHERE mediaId = ? AND length(trim(extractedText)) > 0 LIMIT 1",
-                arrayOf(mediaId.toString())
-            ).use { cursor ->
-                cursor.moveToFirst()
-            }
-        }.getOrDefault(false)
-    }
-
-    data class OcrCacheLookup(
-        val cachedResult: com.inferno.gallery.data.ai.OcrResult?,
-        val isOcrIndexed: Boolean,
-        val hasSearchableText: Boolean
-    )
-
-    suspend fun lookupOcrCacheState(
-        db: GalleryDatabase,
-        mediaId: Long,
-        expectedDateModified: Long
-    ): OcrCacheLookup = withContext(Dispatchers.IO) {
-        val cached = getCachedOcrResult(db, mediaId, expectedDateModified)
-        if (cached != null) {
-            return@withContext OcrCacheLookup(
-                cachedResult = cached,
-                isOcrIndexed = true,
-                hasSearchableText = cached.lines.isNotEmpty()
-            )
-        }
-        val isIndexed = runCatching {
-            db.openHelper.readableDatabase.query(
-                "SELECT is_indexed_ocr FROM core_media WHERE id = ? LIMIT 1",
-                arrayOf(mediaId.toString())
-            ).use { cursor ->
-                cursor.moveToFirst() && cursor.getInt(0) != 0
-            }
-        }.getOrDefault(false)
-        val hasText = if (isIndexed) hasFtsText(db, mediaId) else false
-        OcrCacheLookup(
-            cachedResult = null,
-            isOcrIndexed = isIndexed,
-            hasSearchableText = hasText
-        )
-    }
-
-    suspend fun getCachedOcrResult(
-        db: GalleryDatabase,
-        mediaId: Long,
-        expectedDateModified: Long
-    ): com.inferno.gallery.data.ai.OcrResult? = withContext(Dispatchers.IO) {
-        val entity = runCatching { db.ocrLayoutDao().getLayout(mediaId) }.getOrNull()
-            ?: return@withContext null
-        if (entity.dateModified != expectedDateModified) return@withContext null
-        com.inferno.gallery.data.ai.OcrResultCodec.decodeResult(
-            imageWidth = entity.imageWidth,
-            imageHeight = entity.imageHeight,
-            blob = entity.layoutBlob
-        )
-    }
-
-    suspend fun saveCachedOcrResult(
-        db: GalleryDatabase,
-        mediaId: Long,
-        dateModified: Long,
-        result: com.inferno.gallery.data.ai.OcrResult
-    ) = withContext(Dispatchers.IO) {
-        runCatching {
-            val blob = com.inferno.gallery.data.ai.OcrResultCodec.encodeLines(result.lines)
-            db.ocrLayoutDao().upsertLayout(
-                OcrLayoutEntity(
-                    mediaId = mediaId,
-                    dateModified = dateModified,
-                    imageWidth = result.imageWidth,
-                    imageHeight = result.imageHeight,
-                    layoutBlob = blob
-                )
-            )
-        }
+        } catch (e: Exception) { android.util.Log.w("DatabaseProvider", "Non-fatal failure", e) }
     }
 
     private val monthMap = mapOf(
@@ -959,7 +853,7 @@ object DatabaseProvider {
         db: GalleryDatabase,
         query: String,
         excluded: Set<String> = emptySet(),
-        ocrBucketFilter: com.inferno.gallery.data.ai.SqlQuerySpec? = null,
+        ocrBucketFilter: SqlQuerySpec? = null,
         isOcrBucketEligible: (String?) -> Boolean = { true }
     ): List<SearchMediaResult> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
@@ -1051,7 +945,7 @@ object DatabaseProvider {
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("DatabaseProvider", "Non-fatal failure", e) }
 
         combinedEntities.map { entity ->
             classifySearchResult(entity, cleanQuery, ftsMap, locationMap)
@@ -1098,24 +992,31 @@ object DatabaseProvider {
             lower in setOf("video", "videos", "movie", "movies", "clip", "clips", "vid", "vids", "recording", "recordings") -> {
                 matchClauses.add("cm.isVideo = 1")
             }
+
             lower in setOf("photo", "photos", "image", "images", "picture", "pictures", "pic", "pics") -> {
                 matchClauses.add("cm.isVideo = 0")
             }
+
             lower in setOf("gif", "gifs", "animation", "animations") -> {
                 matchClauses.add("(cm.mimeType = 'image/gif' OR cm.name LIKE '%.gif')")
             }
+
             lower in setOf("raw", "dng") -> {
                 matchClauses.add("(cm.mimeType LIKE '%raw%' OR cm.mimeType LIKE '%dng%' OR cm.name LIKE '%.dng' OR cm.name LIKE '%.raw' OR cm.name LIKE '%.cr2' OR cm.name LIKE '%.nef' OR cm.name LIKE '%.arw' OR cm.name LIKE '%.orf' OR cm.name LIKE '%.raf')")
             }
+
             lower in setOf("panorama", "panoramas", "pano") -> {
                 matchClauses.add("((cm.name LIKE '%PANO%' OR cm.name LIKE '%PANORAMA%' OR cm.filePath LIKE '%PANO%' OR cm.filePath LIKE '%panorama%') AND cm.isVideo = 0)")
             }
+
             lower in setOf("slowmo", "slow-mo", "slow motion", "slow_motion") -> {
                 matchClauses.add("((cm.name LIKE '%SLOW%' OR cm.name LIKE '%HFR%' OR cm.filePath LIKE '%slow_motion%') AND cm.isVideo = 1)")
             }
+
             lower in setOf("screenshot", "screenshots") -> {
                 matchClauses.add("(cm.name LIKE '%Screenshot%' OR cm.bucketName LIKE '%Screenshot%' OR cm.filePath LIKE '%Screenshot%')")
             }
+
             lower.removePrefix(".") in setOf("jpg", "jpeg", "png", "webp", "mp4", "mkv", "mov", "avi", "heic", "heif", "3gp") -> {
                 val ext = lower.removePrefix(".")
                 matchClauses.add("(cm.name LIKE '%.' || ? OR cm.mimeType LIKE '%' || ? || '%')")
@@ -1151,33 +1052,41 @@ object DatabaseProvider {
                     tLower in setOf("video", "videos", "movie", "movies", "clip", "clips", "vid", "vids") -> {
                         tokenClauses.add("cm.isVideo = 1")
                     }
+
                     tLower in setOf("photo", "photos", "image", "images", "picture", "pictures", "pic", "pics") -> {
                         tokenClauses.add("cm.isVideo = 0")
                     }
+
                     tLower in setOf("gif", "gifs", "animation") -> {
                         tokenClauses.add("(cm.mimeType = 'image/gif' OR cm.name LIKE '%.gif')")
                     }
+
                     tLower in setOf("raw", "dng") -> {
                         tokenClauses.add("(cm.mimeType LIKE '%raw%' OR cm.mimeType LIKE '%dng%' OR cm.name LIKE '%.dng' OR cm.name LIKE '%.raw')")
                     }
+
                     tLower in setOf("screenshot", "screenshots") -> {
                         tokenClauses.add("(cm.name LIKE '%Screenshot%' OR cm.bucketName LIKE '%Screenshot%' OR cm.filePath LIKE '%Screenshot%')")
                     }
+
                     tLower.removePrefix(".") in setOf("jpg", "jpeg", "png", "webp", "mp4", "mkv", "mov", "avi", "heic", "heif") -> {
                         val ext = tLower.removePrefix(".")
                         tokenClauses.add("(cm.name LIKE '%.' || ? OR cm.mimeType LIKE '%' || ? || '%')")
                         tokenArgs.add(ext)
                         tokenArgs.add(ext)
                     }
+
                     Regex("""\b(19\d\d|20\d\d)\b""").matches(tLower) -> {
                         tokenClauses.add("(strftime('%Y', datetime(cm.dateAdded, 'unixepoch', 'localtime')) = ? OR cm.name LIKE ?)")
                         tokenArgs.add(tLower)
                         tokenArgs.add("%$tLower%")
                     }
+
                     monthMap.containsKey(tLower) -> {
                         tokenClauses.add("strftime('%m', datetime(cm.dateAdded, 'unixepoch', 'localtime')) = ?")
                         tokenArgs.add(monthMap[tLower]!!)
                     }
+
                     else -> {
                         tokenClauses.add("(cm.name LIKE ? OR cm.filePath LIKE ? OR cm.bucketName LIKE ? OR cm.id IN (SELECT mediaId FROM geocoded_locations WHERE placeName LIKE ?))")
                         tokenArgs.add("%$token%")
@@ -1249,7 +1158,7 @@ object DatabaseProvider {
         rawDb: SupportSQLiteDatabase,
         query: String,
         excluded: Set<String>,
-        ocrBucketFilter: com.inferno.gallery.data.ai.SqlQuerySpec? = null
+        ocrBucketFilter: SqlQuerySpec? = null
     ): List<Pair<CoreMediaEntity, String?>> {
         val ftsKeywords = setOf("AND", "OR", "NOT", "NEAR")
         val cleanQuery = query.trim()
@@ -1304,7 +1213,7 @@ object DatabaseProvider {
             val andQuery = terms.joinToString(" ") { "$it*" }
             executeFtsQuery(andQuery)
 
-            // If multi-term and we have few results, also run OR to catch photos where some terms match in OCR
+            // With multiple terms and few matches, run an OR pass for partial OCR matches.
             if (terms.size > 1 && resultsMap.size < 50) {
                 val orQuery = terms.joinToString(" OR ") { "$it*" }
                 executeFtsQuery(orQuery)
@@ -1490,37 +1399,37 @@ object DatabaseProvider {
     }
 
     private fun parseCoreMediaEntity(c: Cursor): CoreMediaEntity {
-        val idIdx            = c.getColumnIndexOrThrow("id")
-        val uriIdx           = c.getColumnIndexOrThrow("uriString")
-        val fileIdx          = c.getColumnIndexOrThrow("filePath")
-        val bucketIdx        = c.getColumnIndexOrThrow("bucketName")
-        val addedIdx         = c.getColumnIndexOrThrow("dateAdded")
-        val modIdx           = c.getColumnIndexOrThrow("dateModified")
-        val sizeIdx          = c.getColumnIndexOrThrow("size")
-        val nameIdx          = c.getColumnIndexOrThrow("name")
-        val mimeIdx          = c.getColumnIndexOrThrow("mimeType")
-        val videoIdx         = c.getColumnIndexOrThrow("isVideo")
-        val durIdx           = c.getColumnIndexOrThrow("durationMs")
-        val ocrIdx           = c.getColumnIndex("is_indexed_ocr")
-        val latIdx           = c.getColumnIndex("latitude")
-        val lonIdx           = c.getColumnIndex("longitude")
-        val hashIdx          = c.getColumnIndex("fileHash")
+        val idIdx = c.getColumnIndexOrThrow("id")
+        val uriIdx = c.getColumnIndexOrThrow("uriString")
+        val fileIdx = c.getColumnIndexOrThrow("filePath")
+        val bucketIdx = c.getColumnIndexOrThrow("bucketName")
+        val addedIdx = c.getColumnIndexOrThrow("dateAdded")
+        val modIdx = c.getColumnIndexOrThrow("dateModified")
+        val sizeIdx = c.getColumnIndexOrThrow("size")
+        val nameIdx = c.getColumnIndexOrThrow("name")
+        val mimeIdx = c.getColumnIndexOrThrow("mimeType")
+        val videoIdx = c.getColumnIndexOrThrow("isVideo")
+        val durIdx = c.getColumnIndexOrThrow("durationMs")
+        val ocrIdx = c.getColumnIndex("is_indexed_ocr")
+        val latIdx = c.getColumnIndex("latitude")
+        val lonIdx = c.getColumnIndex("longitude")
+        val hashIdx = c.getColumnIndex("fileHash")
         return CoreMediaEntity(
-            id              = c.getLong(idIdx),
-            uriString       = c.getString(uriIdx),
-            filePath        = c.getString(fileIdx),
-            bucketName      = c.getString(bucketIdx),
-            dateAdded       = c.getLong(addedIdx),
-            dateModified    = c.getLong(modIdx),
-            size            = c.getLong(sizeIdx),
-            name            = c.getString(nameIdx),
-            mimeType        = if (c.isNull(mimeIdx)) null else c.getString(mimeIdx),
-            isVideo         = c.getInt(videoIdx) != 0,
-            durationMs      = if (c.isNull(durIdx)) null else c.getLong(durIdx),
-            isIndexedOcr    = if (ocrIdx >= 0) c.getInt(ocrIdx) != 0 else false,
-            latitude        = if (latIdx >= 0 && !c.isNull(latIdx)) c.getDouble(latIdx) else null,
-            longitude       = if (lonIdx >= 0 && !c.isNull(lonIdx)) c.getDouble(lonIdx) else null,
-            fileHash        = if (hashIdx >= 0 && !c.isNull(hashIdx)) c.getString(hashIdx) else null,
+            id = c.getLong(idIdx),
+            uriString = c.getString(uriIdx),
+            filePath = c.getString(fileIdx),
+            bucketName = c.getString(bucketIdx),
+            dateAdded = c.getLong(addedIdx),
+            dateModified = c.getLong(modIdx),
+            size = c.getLong(sizeIdx),
+            name = c.getString(nameIdx),
+            mimeType = if (c.isNull(mimeIdx)) null else c.getString(mimeIdx),
+            isVideo = c.getInt(videoIdx) != 0,
+            durationMs = if (c.isNull(durIdx)) null else c.getLong(durIdx),
+            isIndexedOcr = if (ocrIdx >= 0) c.getInt(ocrIdx) != 0 else false,
+            latitude = if (latIdx >= 0 && !c.isNull(latIdx)) c.getDouble(latIdx) else null,
+            longitude = if (lonIdx >= 0 && !c.isNull(lonIdx)) c.getDouble(lonIdx) else null,
+            fileHash = if (hashIdx >= 0 && !c.isNull(hashIdx)) c.getString(hashIdx) else null,
         )
     }
 

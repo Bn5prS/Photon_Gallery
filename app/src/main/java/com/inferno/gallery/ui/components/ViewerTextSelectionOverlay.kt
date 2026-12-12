@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -589,8 +590,8 @@ fun ViewerTextSelectionOverlay(
 private fun SelectionTeardropHandle(
     isStart: Boolean,
     boxOrigin: Offset,
-    touchSize: androidx.compose.ui.unit.Dp,
-    visualSize: androidx.compose.ui.unit.Dp,
+    touchSize: Dp,
+    visualSize: Dp,
     color: Color,
     words: List<SelectableOcrWord>,
     projection: OcrStageProjection,
@@ -757,12 +758,14 @@ fun ViewerTopTextIconButton(
                     color = contentColor,
                     strokeWidth = 2.dp
                 )
+
                 isActive -> Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
                     contentDescription = stringResource(R.string.viewer_ocr_active),
                     tint = contentColor,
                     modifier = Modifier.size(20.dp)
                 )
+
                 else -> Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_text_fields),
                     contentDescription = stringResource(R.string.viewer_ocr_select_text),

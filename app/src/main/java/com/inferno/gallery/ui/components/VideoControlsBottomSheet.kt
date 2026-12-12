@@ -1,6 +1,5 @@
 package com.inferno.gallery.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,14 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -41,6 +38,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.theme.IconSizeTokens
@@ -49,7 +47,7 @@ import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.SpacingTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoControlsBottomSheet(
     playbackSpeed: Float,
@@ -104,7 +102,6 @@ fun VideoControlsBottomSheet(
                 )
             }
 
-            // ── Section 1: Playback Speed ──────────────────────────────────────────────
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -132,7 +129,7 @@ fun VideoControlsBottomSheet(
                         )
                     }
                     Text(
-                        text = if (playbackSpeed == 1.0f) stringResource(R.string.video_speed_normal) else "${playbackSpeed}×",
+                        text = if (playbackSpeed == 1.0f) stringResource(R.string.video_speed_normal) else "$playbackSpeed×",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -149,7 +146,7 @@ fun VideoControlsBottomSheet(
                 ) {
                     speedOptions.forEach { speed ->
                         val isSelected = kotlin.math.abs(speed - playbackSpeed) < 0.01f
-                        val label = if (speed == 1.0f) "1.0×" else "${speed}×"
+                        val label = if (speed == 1.0f) "1.0×" else "$speed×"
                         Surface(
                             shape = ShapeFull,
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -173,7 +170,6 @@ fun VideoControlsBottomSheet(
 
             Spacer(modifier = Modifier.height(SpacingTokens.XS))
 
-            // ── Section 2: Rotation ────────────────────────────────────────────────────
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -201,7 +197,7 @@ fun VideoControlsBottomSheet(
                         )
                     }
                     Text(
-                        text = "${rotationDegrees}°",
+                        text = "$rotationDegrees°",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -230,7 +226,7 @@ fun VideoControlsBottomSheet(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "${deg}°",
+                                    text = "$deg°",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         fontSize = 12.sp
@@ -261,7 +257,6 @@ fun VideoControlsBottomSheet(
 
             Spacer(modifier = Modifier.height(SpacingTokens.XS))
 
-            // ── Section 3: Loop Playback Switch ────────────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -309,7 +304,6 @@ fun VideoControlsBottomSheet(
 
             Spacer(modifier = Modifier.height(SpacingTokens.XS))
 
-            // ── Section 4: Scale / Aspect Mode ─────────────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

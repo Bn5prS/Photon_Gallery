@@ -79,9 +79,11 @@ object MediaUriUtils {
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ->
                 if (secondary) MediaStore.Images.Media.getContentUri(volumeName!!)
                 else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+
             MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ->
                 if (secondary) MediaStore.Video.Media.getContentUri(volumeName!!)
                 else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+
             else -> return null
         }
         return ContentUris.withAppendedId(base, id)
@@ -262,7 +264,7 @@ object MediaUriUtils {
             if (fileGone && entry.filePath.isNotBlank()) {
                 try {
                     MediaScannerConnection.scanFile(context, arrayOf(entry.filePath), null, null)
-                } catch (_: Exception) {}
+                } catch (e: Exception) { android.util.Log.w("MediaUriUtils", "Non-fatal failure", e) }
             }
             if (fileGone || rowDeleted) {
                 deletedDbUris.add(entry.originalUri.toString())
@@ -340,4 +342,3 @@ object MediaUriUtils {
         )
     }
 }
-

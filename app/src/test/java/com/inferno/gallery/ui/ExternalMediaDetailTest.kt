@@ -1,6 +1,7 @@
 package com.inferno.gallery.ui
 
 import android.net.FakeUri
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -34,7 +35,7 @@ class ExternalMediaDetailTest {
     fun contentUriPath_doesNotExistAsLocalFile() {
         // Content URI path segments like "/document/image:123" must not exist as real local files
         val fakeContentPath = "/document/image:123"
-        val file = java.io.File(fakeContentPath)
+        val file = File(fakeContentPath)
         assertFalse("Content URI path segment must not exist on filesystem", file.exists())
     }
 }

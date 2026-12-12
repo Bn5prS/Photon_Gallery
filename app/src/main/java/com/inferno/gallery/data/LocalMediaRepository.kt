@@ -2,12 +2,12 @@ package com.inferno.gallery.data
 
 import android.content.ContentResolver
 import android.content.ContentUris
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Environment
-import android.provider.MediaStore
-import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -28,8 +28,6 @@ data class MediaData(
     val isVideo: Boolean = false,
     val durationMs: Long? = null
 )
-
-
 
 /**
  * Repository that queries the device's MediaStore for locally stored images.
@@ -258,18 +256,22 @@ class LocalMediaRepository(
         )
 
         val baseSelection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
-        
+
         val isTrashRequest = folderName == "Trash"
         val isFavoritesRequest = folderName == BucketNames.FAVORITES || folderName == "Favorites"
         val isAllRequest = folderName == null
-        
+
         var selection = when {
-            isTrashRequest -> null // Don't filter by MEDIA_TYPE because trashed files often have MEDIA_TYPE reset to 0 in MediaStore.Files
+            isTrashRequest -> null
+
+            // Don't filter by MEDIA_TYPE because trashed files often have MEDIA_TYPE reset to 0 in MediaStore.Files
             isFavoritesRequest -> "$baseSelection AND ${MediaStore.MediaColumns.IS_FAVORITE} = 1"
+
             folderName != null -> "$baseSelection AND ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?"
+
             else -> baseSelection
         }
-        
+
         val selectionArgsList = mutableListOf<String>()
         if (folderName != null && !isTrashRequest && !isFavoritesRequest) {
             selectionArgsList.add(folderName)
@@ -281,7 +283,7 @@ class LocalMediaRepository(
             selectionArgsList.add(lastGeneration.toString())
             selectionArgsList.add(lastGeneration.toString())
         }
-        
+
         val selectionArgs = if (selectionArgsList.isEmpty()) null else selectionArgsList.toTypedArray()
 
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
@@ -289,7 +291,10 @@ class LocalMediaRepository(
         val bundle = android.os.Bundle().apply {
             val matchTrashed = when {
                 isTrashRequest -> MediaStore.MATCH_ONLY
-                isAllRequest -> 1 // MATCH_INCLUDE
+
+                isAllRequest -> 1
+
+                // MATCH_INCLUDE
                 else -> MediaStore.MATCH_EXCLUDE
             }
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, matchTrashed)
@@ -406,7 +411,7 @@ class LocalMediaRepository(
         val ids = mutableSetOf<Long>()
         val projection = arrayOf(MediaStore.Images.Media._ID)
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
-        
+
         val bundle = android.os.Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_EXCLUDE)
             putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
@@ -500,7 +505,7 @@ class LocalMediaRepository(
                         }
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) { android.util.Log.w("LocalMediaRepository", "Non-fatal failure", e) }
         }
 
         // Query Images and Video views first (authoritative MEDIA_TYPE_IMAGE/VIDEO rows),
