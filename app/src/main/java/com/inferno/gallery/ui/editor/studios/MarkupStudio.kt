@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,11 +32,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,11 +58,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.editor.markup.MarkupPalette
 import com.inferno.gallery.ui.editor.markup.MarkupState
@@ -331,71 +327,32 @@ private fun MarkupSquircleItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = if (isModified) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-
-    val iconColor = if (isModified) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    val textColor = if (isModified) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Column(
-        modifier = modifier
-            .width(66.dp)
-            .pressScale()
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Surface(
-            modifier = Modifier.size(56.dp),
-            shape = RoundedCornerShape(18.dp),
-            color = containerColor
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Icon(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = label,
-                    tint = iconColor,
+    EditorStudioSquircleItem(
+        label = label,
+        isModified = isModified,
+        onClick = onClick,
+        modifier = modifier.pressScale()
+    ) { iconColor ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                tint = iconColor,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(22.dp)
+            )
+            if (isModified) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(22.dp)
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 6.dp, bottom = 6.dp)
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
                 )
-                if (isModified) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 6.dp, bottom = 6.dp)
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
             }
         }
-
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium
-            ),
-            color = textColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 
@@ -506,7 +463,7 @@ private fun ActiveDrawingModeView(
                 Color(0xFF1E88E5), // Blue
                 Color(0xFFFFD600), // Yellow
                 Color(0xFFFB8C00), // Orange
-                Color(0xFF8E24AA)  // Purple
+                Color(0xFF8E24AA) // Purple
             )
         }
 
@@ -617,58 +574,12 @@ private fun ActiveDrawingModeView(
             }
         }
 
-        // ── 4. Bottom Action Row: Cancel `X`, "Markup" title, Apply `✓` ──
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FilledTonalIconButton(
-                onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onCancel()
-                },
-                modifier = Modifier.size(44.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                )
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_ms_thin_close),
-                    contentDescription = stringResource(R.string.editor_action_cancel),
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.editor_tab_markup),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            FilledIconButton(
-                onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onApply()
-                },
-                modifier = Modifier.size(44.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_ms_thin_check),
-                    contentDescription = stringResource(R.string.editor_cd_apply),
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
+        MarkupModeActionBar(
+            title = stringResource(R.string.editor_tab_markup),
+            applyHaptic = HapticFeedbackConstants.CLOCK_TICK,
+            onCancel = onCancel,
+            onApply = onApply
+        )
     }
 }
 
@@ -794,57 +705,72 @@ private fun ActiveTextModeView(
             }
         }
 
-        // 2. Bottom Action Row: Cancel `X`, "Text", Apply `✓`
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FilledTonalIconButton(
-                onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onCancel()
-                },
-                modifier = Modifier.size(44.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                )
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_ms_thin_close),
-                    contentDescription = stringResource(R.string.editor_action_cancel),
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+        MarkupModeActionBar(
+            title = stringResource(R.string.editor_markup_text),
+            applyHaptic = HapticFeedbackConstants.CONFIRM,
+            onCancel = onCancel,
+            onApply = onApply
+        )
+    }
+}
 
-            Text(
-                text = stringResource(R.string.editor_markup_text),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
+@Composable
+private fun MarkupModeActionBar(
+    title: String,
+    applyHaptic: Int,
+    onCancel: () -> Unit,
+    onApply: () -> Unit
+) {
+    val view = LocalView.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilledTonalIconButton(
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onCancel()
+            },
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface
             )
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_ms_thin_close),
+                contentDescription = stringResource(R.string.editor_action_cancel),
+                modifier = Modifier.size(22.dp)
+            )
+        }
 
-            FilledIconButton(
-                onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                    onApply()
-                },
-                modifier = Modifier.size(44.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_ms_thin_check),
-                    contentDescription = stringResource(R.string.editor_cd_apply),
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        FilledIconButton(
+            onClick = {
+                view.performHapticFeedback(applyHaptic)
+                onApply()
+            },
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_ms_thin_check),
+                contentDescription = stringResource(R.string.editor_cd_apply),
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
@@ -989,7 +915,7 @@ fun StrokeWidthCapsuleSlider(
             shape = CircleShape,
             color = activeColor,
             shadowElevation = 4.dp,
-            border = androidx.compose.foundation.BorderStroke(
+            border = BorderStroke(
                 width = 2.dp,
                 color = Color.White.copy(alpha = 0.95f)
             ),

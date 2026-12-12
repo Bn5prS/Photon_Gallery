@@ -1,6 +1,5 @@
 package com.inferno.gallery.ui.editor.crop
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.inferno.gallery.ui.editor.model.AspectRatioOption
 import kotlin.math.abs
@@ -207,30 +206,38 @@ object CropGeometryHelper {
                     l = (l + deltaXNormalized).coerceIn(0f, r - minWidthNormalized)
                     t = (t + deltaYNormalized).coerceIn(0f, b - minHeightNormalized)
                 }
+
                 CropHandle.TOP_RIGHT -> {
                     r = (r + deltaXNormalized).coerceIn(l + minWidthNormalized, 1f)
                     t = (t + deltaYNormalized).coerceIn(0f, b - minHeightNormalized)
                 }
+
                 CropHandle.BOTTOM_LEFT -> {
                     l = (l + deltaXNormalized).coerceIn(0f, r - minWidthNormalized)
                     b = (b + deltaYNormalized).coerceIn(t + minHeightNormalized, 1f)
                 }
+
                 CropHandle.BOTTOM_RIGHT -> {
                     r = (r + deltaXNormalized).coerceIn(l + minWidthNormalized, 1f)
                     b = (b + deltaYNormalized).coerceIn(t + minHeightNormalized, 1f)
                 }
+
                 CropHandle.LEFT -> {
                     l = (l + deltaXNormalized).coerceIn(0f, r - minWidthNormalized)
                 }
+
                 CropHandle.RIGHT -> {
                     r = (r + deltaXNormalized).coerceIn(l + minWidthNormalized, 1f)
                 }
+
                 CropHandle.TOP -> {
                     t = (t + deltaYNormalized).coerceIn(0f, b - minHeightNormalized)
                 }
+
                 CropHandle.BOTTOM -> {
                     b = (b + deltaYNormalized).coerceIn(t + minHeightNormalized, 1f)
                 }
+
                 else -> {}
             }
             return Rect(l, t, r, b)
@@ -260,6 +267,7 @@ object CropGeometryHelper {
                 val chosenW = chosenH * rNorm
                 Rect(anchorX, anchorY, anchorX + chosenW, anchorY + chosenH)
             }
+
             CropHandle.BOTTOM_LEFT -> {
                 // Anchor is top-right
                 val anchorX = currentRect.right
@@ -278,6 +286,7 @@ object CropGeometryHelper {
                 val chosenW = chosenH * rNorm
                 Rect(anchorX - chosenW, anchorY, anchorX, anchorY + chosenH)
             }
+
             CropHandle.TOP_RIGHT -> {
                 // Anchor is bottom-left
                 val anchorX = currentRect.left
@@ -296,6 +305,7 @@ object CropGeometryHelper {
                 val chosenW = chosenH * rNorm
                 Rect(anchorX, anchorY - chosenH, anchorX + chosenW, anchorY)
             }
+
             CropHandle.TOP_LEFT -> {
                 // Anchor is bottom-right
                 val anchorX = currentRect.right
@@ -314,6 +324,7 @@ object CropGeometryHelper {
                 val chosenW = chosenH * rNorm
                 Rect(anchorX - chosenW, anchorY - chosenH, anchorX, anchorY)
             }
+
             CropHandle.LEFT, CropHandle.RIGHT -> {
                 // Adjust width, scale height centered
                 val dw = if (handle == CropHandle.RIGHT) deltaXNormalized else -deltaXNormalized
@@ -330,6 +341,7 @@ object CropGeometryHelper {
                 }
                 Rect(newLeft, newTop, newLeft + adjustedW, newTop + newH)
             }
+
             CropHandle.TOP, CropHandle.BOTTOM -> {
                 // Adjust height, scale width centered
                 val dh = if (handle == CropHandle.BOTTOM) deltaYNormalized else -deltaYNormalized
@@ -346,8 +358,8 @@ object CropGeometryHelper {
                 }
                 Rect(newLeft, newTop, newLeft + newW, newTop + adjustedH)
             }
+
             else -> currentRect
         }
     }
 }
-

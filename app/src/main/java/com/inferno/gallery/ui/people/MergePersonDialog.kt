@@ -32,66 +32,12 @@ fun MergePersonDialog(
     onDismissRequest: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
-
-    AlertDialog(
+    MergeConfirmAlertDialog(
+        titleText = stringResource(R.string.people_merge_single_title),
+        messageText = stringResource(R.string.people_merge_single_msg, sourceName, targetName),
+        titleTabular = false,
         onDismissRequest = onDismissRequest,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
-            Text(
-                text = stringResource(R.string.people_merge_single_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-            ) {
-                Text(
-                    text = stringResource(R.string.people_merge_single_msg, sourceName, targetName),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = stringResource(R.string.people_merge_undo_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onConfirm()
-                },
-                shape = ShapeFull,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(
-                    text = stringResource(R.string.people_merge_action),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismissRequest,
-                shape = ShapeFull
-            ) {
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        onConfirm = onConfirm
     )
 }
 
@@ -102,20 +48,36 @@ fun BatchMergePersonDialog(
     onDismissRequest: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    MergeConfirmAlertDialog(
+        titleText = stringResource(R.string.people_merge_multi_title, selectedCount),
+        messageText = stringResource(R.string.people_merge_multi_msg, selectedCount, targetName),
+        titleTabular = true,
+        onDismissRequest = onDismissRequest,
+        onConfirm = onConfirm
+    )
+}
 
+@Composable
+private fun MergeConfirmAlertDialog(
+    titleText: String,
+    messageText: String,
+    titleTabular: Boolean,
+    onDismissRequest: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val baseTitleStyle = MaterialTheme.typography.titleLarge.copy(
+        fontSize = 19.sp,
+        fontWeight = FontWeight.Medium
+    )
     AlertDialog(
         onDismissRequest = onDismissRequest,
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                text = stringResource(R.string.people_merge_multi_title, selectedCount),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFeatureSettings = "tnum"
-                ),
+                text = titleText,
+                style = if (titleTabular) baseTitleStyle.copy(fontFeatureSettings = "tnum") else baseTitleStyle,
                 color = MaterialTheme.colorScheme.onSurface
             )
         },
@@ -125,7 +87,7 @@ fun BatchMergePersonDialog(
                 verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
             ) {
                 Text(
-                    text = stringResource(R.string.people_merge_multi_msg, selectedCount, targetName),
+                    text = messageText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

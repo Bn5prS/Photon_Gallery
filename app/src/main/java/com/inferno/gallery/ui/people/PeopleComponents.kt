@@ -3,7 +3,6 @@
 package com.inferno.gallery.ui.people
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,13 +69,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.inferno.gallery.R
+import com.inferno.gallery.data.ai.FaceClusteringManager
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.MergeSuggestionWithPersons
 import com.inferno.gallery.data.db.PersonEntity
+import com.inferno.gallery.ui.components.FaceCropAvatar
+import com.inferno.gallery.ui.components.VideoPlayBadge
 import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeMedium
-import com.inferno.gallery.ui.theme.SpacingTokens
 import com.inferno.gallery.ui.utils.pressScale
 import java.io.File
 
@@ -228,7 +228,7 @@ fun MergePersonPickerSheet(
         if (searchQuery.isNotBlank() || similarityScores.isEmpty()) {
             emptyList<PersonEntity>() to candidatePeople
         } else {
-            com.inferno.gallery.data.ai.FaceClusteringManager.partitionCandidatesBySimilarity(
+            FaceClusteringManager.partitionCandidatesBySimilarity(
                 candidates = candidatePeople,
                 idSelector = { it.id },
                 similarityScores = similarityScores
@@ -247,6 +247,134 @@ fun MergePersonPickerSheet(
         )
     }
 
+    PeopleSearchableSheetShell(
+        title = title,
+        subtitle = subtitle,
+        searchQuery = searchQuery,
+        onSearchQueryChange = { searchQuery = it },
+        searchHint = stringResource(R.string.people_search_hint),
+        sheetState = sheetState,
+        onDismissRequest = onDismissRequest
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 380.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (onCreateNewPerson != null) {
+                item(key = "create_new_person_tile") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .pressScale(pressedScale = 0.98f)
+                            .clickable { showCreateNewDialog = true }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_add),
+                                        contentDescription = stringResource(R.string.people_new_person_cd),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.people_new_person),
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = stringResource(R.string.people_new_person_sub),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (closestMatches.isNotEmpty()) {
+                item(key = "header_closest_matches") {
+                    Text(
+                        text = stringResource(R.string.people_closest_matches),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp)
+                    )
+                }
+                itemsIndexed(
+                    items = closestMatches,
+                    key = { _, p -> "closest_picker_${p.id}" }
+                ) { index, person ->
+                    MergePickerPersonRow(
+                        person = person,
+                        similarity = similarityScores[person.id],
+                        shape = segmentedListShape(index, closestMatches.size),
+                        onClick = { onSelectTargetPerson(person) }
+                    )
+                }
+                if (otherPeople.isNotEmpty()) {
+                    item(key = "header_other_people") {
+                        Text(
+                            text = stringResource(R.string.people_other_people),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            itemsIndexed(
+                items = otherPeople,
+                key = { _, p -> "target_picker_${p.id}" }
+            ) { index, person ->
+                MergePickerPersonRow(
+                    person = person,
+                    similarity = null,
+                    shape = segmentedListShape(index, otherPeople.size),
+                    onClick = { onSelectTargetPerson(person) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeopleSearchableSheetShell(
+    title: String,
+    subtitle: String,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    searchHint: String,
+    sheetState: androidx.compose.material3.SheetState,
+    onDismissRequest: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -273,119 +401,33 @@ fun MergePersonPickerSheet(
 
                 PeopleSheetSearchField(
                     query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = stringResource(R.string.people_search_hint)
+                    onQueryChange = onSearchQueryChange,
+                    placeholder = searchHint
                 )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                if (onCreateNewPerson != null) {
-                    item(key = "create_new_person_tile") {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 10.dp)
-                                .pressScale(pressedScale = 0.98f)
-                                .clickable { showCreateNewDialog = true }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.size(44.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_add),
-                                            contentDescription = stringResource(R.string.people_new_person_cd),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.people_new_person),
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Medium
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.people_new_person_sub),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (closestMatches.isNotEmpty()) {
-                    item(key = "header_closest_matches") {
-                        Text(
-                            text = stringResource(R.string.people_closest_matches),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp)
-                        )
-                    }
-                    itemsIndexed(
-                        items = closestMatches,
-                        key = { _, p -> "closest_picker_${p.id}" }
-                    ) { index, person ->
-                        MergePickerPersonRow(
-                            person = person,
-                            similarity = similarityScores[person.id],
-                            shape = segmentedListShape(index, closestMatches.size),
-                            onClick = { onSelectTargetPerson(person) }
-                        )
-                    }
-                    if (otherPeople.isNotEmpty()) {
-                        item(key = "header_other_people") {
-                            Text(
-                                text = stringResource(R.string.people_other_people),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp)
-                            )
-                        }
-                    }
-                }
-
-                itemsIndexed(
-                    items = otherPeople,
-                    key = { _, p -> "target_picker_${p.id}" }
-                ) { index, person ->
-                    MergePickerPersonRow(
-                        person = person,
-                        similarity = null,
-                        shape = segmentedListShape(index, otherPeople.size),
-                        onClick = { onSelectTargetPerson(person) }
-                    )
-                }
-            }
+            content()
         }
+    }
+}
+
+@Composable
+private fun PersonAvatarCircle(
+    person: PersonEntity,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.size(44.dp)
+    ) {
+        FaceCropAvatar(
+            cropPath = person.coverCropPath,
+            contentDescription = person.name ?: "",
+            placeholderIconSize = 20.dp
+        )
     }
 }
 
@@ -410,30 +452,7 @@ private fun MergePickerPersonRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(44.dp)
-            ) {
-                val coverFile = person.coverCropPath?.let { File(it) }
-                if (coverFile != null && coverFile.exists()) {
-                    AsyncImage(
-                        model = coverFile,
-                        contentDescription = person.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
+            PersonAvatarCircle(person = person)
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -499,131 +518,84 @@ fun HideShowFacesSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+    PeopleSearchableSheetShell(
+        title = stringResource(R.string.people_hide_show_faces),
+        subtitle = stringResource(R.string.people_hide_faces_sub),
+        searchQuery = searchQuery,
+        onSearchQueryChange = { searchQuery = it },
+        searchHint = stringResource(R.string.people_search_hint),
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        onDismissRequest = onDismissRequest
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .heightIn(max = 380.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SheetHeaderRow(
-                    title = stringResource(R.string.people_hide_show_faces),
-                    subtitle = stringResource(R.string.people_hide_faces_sub),
-                    onDismiss = onDismissRequest
-                )
-
-                PeopleSheetSearchField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = stringResource(R.string.people_search_hint)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                itemsIndexed(
-                    items = filteredPeople,
-                    key = { _, p -> "hide_show_${p.id}" }
-                ) { index, person ->
-                    Surface(
-                        shape = segmentedListShape(index, filteredPeople.size),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+            itemsIndexed(
+                items = filteredPeople,
+                key = { _, p -> "hide_show_${p.id}" }
+            ) { index, person ->
+                Surface(
+                    shape = segmentedListShape(index, filteredPeople.size),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleVisibility(person.id, person.isHidden) }
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onToggleVisibility(person.id, person.isHidden) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        PersonAvatarCircle(
+                            person = person,
+                            modifier = Modifier.graphicsLayer { alpha = if (person.isHidden) 0.5f else 1f }
+                        )
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = if (person.isHidden) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    person.isHidden && person.faceCount == 1 -> stringResource(R.string.people_hidden_photos_count_one)
+                                    person.isHidden -> stringResource(R.string.people_hidden_photos_count_many, person.faceCount)
+                                    person.faceCount == 1 -> stringResource(R.string.photo_count_single, person.faceCount)
+                                    else -> stringResource(R.string.photo_count_multiple, person.faceCount)
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { onToggleVisibility(person.id, person.isHidden) },
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .graphicsLayer { alpha = if (person.isHidden) 0.5f else 1f }
-                            ) {
-                                val coverFile = person.coverCropPath?.let { File(it) }
-                                if (coverFile != null && coverFile.exists()) {
-                                    AsyncImage(
-                                        model = coverFile,
-                                        contentDescription = person.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    color = if (person.isHidden) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                                    else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = when {
-                                        person.isHidden && person.faceCount == 1 -> stringResource(R.string.people_hidden_photos_count_one)
-                                        person.isHidden -> stringResource(R.string.people_hidden_photos_count_many, person.faceCount)
-                                        person.faceCount == 1 -> stringResource(R.string.photo_count_single, person.faceCount)
-                                        else -> stringResource(R.string.photo_count_multiple, person.faceCount)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            IconButton(
-                                onClick = { onToggleVisibility(person.id, person.isHidden) },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(
-                                        if (person.isHidden) R.drawable.ic_ms_visibility_off else R.drawable.ic_ms_visibility
-                                    ),
-                                    contentDescription = stringResource(
-                                        if (person.isHidden) R.string.people_cd_unhide_face else R.string.people_cd_hide_face
-                                    ),
-                                    tint = if (person.isHidden) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                    else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = ImageVector.vectorResource(
+                                    if (person.isHidden) R.drawable.ic_ms_visibility_off else R.drawable.ic_ms_visibility
+                                ),
+                                contentDescription = stringResource(
+                                    if (person.isHidden) R.string.people_cd_unhide_face else R.string.people_cd_hide_face
+                                ),
+                                tint = if (person.isHidden) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -1036,22 +1008,7 @@ fun FeaturePhotoPickerSheet(
                                 }
 
                                 if (media.isVideo) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(6.dp)
-                                            .size(22.dp)
-                                            .clip(ShapeFull)
-                                            .background(Color.Black.copy(alpha = 0.62f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                                            contentDescription = stringResource(R.string.cd_video),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
+                                    VideoPlayBadge(modifier = Modifier.align(Alignment.BottomEnd))
                                 }
                             }
                         }
@@ -1061,4 +1018,3 @@ fun FeaturePhotoPickerSheet(
         }
     }
 }
-

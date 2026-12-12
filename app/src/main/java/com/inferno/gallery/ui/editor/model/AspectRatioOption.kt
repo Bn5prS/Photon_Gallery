@@ -50,13 +50,13 @@ data class CropState(
 ) {
     val isModified: Boolean
         get() = rotation != 0 ||
-                straightenAngle != 0f ||
-                flipH ||
-                flipV ||
-                cropRect != Rect(0f, 0f, 1f, 1f) ||
-                aspectOption != AspectRatioOption.FREEFORM ||
-                verticalTilt != 0f ||
-                horizontalTilt != 0f
+            straightenAngle != 0f ||
+            flipH ||
+            flipV ||
+            cropRect != Rect(0f, 0f, 1f, 1f) ||
+            aspectOption != AspectRatioOption.FREEFORM ||
+            verticalTilt != 0f ||
+            horizontalTilt != 0f
 
     fun reset(): CropState = CropState()
 

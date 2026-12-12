@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,18 +45,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import com.inferno.gallery.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.inferno.gallery.R
 import com.inferno.gallery.ui.editor.components.EditorRulerSlider
 import com.inferno.gallery.ui.editor.model.AdjustTool
 import com.inferno.gallery.ui.editor.model.TuneValues
-import kotlin.math.abs
 
 /**
  * Adjust Studio for 13-adjustment workflow.
@@ -196,25 +195,23 @@ private fun AdjustToolsCarousel(
  * - Active dot indicator under modified tools
  */
 @Composable
-private fun AdjustToolSquircleItem(
-    tool: AdjustTool,
-    value: Float,
+internal fun EditorStudioSquircleItem(
+    label: String,
     isModified: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconContent: @Composable (iconColor: Color) -> Unit
 ) {
     val containerColor = if (isModified) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-
     val iconColor = if (isModified) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-
     val textColor = if (isModified) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -228,54 +225,16 @@ private fun AdjustToolSquircleItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        // Rounded squircle container
         Surface(
             modifier = Modifier.size(56.dp),
             shape = RoundedCornerShape(18.dp),
             color = containerColor
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isModified) {
-                    val v = value.toInt()
-                    val text = if (v > 0 && tool.minValue < 0f) "+$v" else "$v"
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = iconColor,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(4.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                } else {
-                    Icon(
-                        painter = painterResource(id = tool.iconRes),
-                        contentDescription = getAdjustToolLabel(tool),
-                        tint = iconColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            iconContent(iconColor)
         }
 
-        // Consistent bottom label
         Text(
-            text = getAdjustToolLabel(tool),
+            text = label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium
             ),
@@ -286,6 +245,61 @@ private fun AdjustToolSquircleItem(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun AdjustToolSquircleItem(
+    tool: AdjustTool,
+    value: Float,
+    isModified: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val label = getAdjustToolLabel(tool)
+    EditorStudioSquircleItem(
+        label = label,
+        isModified = isModified,
+        onClick = onClick,
+        modifier = modifier
+    ) { iconColor ->
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isModified) {
+                val v = value.toInt()
+                val text = if (v > 0 && tool.minValue < 0f) "+$v" else "$v"
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = iconColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+            } else {
+                Icon(
+                    painter = painterResource(id = tool.iconRes),
+                    contentDescription = label,
+                    tint = iconColor,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
     }
 }
 

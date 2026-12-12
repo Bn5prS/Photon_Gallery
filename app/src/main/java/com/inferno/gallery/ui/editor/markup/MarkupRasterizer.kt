@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.style.TextAlign
 import kotlin.math.sqrt
@@ -89,9 +90,11 @@ object MarkupRasterizer {
                                 }
                                 drawStrokePath(canvas, stroke.points, bitmapWidth, bitmapHeight, strokePx, paint)
                             }
+
                             RedactMode.BLUR -> {
                                 drawBlurStroke(canvas, stroke.points, bitmapWidth, bitmapHeight, strokePx, sourceBitmap, precomputedBlurred)
                             }
+
                             RedactMode.MOSAIC -> {
                                 val tileSizePx = (strokePx * 0.45f).coerceIn(10f, 60f)
                                 val tiles = calculateMosaicTiles(stroke.points, bitmapWidth, bitmapHeight, strokePx, tileSizePx)
@@ -277,12 +280,46 @@ object MarkupRasterizer {
         val notchY: Float
     )
 
+    internal fun findArrowAnchor(
+        points: List<Offset>,
+        width: Float,
+        height: Float,
+        strokePx: Float,
+        maxHeadLen: Float = 120f
+    ): Offset {
+        val tip = points.last()
+        val tipX = tip.x * width
+        val tipY = tip.y * height
+        val rawHeadLen = (strokePx * 3.4f).coerceIn(24f, maxHeadLen)
+        val minAnchorDist = maxOf(rawHeadLen * 0.8f, 20f)
+        val minAnchorDistSq = minAnchorDist * minAnchorDist
+
+        for (i in points.size - 2 downTo 0) {
+            val px = points[i].x * width
+            val py = points[i].y * height
+            val dSq = (tipX - px) * (tipX - px) + (tipY - py) * (tipY - py)
+            if (dSq >= minAnchorDistSq) {
+                return points[i]
+            }
+        }
+        return points[0]
+    }
+
     internal fun calculateArrowhead(
         tip: Offset,
         anchor: Offset,
         width: Int,
         height: Int,
         strokePx: Float
+    ): Arrowhead? = calculateArrowhead(tip, anchor, width.toFloat(), height.toFloat(), strokePx)
+
+    internal fun calculateArrowhead(
+        tip: Offset,
+        anchor: Offset,
+        width: Float,
+        height: Float,
+        strokePx: Float,
+        maxHeadLen: Float = 120f
     ): Arrowhead? {
         val tipX = tip.x * width
         val tipY = tip.y * height
@@ -294,7 +331,7 @@ object MarkupRasterizer {
         val len = sqrt(dx * dx + dy * dy)
         if (len < 1e-4f) return null
 
-        val rawHeadLen = (strokePx * 3.4f).coerceIn(24f, 120f)
+        val rawHeadLen = (strokePx * 3.4f).coerceIn(24f, maxHeadLen)
         val headLen = minOf(rawHeadLen, len * 0.85f)
         val halfWidth = headLen * 0.48f
         val notchDepth = headLen * 0.25f
@@ -339,24 +376,7 @@ object MarkupRasterizer {
         }
 
         val tip = points.last()
-        val tipX = tip.x * width
-        val tipY = tip.y * height
-
-        val rawHeadLen = (strokePx * 3.4f).coerceIn(24f, 120f)
-        val minAnchorDist = maxOf(rawHeadLen * 0.8f, 20f)
-        val minAnchorDistSq = minAnchorDist * minAnchorDist
-
-        var anchor = points[0]
-        for (i in points.size - 2 downTo 0) {
-            val px = points[i].x * width
-            val py = points[i].y * height
-            val dSq = (tipX - px) * (tipX - px) + (tipY - py) * (tipY - py)
-            if (dSq >= minAnchorDistSq) {
-                anchor = points[i]
-                break
-            }
-        }
-
+        val anchor = findArrowAnchor(points, width.toFloat(), height.toFloat(), strokePx)
         val head = calculateArrowhead(tip, anchor, width, height, strokePx) ?: return
 
         // 1. Draw shaft line terminating at notch
@@ -566,7 +586,7 @@ object MarkupRasterizer {
         }
     }
 
-    internal fun isColorDark(color: androidx.compose.ui.graphics.Color): Boolean {
+    internal fun isColorDark(color: Color): Boolean {
         val luminance = 0.299 * color.red + 0.587 * color.green + 0.114 * color.blue
         return luminance < 0.5
     }

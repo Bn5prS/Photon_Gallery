@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -40,7 +41,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import kotlin.math.sqrt
 
@@ -642,6 +642,7 @@ private fun DrawScope.drawStrokeItem(
                         strokePx = strokePx
                     )
                 }
+
                 RedactMode.BLUR -> {
                     drawBlurStroke(
                         points = stroke.points,
@@ -651,6 +652,7 @@ private fun DrawScope.drawStrokeItem(
                         blurredBitmap = blurredBitmap
                     )
                 }
+
                 RedactMode.MOSAIC -> {
                     drawMosaicStroke(
                         points = stroke.points,
@@ -825,46 +827,15 @@ private fun DrawScope.drawArrowStrokeAndHead(
         return
     }
 
-    val rawHeadLen = (strokePx * 3.4f).coerceIn(24f, 68f)
-    val minAnchorDist = maxOf(rawHeadLen * 0.8f, 20f)
-    val minAnchorDistSq = minAnchorDist * minAnchorDist
-
-    var anchorX = points[0].x * width
-    var anchorY = points[0].y * height
-    for (i in points.size - 2 downTo 0) {
-        val px = points[i].x * width
-        val py = points[i].y * height
-        val dSq = (tipX - px) * (tipX - px) + (tipY - py) * (tipY - py)
-        if (dSq >= minAnchorDistSq) {
-            anchorX = px
-            anchorY = py
-            break
-        }
-    }
-
-    val dx = tipX - anchorX
-    val dy = tipY - anchorY
-    val len = sqrt(dx * dx + dy * dy)
-    if (len < 1e-4f) return
-
-    val headLen = minOf(rawHeadLen, len * 0.85f)
-    val halfWidth = headLen * 0.48f
-    val notchDepth = headLen * 0.25f
-
-    val ndx = dx / len
-    val ndy = dy / len
-    val perpX = -ndy
-    val perpY = ndx
-
-    val baseCenterX = tipX - ndx * headLen
-    val baseCenterY = tipY - ndy * headLen
-    val notchX = tipX - ndx * (headLen - notchDepth)
-    val notchY = tipY - ndy * (headLen - notchDepth)
-
-    val leftX = baseCenterX + perpX * halfWidth
-    val leftY = baseCenterY + perpY * halfWidth
-    val rightX = baseCenterX - perpX * halfWidth
-    val rightY = baseCenterY - perpY * halfWidth
+    val anchor = MarkupRasterizer.findArrowAnchor(points, width, height, strokePx, maxHeadLen = 68f)
+    val head = MarkupRasterizer.calculateArrowhead(
+        tip = tip,
+        anchor = anchor,
+        width = width,
+        height = height,
+        strokePx = strokePx,
+        maxHeadLen = 68f
+    ) ?: return
 
     // 1. Draw shaft line terminating cleanly at notch
     val shaftPath = Path()
@@ -872,7 +843,7 @@ private fun DrawScope.drawArrowStrokeAndHead(
     for (i in 1 until points.size - 1) {
         shaftPath.lineTo(points[i].x * width, points[i].y * height)
     }
-    shaftPath.lineTo(notchX, notchY)
+    shaftPath.lineTo(head.notchX, head.notchY)
 
     drawPath(
         path = shaftPath,
@@ -886,10 +857,10 @@ private fun DrawScope.drawArrowStrokeAndHead(
 
     // 2. Draw sharp arrowhead
     val headPath = Path().apply {
-        moveTo(tipX, tipY)
-        lineTo(leftX, leftY)
-        lineTo(notchX, notchY)
-        lineTo(rightX, rightY)
+        moveTo(head.tipX, head.tipY)
+        lineTo(head.leftX, head.leftY)
+        lineTo(head.notchX, head.notchY)
+        lineTo(head.rightX, head.rightY)
         close()
     }
     drawPath(path = headPath, color = color, style = Fill)
@@ -945,7 +916,7 @@ private fun DrawScope.drawTextItem(
                 color = bgColor,
                 topLeft = Offset(rectLeft, rectTop),
                 size = Size(rectW, rectH),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f * baseScale, 10f * baseScale)
+                cornerRadius = CornerRadius(10f * baseScale, 10f * baseScale)
             )
         }
 
@@ -994,7 +965,7 @@ private fun DrawScope.drawTextItem(
                 color = selectionColor,
                 topLeft = Offset(selLeft, selTop),
                 size = Size(selW, selH),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f * baseScale, 10f * baseScale),
+                cornerRadius = CornerRadius(10f * baseScale, 10f * baseScale),
                 style = Stroke(
                     width = strokeWidthPx,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
@@ -1040,13 +1011,13 @@ private fun DrawScope.drawTextItem(
                     color = Color.White,
                     topLeft = Offset(pt.x - edgeHandleLen / 2f, pt.y - edgeHandleThick / 2f),
                     size = Size(edgeHandleLen, edgeHandleThick),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f)
+                    cornerRadius = CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f)
                 )
                 drawRoundRect(
                     color = selectionColor,
                     topLeft = Offset(pt.x - edgeHandleLen / 2f, pt.y - edgeHandleThick / 2f),
                     size = Size(edgeHandleLen, edgeHandleThick),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f),
+                    cornerRadius = CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f),
                     style = Stroke(width = 1.5f * baseScale)
                 )
             }
@@ -1056,13 +1027,13 @@ private fun DrawScope.drawTextItem(
                     color = Color.White,
                     topLeft = Offset(pt.x - edgeHandleThick / 2f, pt.y - edgeHandleLen / 2f),
                     size = Size(edgeHandleThick, edgeHandleLen),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f)
+                    cornerRadius = CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f)
                 )
                 drawRoundRect(
                     color = selectionColor,
                     topLeft = Offset(pt.x - edgeHandleThick / 2f, pt.y - edgeHandleLen / 2f),
                     size = Size(edgeHandleThick, edgeHandleLen),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f),
+                    cornerRadius = CornerRadius(edgeHandleThick / 2f, edgeHandleThick / 2f),
                     style = Stroke(width = 1.5f * baseScale)
                 )
             }
