@@ -1528,13 +1528,20 @@ private class MediaViewHolder(
 
     private fun applySelectionBadgeDrawable(colors: GridColorScheme, spanCount: Int) {
         val density = components.container.resources.displayMetrics.density
-        val strokeWidthPx = (if (spanCount >= 6) 1.5f * density else 2f * density).toInt().coerceAtLeast(1)
-        val circleDrawable = GradientDrawable().apply {
+        val ringWidthPx = (if (spanCount >= 6) 2f * density else 2.5f * density).toInt().coerceAtLeast(2)
+        val outerWhite = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.WHITE)
+        }
+        val innerFill = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(colors.primary)
-            setStroke(strokeWidthPx, Color.WHITE)
         }
-        components.selectionBadge.background = circleDrawable
+        val layered = android.graphics.drawable.LayerDrawable(arrayOf(outerWhite, innerFill)).apply {
+            setLayerInset(1, ringWidthPx, ringWidthPx, ringWidthPx, ringWidthPx)
+        }
+        components.selectionBadge.background = layered
+        components.selectionBadge.elevation = 2f * density
     }
 
     fun updateColors() {

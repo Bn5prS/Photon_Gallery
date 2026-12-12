@@ -934,14 +934,8 @@ private fun DynamicDateBadge(
 ) {
     AnimatedVisibility(
         visible = visible() && !dateText().isNullOrBlank(),
-        enter = fadeIn(animationSpec = MotionTokens.snappySpring()) + slideInVertically(
-            initialOffsetY = { -it },
-            animationSpec = MotionTokens.snappySpring()
-        ),
-        exit = fadeOut(animationSpec = MotionTokens.snappySpring()) + slideOutVertically(
-            targetOffsetY = { -it },
-            animationSpec = MotionTokens.snappySpring()
-        ),
+        enter = fadeIn(animationSpec = MotionTokens.fastEffectsSpec()),
+        exit = fadeOut(animationSpec = MotionTokens.fastEffectsSpec()),
         modifier = modifier
     ) {
         Surface(

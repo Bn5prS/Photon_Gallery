@@ -685,7 +685,7 @@ fun TimelineSectionHeader(
     }
 }
 
-private val SelectionBorderStroke = BorderStroke(2.dp, Color.White)
+private val SelectionBorderStroke = BorderStroke(2.5.dp, Color.White)
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 @Composable
