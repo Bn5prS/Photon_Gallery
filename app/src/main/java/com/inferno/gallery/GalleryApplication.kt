@@ -45,22 +45,6 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
         // Install global crash handler — must be first to catch startup crashes
         com.inferno.gallery.crash.CrashHandler.install(this)
 
-        // Dismiss & purge old indexing/download notification channels per user request
-        try {
-            val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
-            if (nm != null) {
-                nm.cancel(1001)
-                nm.cancel(1002)
-                nm.cancel(2001)
-                nm.cancel(2002)
-                nm.cancel(2003)
-                nm.deleteNotificationChannel("smart_search_indexing_channel")
-                nm.deleteNotificationChannel("ocr_indexing_channel")
-                nm.deleteNotificationChannel("face_indexing_channel")
-                nm.deleteNotificationChannel("model_download_channel")
-                nm.deleteNotificationChannel("face_model_download_channel")
-            }
-        } catch (_: Throwable) {}
         // Chain: MediaStore sync → OCR indexing (OCR must wait for sync to populate the DB)
         val syncWorkRequest = OneTimeWorkRequestBuilder<MediaSyncWorker>()
             .setBackoffCriteria(
@@ -71,6 +55,26 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
 
         val settingsRepo = SettingsRepository.getInstance(this)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+            // One-time cleanup of legacy indexing/download notification channels off the main thread
+            try {
+                val cleanupPrefs = getSharedPreferences("startup_housekeeping", android.content.Context.MODE_PRIVATE)
+                if (!cleanupPrefs.getBoolean("legacy_channels_purged_v1", false)) {
+                    val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                    if (nm != null) {
+                        nm.cancel(1001)
+                        nm.cancel(1002)
+                        nm.cancel(2001)
+                        nm.cancel(2002)
+                        nm.cancel(2003)
+                        nm.deleteNotificationChannel("smart_search_indexing_channel")
+                        nm.deleteNotificationChannel("ocr_indexing_channel")
+                        nm.deleteNotificationChannel("face_indexing_channel")
+                        nm.deleteNotificationChannel("model_download_channel")
+                        nm.deleteNotificationChannel("face_model_download_channel")
+                    }
+                    cleanupPrefs.edit().putBoolean("legacy_channels_purged_v1", true).apply()
+                }
+            } catch (_: Throwable) {}
             // Always run media sync immediately to keep database SSOT fresh
             WorkManager.getInstance(this@GalleryApplication)
                 .enqueueUniqueWork("MediaSyncWorker", androidx.work.ExistingWorkPolicy.KEEP, syncWorkRequest)
@@ -86,14 +90,18 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                         com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleOcrLayoutBackfillCount(db, aiConfig, galleryExcluded) > 0
                     )
             ) {
-                val ocrConstraints = androidx.work.Constraints.Builder()
-                    .setRequiresBatteryNotLow(true)
-                    .build()
+                val ocrConstraints = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                    .buildBackgroundAiConstraints(requireCharging = true)
                 val ocrIndexRequest = androidx.work.OneTimeWorkRequestBuilder<OcrIndexWorker>()
                     .setConstraints(ocrConstraints)
+                    .setInputData(
+                        androidx.work.workDataOf(
+                            com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true
+                        )
+                    )
                     .build()
                 WorkManager.getInstance(this@GalleryApplication)
-                    .enqueueUniqueWork("OcrIndexWorker", androidx.work.ExistingWorkPolicy.KEEP, ocrIndexRequest)
+                    .enqueueUniqueWork("OcrIndexWorker", androidx.work.ExistingWorkPolicy.REPLACE, ocrIndexRequest)
             }
 
             val faceEnabled = settingsRepo.faceRecognitionEnabledFlow.first()
@@ -120,14 +128,18 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                     galleryExcluded
                 ) > 0
                 if (unindexedFaces) {
-                    val faceConstraints = androidx.work.Constraints.Builder()
-                        .setRequiresBatteryNotLow(true)
-                        .build()
+                    val faceConstraints = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                        .buildBackgroundAiConstraints(requireCharging = true)
                     val faceRequest = OneTimeWorkRequestBuilder<FaceIndexWorker>()
                         .setConstraints(faceConstraints)
+                        .setInputData(
+                            androidx.work.workDataOf(
+                                com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true
+                            )
+                        )
                         .build()
                     WorkManager.getInstance(this@GalleryApplication)
-                        .enqueueUniqueWork("FaceIndexWorker", androidx.work.ExistingWorkPolicy.KEEP, faceRequest)
+                        .enqueueUniqueWork("FaceIndexWorker", androidx.work.ExistingWorkPolicy.REPLACE, faceRequest)
                 }
             }
 
@@ -148,17 +160,21 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             )
             
 
-            // Geocode photos to populate Places clusters
-            val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
+            // Geocode photos to populate Places clusters (Wi-Fi + battery not low only)
+            val geocodeConstraints = ReverseGeocodeWorker.buildConstraints()
+            val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
+                .setConstraints(geocodeConstraints)
+                .build()
             WorkManager.getInstance(this@GalleryApplication)
-                .enqueueUniqueWork("ReverseGeocodeWorker", androidx.work.ExistingWorkPolicy.KEEP, geocodeRequest)
+                .enqueueUniqueWork("ReverseGeocodeWorker", androidx.work.ExistingWorkPolicy.REPLACE, geocodeRequest)
             
             val geocodePeriodicRequest = androidx.work.PeriodicWorkRequestBuilder<ReverseGeocodeWorker>(
                 24, java.util.concurrent.TimeUnit.HOURS
-            ).build()
+            ).setConstraints(geocodeConstraints)
+                .build()
             WorkManager.getInstance(this@GalleryApplication).enqueueUniquePeriodicWork(
                 "ReverseGeocodeWorkerPeriodic",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
                 geocodePeriodicRequest
             )
 

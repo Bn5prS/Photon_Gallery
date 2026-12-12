@@ -527,13 +527,22 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         // AI Indexing & background workers (respect per-feature AI folder policy)
         val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(appContext)
 
+        val chargingAiConstraints = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+            .buildBackgroundAiConstraints(requireCharging = true)
+        val chargingAiInput = androidx.work.workDataOf(
+            com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true
+        )
+
         val autoIndexSmartEnabled = settingsRepo.smartSearchAutoIndexFlow.first()
         val smartSearchEngine = SmartSearchEngine.getInstance(appContext)
         // Count unindexed items only when this feature would actually use the count
         if (autoIndexSmartEnabled && newPhotosCount > 0 && smartSearchEngine.isModelDownloaded() &&
             com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(database, aiConfig, galleryExcluded) > 0
         ) {
-            val indexRequest = OneTimeWorkRequestBuilder<SmartSearchIndexWorker>().build()
+            val indexRequest = OneTimeWorkRequestBuilder<SmartSearchIndexWorker>()
+                .setConstraints(chargingAiConstraints)
+                .setInputData(chargingAiInput)
+                .build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 "SmartSearchIndexWorker",
                 ExistingWorkPolicy.KEEP,
@@ -547,11 +556,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         if (faceRecognitionEnabled && autoIndexFacesEnabled && faceEngine.isModelDownloaded() &&
             com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(database, aiConfig, galleryExcluded) > 0
         ) {
-            val constraints = androidx.work.Constraints.Builder()
-                .setRequiresBatteryNotLow(true)
-                .build()
             val faceIndexRequest = OneTimeWorkRequestBuilder<FaceIndexWorker>()
-                .setConstraints(constraints)
+                .setConstraints(chargingAiConstraints)
+                .setInputData(chargingAiInput)
                 .build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 "FaceIndexWorker",
@@ -565,11 +572,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         if (ocrEnabled && ocrEngine.isModelDownloaded() && newPhotosCount > 0 &&
             com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(database, aiConfig, galleryExcluded) > 0
         ) {
-            val constraints = androidx.work.Constraints.Builder()
-                .setRequiresBatteryNotLow(true)
-                .build()
             val ocrIndexRequest = OneTimeWorkRequestBuilder<OcrIndexWorker>()
-                .setConstraints(constraints)
+                .setConstraints(chargingAiConstraints)
+                .setInputData(chargingAiInput)
                 .build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 "OcrIndexWorker",
@@ -579,7 +584,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         }
 
         if (newPhotosCount > 0) {
-            val geocodeRequest = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
+            val geocodeRequest = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
+                .setConstraints(ReverseGeocodeWorker.buildConstraints())
+                .build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 "ReverseGeocodeWorker",
                 ExistingWorkPolicy.KEEP,

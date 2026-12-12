@@ -3775,11 +3775,7 @@ fun DetailScreen(
             progress = ocrDownloadProgress,
             onStartDownload = {
                 val request = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrModelDownloadWorker>()
-                    .setConstraints(
-                        androidx.work.Constraints.Builder()
-                            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                            .build()
-                    )
+                    .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
                     .build()
                 androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
                     com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME,

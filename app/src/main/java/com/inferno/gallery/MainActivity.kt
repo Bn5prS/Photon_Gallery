@@ -70,11 +70,14 @@ class MainActivity : FragmentActivity() {
         val startTime = android.os.SystemClock.uptimeMillis()
         splashScreen.setKeepOnScreenCondition {
             settingsViewModel.isLoading.value ||
-                (!galleryViewModel.isNativeTimelineLoaded.value && (android.os.SystemClock.uptimeMillis() - startTime < 800L))
+                (!galleryViewModel.isNativeTimelineLoaded.value && (android.os.SystemClock.uptimeMillis() - startTime < 180L))
         }
         super.onCreate(savedInstanceState)
         
-        forcePeakDisplayRefreshRate()
+        // Note: Do NOT force preferredDisplayModeId / preferredMinDisplayRefreshRate here or in onResume().
+        // On LTPO / multi-resolution displays (e.g. Pixel 9 Pro), forcing a display mode ID triggers a
+        // SurfaceFlinger mode reconfiguration stall (~50-100ms freeze) on both app open and app exit,
+        // whereas Android's native Smooth Display / ARR already runs at 120Hz seamlessly during interaction.
 
         enableEdgeToEdge()
 
@@ -96,9 +99,9 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val isLoading by settingsViewModel.isLoading.collectAsState()
-            val isTimelineLoaded by galleryViewModel.isNativeTimelineLoaded.collectAsState()
-            val isWaitingForTimeline = !isTimelineLoaded && (android.os.SystemClock.uptimeMillis() - startTime < 800L)
-            if (isLoading || isWaitingForTimeline) return@setContent
+            // Start composing NavigationGraph as soon as theme/lock settings are ready (~15ms)
+            // instead of blocking composition for up to 800ms on the splash screen.
+            if (isLoading) return@setContent
             
             val useFullScreen by settingsViewModel.useFullScreen.collectAsState()
 
@@ -280,7 +283,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        forcePeakDisplayRefreshRate()
         triggerSyncOnResume()
     }
 
@@ -291,28 +293,6 @@ class MainActivity : FragmentActivity() {
             // start another full reconcile on every return to the app.
             galleryViewModel.runFastInitialSync()
         } catch (_: Exception) {}
-    }
-
-    private fun forcePeakDisplayRefreshRate() {
-        try {
-            val peakMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
-            if (peakMode != null && peakMode.refreshRate > 60f) {
-                val layoutParams = window.attributes
-                layoutParams.preferredDisplayModeId = peakMode.modeId
-                layoutParams.preferredRefreshRate = peakMode.refreshRate
-                try {
-                    val minField = layoutParams.javaClass.getField("preferredMinDisplayRefreshRate")
-                    val maxField = layoutParams.javaClass.getField("preferredMaxDisplayRefreshRate")
-                    minField.set(layoutParams, peakMode.refreshRate)
-                    maxField.set(layoutParams, peakMode.refreshRate)
-                } catch (_: Throwable) {
-                    // Fallback if hidden fields are absent on specific OEM Android builds
-                }
-                window.attributes = layoutParams
-            }
-        } catch (e: Exception) {
-            android.util.Log.e("MainActivity", "Failed to force peak refresh rate", e)
-        }
     }
 
     override fun onNewIntent(intent: Intent) {

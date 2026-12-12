@@ -285,13 +285,34 @@ class OcrIndexWorker(
             val loadChannel  = Channel<LoadedImage>(LOAD_CHANNEL_CAPACITY)
             val embedChannel = Channel<EmbeddedImage>(EMBED_CHANNEL_CAPACITY)
 
+            val requireCharging = inputData.getBoolean(
+                com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING,
+                false
+            )
+            val thermalYielded = java.util.concurrent.atomic.AtomicBoolean(false)
+            var lastProgressUpdateMs = 0L
+
+            com.inferno.gallery.workers.utils.AiWorkerCoordinator.withInferenceLock {
+            val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
+                context = applicationContext,
+                workerTag = "OCR",
+                batchSize = 25,
+                cooldownMs = 2500L,
+                interItemYieldMs = 40L,
+                requireCharging = requireCharging
+            )
+            if (!pacer.checkCanContinue { isStopped }) {
+                thermalYielded.set(true)
+                return@withInferenceLock
+            }
+
             coroutineScope {
                 launch(Dispatchers.IO) {
                     try {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     } catch (_: Throwable) {}
                     for (entity in unindexed) {
-                        if (isStopped) break
+                        if (isStopped || thermalYielded.get()) break
                         try {
                             val bitmap = decodeOcrBitmap(applicationContext, entity.filePath, entity.uriString)
                             if (bitmap != null) {
@@ -322,24 +343,17 @@ class OcrIndexWorker(
                     try {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     } catch (_: Throwable) {}
-                    val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
-                        context = applicationContext,
-                        workerTag = "OCR",
-                        batchSize = 100,
-                        cooldownMs = 1500L,
-                        interItemYieldMs = 4L
-                    )
                     val engineLoaded = ocrEngine.loadModels()
                     if (!engineLoaded) {
                         Log.w(TAG, "PP-OCRv5 models failed to load; skipping batch without marking indexed.")
                     }
 
                     for (loaded in loadChannel) {
-                        if (isStopped) {
+                        if (isStopped || thermalYielded.get()) {
                             loaded.bitmap.recycle()
                             continue
                         }
-                        while (!isStopped && ocrEngine.hasUiPriorityRequest()) {
+                        while (!isStopped && !thermalYielded.get() && ocrEngine.hasUiPriorityRequest()) {
                             delay(50L)
                         }
                         try {
@@ -363,7 +377,9 @@ class OcrIndexWorker(
                         } finally {
                             loaded.bitmap.recycle()
                         }
-                        pacer.recordItemAndThrottle { isStopped }
+                        if (!pacer.recordItemAndThrottle { isStopped }) {
+                            thermalYielded.set(true)
+                        }
                     }
                     embedChannel.close()
                 }
@@ -450,12 +466,16 @@ class OcrIndexWorker(
                                 total = totalImageCount,
                                 currentImageName = embedded.entity.name
                             )
-                            setProgress(workDataOf(
-                                "progress" to current,
-                                "total" to totalImageCount,
-                                "current_image" to embedded.entity.name,
-                                "recent_uris" to recentUris.toTypedArray()
-                            ))
+                            val nowMs = android.os.SystemClock.elapsedRealtime()
+                            if (processedNewCount == unindexedCount || nowMs - lastProgressUpdateMs >= 1500L) {
+                                lastProgressUpdateMs = nowMs
+                                setProgress(workDataOf(
+                                    "progress" to current,
+                                    "total" to totalImageCount,
+                                    "current_image" to embedded.entity.name,
+                                    "recent_uris" to recentUris.toTypedArray()
+                                ))
+                            }
                             safeSetForeground(
                                 applicationContext.getString(
                                     R.string.worker_ocr_images_progress,
@@ -468,10 +488,11 @@ class OcrIndexWorker(
 
                     flush()
                 }
-            } 
+            }
+            }
 
             Log.d(TAG, "OCR indexing complete. Indexed $processedNewCount new images, backfilled up to ${backfillIds.size} layouts.")
-            return if (isStopped) Result.retry() else Result.success()
+            return if (isStopped || thermalYielded.get()) Result.retry() else Result.success()
 
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
