@@ -2,12 +2,20 @@ package com.inferno.gallery.workers
 
 import android.content.Context
 import android.util.Log
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.inferno.gallery.BuildConfig
 import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.autoCheckUpdatesFlow
 import com.inferno.gallery.data.network.UpdateChecker
+import com.inferno.gallery.data.updateLastUpdateCheckTimestamp
 import com.inferno.gallery.update.UpdateNotificationHelper
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 
 class UpdateCheckWorker(
@@ -20,25 +28,25 @@ class UpdateCheckWorker(
         private const val TAG = "UpdateCheckWorker"
 
         fun schedulePeriodic(context: Context) {
-            val constraints = androidx.work.Constraints.Builder()
-                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
-            val workRequest = androidx.work.PeriodicWorkRequestBuilder<UpdateCheckWorker>(
-                24, java.util.concurrent.TimeUnit.HOURS
+            val workRequest = PeriodicWorkRequestBuilder<UpdateCheckWorker>(
+                24, TimeUnit.HOURS
             )
                 .setConstraints(constraints)
                 .build()
 
-            androidx.work.WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.KEEP,
                 workRequest
             )
         }
 
         fun cancel(context: Context) {
-            androidx.work.WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         }
     }
 

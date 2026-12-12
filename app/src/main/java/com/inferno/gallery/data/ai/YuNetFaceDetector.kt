@@ -5,7 +5,6 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.Build
 import android.util.Log
 import java.nio.FloatBuffer
 import kotlin.math.abs
@@ -254,23 +253,23 @@ class YuNetFaceDetector private constructor(private val context: Context) {
         )
 
         @Volatile
-        private var INSTANCE: YuNetFaceDetector? = null
+        private var instance: YuNetFaceDetector? = null
 
-        fun isSupported(): Boolean {
-            return Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }
-        }
+        fun isSupported(): Boolean = AiDeviceSupport.isSupported64BitAbi()
 
         fun getInstance(context: Context): YuNetFaceDetector {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: YuNetFaceDetector(context.applicationContext).also { INSTANCE = it }
+            return instance ?: synchronized(this) {
+                instance ?: YuNetFaceDetector(context.applicationContext).also { instance = it }
             }
         }
     }
 
     private val sessionLock = Any()
+
     @Volatile
     private var env: OrtEnvironment? = null
     private var session: OrtSession? = null
+
     @Volatile
     private var isLoaded = false
 
@@ -372,8 +371,8 @@ class YuNetFaceDetector private constructor(private val context: Context) {
             for (x in 0 until scaledW) {
                 val p = pixels[srcRow + x]
                 val dstIdx = dstRow + x
-                floatData[dstIdx] = (p and 0xFF).toFloat()                       // B
-                floatData[dstIdx + planeSize] = ((p shr 8) and 0xFF).toFloat()   // G
+                floatData[dstIdx] = (p and 0xFF).toFloat() // B
+                floatData[dstIdx + planeSize] = ((p shr 8) and 0xFF).toFloat() // G
                 floatData[dstIdx + 2 * planeSize] = ((p shr 16) and 0xFF).toFloat() // R
             }
         }
@@ -414,7 +413,7 @@ class YuNetFaceDetector private constructor(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
-            Log.e(TAG, "YuNet inference failed (${srcW}x${srcH} -> ${padW}x${padH}): ${e.message}", e)
+            Log.e(TAG, "YuNet inference failed (${srcW}x$srcH -> ${padW}x$padH): ${e.message}", e)
             emptyList()
         } finally {
             tensor.close()
@@ -431,7 +430,7 @@ class YuNetFaceDetector private constructor(private val context: Context) {
         isLoaded = false
         try {
             session?.close()
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("YuNetFaceDetector", "Non-fatal failure", e) }
         session = null
     }
 }

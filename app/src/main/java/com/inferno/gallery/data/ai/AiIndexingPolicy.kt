@@ -2,6 +2,8 @@ package com.inferno.gallery.data.ai
 
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.inferno.gallery.data.ExcludedFolderMatcher
+import com.inferno.gallery.data.ExcludedPathRule
 import com.inferno.gallery.data.db.MediaEmbeddingEntity
 
 /**
@@ -73,6 +75,7 @@ data class AiFeatureFolderRule(
             AiFolderScopeMode.EXCLUDE_SELECTED -> copy(
                 excludedFolders = if (included) excludedFolders - bucketName else excludedFolders + bucketName
             )
+
             AiFolderScopeMode.ONLY_SELECTED -> copy(
                 includedFolders = if (included) includedFolders + bucketName else includedFolders - bucketName
             )
@@ -94,6 +97,7 @@ data class AiFeatureFolderRule(
                 mode = AiFolderScopeMode.ONLY_SELECTED,
                 includedFolders = normalizedBuckets.filter { it !in excludedFolders }.toSet()
             )
+
             AiFolderScopeMode.EXCLUDE_SELECTED -> copy(
                 mode = AiFolderScopeMode.EXCLUDE_SELECTED,
                 excludedFolders = normalizedBuckets.filter { it !in includedFolders }.toSet()
@@ -109,7 +113,7 @@ data class AiIndexingFolderConfig(
     val respectGalleryExcluded: Boolean = true,
     val rules: Map<AiIndexingFeature, AiFeatureFolderRule> = emptyMap(),
     val scanFaceVideos: Boolean = false,
-    val galleryExcludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
+    val galleryExcludedPaths: List<ExcludedPathRule> = emptyList()
 ) {
     fun ruleFor(feature: AiIndexingFeature): AiFeatureFolderRule {
         return rules[feature] ?: AiFeatureFolderRule()
@@ -196,7 +200,7 @@ object AiIndexingQueryBuilder {
         rule: AiFeatureFolderRule,
         galleryExcluded: Set<String>,
         respectGalleryExcluded: Boolean,
-        galleryExcludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
+        galleryExcludedPaths: List<ExcludedPathRule> = emptyList()
     ): SqlQuerySpec {
         val clauses = mutableListOf<String>()
         val args = mutableListOf<Any>()
@@ -213,7 +217,7 @@ object AiIndexingQueryBuilder {
             }
         }
         if (respectGalleryExcluded && galleryExcludedPaths.isNotEmpty()) {
-            com.inferno.gallery.data.ExcludedFolderMatcher.appendExcludedPathSql(
+            ExcludedFolderMatcher.appendExcludedPathSql(
                 clauses = clauses,
                 args = args,
                 columnName = "$alias.filePath",
@@ -230,6 +234,7 @@ object AiIndexingQueryBuilder {
                     args.addAll(chunk)
                 }
             }
+
             AiFolderScopeMode.ONLY_SELECTED -> {
                 val cleanIncluded = rule.includedFolders.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
                 val effectiveIncluded = if (respectGalleryExcluded && galleryExcluded.isNotEmpty()) {
@@ -296,71 +301,91 @@ object AiIndexingQueryBuilder {
         )
     }
 
-    fun buildUnindexedSmartSearchQuery(
+    private fun buildFeatureQuery(
+        feature: AiIndexingFeature,
         countOnly: Boolean,
+        selectIdOnly: Boolean,
         config: AiIndexingFolderConfig,
         galleryExcluded: Set<String>,
-        failedPermanent: String = MediaEmbeddingEntity.STATUS_FAILED_PERMANENT
+        wherePredicate: String,
+        fromExtraSql: String = "",
+        extraArgs: List<Any> = emptyList(),
+        orderBySql: String = "ORDER BY cm.dateAdded DESC"
     ): SqlQuerySpec {
         val bucketFilter = buildBucketInclusionCondition(
             alias = "cm",
-            rule = config.ruleFor(AiIndexingFeature.SMART_SEARCH),
+            rule = config.ruleFor(feature),
             galleryExcluded = galleryExcluded,
             respectGalleryExcluded = config.respectGalleryExcluded,
             galleryExcludedPaths = config.galleryExcludedPaths
         )
-        val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.id"
-        val args = mutableListOf<Any>()
-        args.add(failedPermanent)
-        args.addAll(bucketFilter.args)
-        val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
+        val projection = when {
+            countOnly -> "SELECT COUNT(cm.id)"
+            selectIdOnly -> "SELECT cm.id"
+            else -> "SELECT cm.*"
+        }
+        val orderClause = if (countOnly) "" else "\n$orderBySql"
+        val args = if (extraArgs.isEmpty()) bucketFilter.args else extraArgs + bucketFilter.args
+        val joins = if (fromExtraSql.isBlank()) "" else "\n                $fromExtraSql"
         return SqlQuerySpec(
             sql = """
                 $projection
-                FROM core_media cm
-                LEFT JOIN media_embeddings me ON cm.id = me.mediaId
-                LEFT JOIN media_embedding_status ms ON cm.id = ms.mediaId
-                WHERE $BASE_MEDIA_PREDICATE
-                  AND (me.mediaId IS NULL OR me.dateModified != cm.dateModified OR me.size != cm.size)
-                  AND (
-                      ms.mediaId IS NULL
-                      OR NOT (
-                          ms.status = ?
-                          AND ms.dateModified = cm.dateModified
-                          AND ms.size = cm.size
-                      )
-                  )
+                FROM core_media cm$joins
+                WHERE $wherePredicate
                   AND ${bucketFilter.sql}$orderClause
             """.trimIndent(),
             args = args
         )
     }
 
+    fun buildUnindexedSmartSearchQuery(
+        countOnly: Boolean,
+        config: AiIndexingFolderConfig,
+        galleryExcluded: Set<String>,
+        failedPermanent: String = MediaEmbeddingEntity.STATUS_FAILED_PERMANENT
+    ): SqlQuerySpec = buildFeatureQuery(
+        feature = AiIndexingFeature.SMART_SEARCH,
+        countOnly = countOnly,
+        selectIdOnly = true,
+        config = config,
+        galleryExcluded = galleryExcluded,
+        fromExtraSql = """
+            LEFT JOIN media_embeddings me ON cm.id = me.mediaId
+            LEFT JOIN media_embedding_status ms ON cm.id = ms.mediaId
+        """.trimIndent(),
+        wherePredicate = """
+            $BASE_MEDIA_PREDICATE
+              AND (me.mediaId IS NULL OR me.dateModified != cm.dateModified OR me.size != cm.size)
+              AND (
+                  ms.mediaId IS NULL
+                  OR NOT (
+                      ms.status = ?
+                      AND ms.dateModified = cm.dateModified
+                      AND ms.size = cm.size
+                  )
+              )
+        """.trimIndent(),
+        extraArgs = listOf(failedPermanent)
+    )
+
     fun buildUnindexedFaceQuery(
         countOnly: Boolean,
         config: AiIndexingFolderConfig,
         galleryExcluded: Set<String>
     ): SqlQuerySpec {
-        val bucketFilter = buildBucketInclusionCondition(
-            alias = "cm",
-            rule = config.ruleFor(AiIndexingFeature.FACE_RECOGNITION),
-            galleryExcluded = galleryExcluded,
-            respectGalleryExcluded = config.respectGalleryExcluded,
-            galleryExcludedPaths = config.galleryExcludedPaths
-        )
         val mediaPredicate = if (config.scanFaceVideos) FACE_MEDIA_PREDICATE else BASE_MEDIA_PREDICATE
-        val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.id"
         // Always scan crisp still photos before videos so high-quality centroids form first.
-        val orderClause = if (countOnly) "" else "\nORDER BY cm.isVideo ASC, cm.dateAdded DESC"
-        return SqlQuerySpec(
-            sql = """
-                $projection
-                FROM core_media cm
-                WHERE $mediaPredicate
+        return buildFeatureQuery(
+            feature = AiIndexingFeature.FACE_RECOGNITION,
+            countOnly = countOnly,
+            selectIdOnly = true,
+            config = config,
+            galleryExcluded = galleryExcluded,
+            wherePredicate = """
+                $mediaPredicate
                   AND cm.id NOT IN (SELECT mediaId FROM media_face_status)
-                  AND ${bucketFilter.sql}$orderClause
             """.trimIndent(),
-            args = bucketFilter.args
+            orderBySql = "ORDER BY cm.isVideo ASC, cm.dateAdded DESC"
         )
     }
 
@@ -368,27 +393,17 @@ object AiIndexingQueryBuilder {
         countOnly: Boolean,
         config: AiIndexingFolderConfig,
         galleryExcluded: Set<String>
-    ): SqlQuerySpec {
-        val bucketFilter = buildBucketInclusionCondition(
-            alias = "cm",
-            rule = config.ruleFor(AiIndexingFeature.OCR_TEXT),
-            galleryExcluded = galleryExcluded,
-            respectGalleryExcluded = config.respectGalleryExcluded,
-            galleryExcludedPaths = config.galleryExcludedPaths
-        )
-        val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.*"
-        val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
-        return SqlQuerySpec(
-            sql = """
-                $projection
-                FROM core_media cm
-                WHERE $BASE_MEDIA_PREDICATE
-                  AND cm.is_indexed_ocr = 0
-                  AND ${bucketFilter.sql}$orderClause
-            """.trimIndent(),
-            args = bucketFilter.args
-        )
-    }
+    ): SqlQuerySpec = buildFeatureQuery(
+        feature = AiIndexingFeature.OCR_TEXT,
+        countOnly = countOnly,
+        selectIdOnly = false,
+        config = config,
+        galleryExcluded = galleryExcluded,
+        wherePredicate = """
+            $BASE_MEDIA_PREDICATE
+              AND cm.is_indexed_ocr = 0
+        """.trimIndent()
+    )
 
     /**
      * Selects eligible photos that already have non-empty `image_fts` text (`is_indexed_ocr = 1`)
@@ -399,31 +414,21 @@ object AiIndexingQueryBuilder {
         countOnly: Boolean,
         config: AiIndexingFolderConfig,
         galleryExcluded: Set<String>
-    ): SqlQuerySpec {
-        val bucketFilter = buildBucketInclusionCondition(
-            alias = "cm",
-            rule = config.ruleFor(AiIndexingFeature.OCR_TEXT),
-            galleryExcluded = galleryExcluded,
-            respectGalleryExcluded = config.respectGalleryExcluded,
-            galleryExcludedPaths = config.galleryExcludedPaths
-        )
-        val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.*"
-        val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
-        return SqlQuerySpec(
-            sql = """
-                $projection
-                FROM core_media cm
-                WHERE $BASE_MEDIA_PREDICATE
-                  AND cm.is_indexed_ocr = 1
-                  AND CAST(cm.id AS TEXT) IN (
-                      SELECT mediaId FROM image_fts WHERE length(trim(extractedText)) > 0
-                  )
-                  AND cm.id NOT IN (SELECT mediaId FROM ocr_layouts)
-                  AND ${bucketFilter.sql}$orderClause
-            """.trimIndent(),
-            args = bucketFilter.args
-        )
-    }
+    ): SqlQuerySpec = buildFeatureQuery(
+        feature = AiIndexingFeature.OCR_TEXT,
+        countOnly = countOnly,
+        selectIdOnly = false,
+        config = config,
+        galleryExcluded = galleryExcluded,
+        wherePredicate = """
+            $BASE_MEDIA_PREDICATE
+              AND cm.is_indexed_ocr = 1
+              AND CAST(cm.id AS TEXT) IN (
+                  SELECT mediaId FROM image_fts WHERE length(trim(extractedText)) > 0
+              )
+              AND cm.id NOT IN (SELECT mediaId FROM ocr_layouts)
+        """.trimIndent()
+    )
 
     fun buildExcludedMediaIdsForCleanupQuery(
         feature: AiIndexingFeature,
@@ -439,8 +444,10 @@ object AiIndexingQueryBuilder {
         val indexedPredicate = when (feature) {
             AiIndexingFeature.SMART_SEARCH ->
                 "(cm.id IN (SELECT mediaId FROM media_embeddings) OR cm.id IN (SELECT mediaId FROM media_embedding_status))"
+
             AiIndexingFeature.FACE_RECOGNITION ->
                 "(cm.id IN (SELECT mediaId FROM media_face_status) OR cm.id IN (SELECT mediaId FROM faces))"
+
             AiIndexingFeature.OCR_TEXT ->
                 "(cm.is_indexed_ocr = 1 OR cm.id IN (SELECT mediaId FROM document_classifications) OR CAST(cm.id AS TEXT) IN (SELECT mediaId FROM image_fts))"
         }

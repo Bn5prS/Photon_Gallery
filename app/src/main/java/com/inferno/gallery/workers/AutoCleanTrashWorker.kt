@@ -8,16 +8,17 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.inferno.gallery.data.BucketNames
 import com.inferno.gallery.data.MediaUriUtils
 import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.TrashRetentionTracker
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.io.File
 
 class AutoCleanTrashWorker(
     appContext: Context,
@@ -47,8 +48,7 @@ class AutoCleanTrashWorker(
             Log.d(TAG, "Auto clean trash is enabled. Retention days: $days")
 
             val database = DatabaseProvider.getDatabase(applicationContext)
-            val allMedia = database.mediaDao().getAllMedia()
-            val trashItems = allMedia.filter { it.bucketName == "Trash" }
+            val trashItems = database.mediaDao().getMediaByBucket(BucketNames.TRASH)
             if (trashItems.isEmpty()) {
                 TrashRetentionTracker.retainActiveIds(applicationContext, emptySet())
                 Log.d(TAG, "No items in trash. Exiting.")
@@ -90,14 +90,17 @@ class AutoCleanTrashWorker(
                     )
                 ) {
                     TrashRetentionTracker.TrashEvaluationOutcome.KEEP_NOT_EXPIRED -> Unit
+
                     TrashRetentionTracker.TrashEvaluationOutcome.SKIP_RESTORED_EXTERNALLY -> {
                         Log.d(TAG, "Item ${item.id} (${item.name}) was restored in MediaStore; skipping deletion.")
                         TrashRetentionTracker.removeTrashed(applicationContext, listOf(item.id))
                     }
+
                     TrashRetentionTracker.TrashEvaluationOutcome.PRUNE_MISSING_ORPHAN -> {
                         Log.d(TAG, "Pruning missing trash orphan ${item.id} (${item.name}) from Room.")
                         deletedIds.add(item.id)
                     }
+
                     TrashRetentionTracker.TrashEvaluationOutcome.DELETE_EXPIRED -> {
                         if (deleteExpiredTrashItem(item)) {
                             deletedIds.add(item.id)
@@ -193,32 +196,17 @@ class AutoCleanTrashWorker(
 
     private fun deleteExpiredTrashItem(item: CoreMediaEntity): Boolean {
         val targetUri = MediaUriUtils.normalizeMediaUri(Uri.parse(item.uriString))
-        val file = item.filePath.takeIf { it.isNotBlank() }?.let { File(it) }
-
         try {
             applicationContext.contentResolver.delete(targetUri, null, null)
         } catch (e: Exception) {
             Log.w(TAG, "ContentResolver delete failed for trash item ${item.id}: ${e.message}")
         }
 
-        if (file != null && file.exists()) {
-            try {
-                if (file.delete()) {
-                    try {
-                        applicationContext.contentResolver.delete(targetUri, null, null)
-                    } catch (_: Exception) {}
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Direct file delete failed for trash item ${item.id}: ${e.message}")
-            }
-        }
-
-        val fileGone = file == null || !file.exists()
         val mediaStoreGone = !isStillPresentInMediaStore(applicationContext.contentResolver, item.id)
-        if (!fileGone || !mediaStoreGone) {
+        if (!mediaStoreGone) {
             Log.w(
                 TAG,
-                "Retaining Room entry for trash item ${item.id} (${item.name}): fileGone=$fileGone, mediaStoreGone=$mediaStoreGone"
+                "Retaining Room entry for trash item ${item.id} (${item.name}): still present in MediaStore"
             )
             return false
         }

@@ -3,7 +3,6 @@ package com.inferno.gallery.data.ai
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -14,9 +13,6 @@ import com.inferno.gallery.data.db.FaceDao
 import com.inferno.gallery.data.db.FaceEntity
 import com.inferno.gallery.data.db.GalleryDatabase
 import com.inferno.gallery.data.db.MediaFaceStatusEntity
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
@@ -29,6 +25,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Pure 2D bounding box independent of Android [Rect] stubs so tile geometry and NMS are JVM-testable.
@@ -93,7 +92,7 @@ object FaceScanHelper {
     private const val STEEP_PROFILE_MIN_CONFIDENCE = 0.72f
     private const val NEW_CLUSTER_PROMOTION_CONFIDENCE = 0.76f
 
-    // Session cache so we don't repeatedly scan the same zero-face photo in ExifDetailsSheet
+    // Cache zero-face photos so ExifDetailsSheet does not rescan them in the same session.
     val scannedSessionIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     internal sealed class SampledDecodeOutcome {
@@ -458,10 +457,12 @@ object FaceScanHelper {
     ): Int {
         val sampledBitmap = when (val decodeOutcome = decodeSampledBitmapWithOutcome(context, filePath, uri, MAX_THUMBNAIL_DIM)) {
             is SampledDecodeOutcome.Success -> decodeOutcome.bitmap
+
             SampledDecodeOutcome.PermanentFailure -> {
                 markMediaScannedEmpty(faceDao, mediaId)
                 return 0
             }
+
             is SampledDecodeOutcome.TransientFailure -> {
                 Log.w(TAG, "Transient decode failure for media $mediaId (${decodeOutcome.reason}); skipping without marking empty.")
                 return 0
@@ -1093,33 +1094,8 @@ object FaceScanHelper {
         }
     }
 
-    fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.postRotate(90f)
-                matrix.postScale(-1f, 1f)
-            }
-            ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.postRotate(270f)
-                matrix.postScale(-1f, 1f)
-            }
-            else -> return bitmap
-        }
-
-        return try {
-            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-            if (rotated !== bitmap && !bitmap.isRecycled) bitmap.recycle()
-            rotated
-        } catch (_: Exception) {
-            bitmap
-        }
-    }
+    fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap =
+        com.inferno.gallery.ui.utils.applyExifOrientation(bitmap, orientation)
 
     private fun decodeSampledBitmapWithOutcome(
         context: Context,
@@ -1173,6 +1149,7 @@ object FaceScanHelper {
     fun decodeSampledBitmap(context: Context, filePath: String, uri: Uri, maxDimension: Int): Bitmap? {
         return when (val outcome = decodeSampledBitmapWithOutcome(context, filePath, uri, maxDimension)) {
             is SampledDecodeOutcome.Success -> outcome.bitmap
+
             SampledDecodeOutcome.PermanentFailure,
             is SampledDecodeOutcome.TransientFailure -> null
         }

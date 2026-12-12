@@ -1,35 +1,32 @@
 package com.inferno.gallery.workers
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.content.pm.ServiceInfo
-import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.inferno.gallery.R
-import com.inferno.gallery.data.ai.FaceModelRegistry
 import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.ai.AiIndexingSupport
+import com.inferno.gallery.data.ai.FaceModelRegistry
 import com.inferno.gallery.data.db.DatabaseProvider
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import com.inferno.gallery.workers.utils.ModelChecksum
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 class FaceModelDownloadWorker(
     appContext: Context,
@@ -45,35 +42,21 @@ class FaceModelDownloadWorker(
     override suspend fun getForegroundInfo(): ForegroundInfo =
         createForegroundInfo(applicationContext.getString(R.string.worker_face_dl_preparing))
 
-    private fun createForegroundInfo(progress: String, progressPercent: Int = -1): ForegroundInfo {
-        val context = applicationContext
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.worker_face_dl_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply { description = context.getString(R.string.worker_face_dl_channel_desc) }
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.createNotificationChannel(channel)
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle(context.getString(R.string.worker_face_dl_notif_title))
-            .setContentText(progress)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setOngoing(true)
-
-        if (progressPercent in 0..100) {
-            builder.setProgress(100, progressPercent, false)
-        } else {
-            builder.setProgress(100, 0, true)
-        }
-
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(NOTIFICATION_ID, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(NOTIFICATION_ID, builder.build())
-        }
-    }
+    private fun createForegroundInfo(progress: String, progressPercent: Int = -1): ForegroundInfo =
+        createDataSyncForegroundInfo(
+            context = applicationContext,
+            channelId = CHANNEL_ID,
+            channelNameRes = R.string.worker_face_dl_channel_name,
+            channelDescRes = R.string.worker_face_dl_channel_desc,
+            notificationId = NOTIFICATION_ID,
+            titleRes = R.string.worker_face_dl_notif_title,
+            progressText = progress,
+            smallIconRes = android.R.drawable.stat_sys_download,
+            silent = false,
+            progressCurrent = if (progressPercent in 0..100) progressPercent else 0,
+            progressMax = 100,
+            indeterminate = progressPercent !in 0..100
+        )
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val context = applicationContext
@@ -87,7 +70,7 @@ class FaceModelDownloadWorker(
 
         // 1. Check if model already exists and is valid
         if (targetFile.exists() && targetFile.length() > 5 * 1024 * 1024L) {
-            val valid = verifyChecksum(targetFile, FaceModelRegistry.MODEL_SHA256)
+            val valid = ModelChecksum.verify(targetFile, FaceModelRegistry.MODEL_SHA256)
             if (valid) {
                 Log.d(TAG, "Face model already downloaded and verified.")
                 setProgress(workDataOf("progress" to 100))
@@ -107,7 +90,7 @@ class FaceModelDownloadWorker(
                         input.copyTo(output)
                     }
                 }
-                if (verifyChecksum(targetFile, FaceModelRegistry.MODEL_SHA256)) {
+                if (ModelChecksum.verify(targetFile, FaceModelRegistry.MODEL_SHA256)) {
                     Log.d(TAG, "Copied face model from assets.")
                     setProgress(workDataOf("progress" to 100))
                     triggerAutoFaceIndexing(context)
@@ -205,7 +188,7 @@ class FaceModelDownloadWorker(
                 return@withContext Result.retry()
             }
 
-            if (!verifyChecksum(tempFile, FaceModelRegistry.MODEL_SHA256)) {
+            if (!ModelChecksum.verify(tempFile, FaceModelRegistry.MODEL_SHA256)) {
                 Log.e(TAG, "SHA-256 verification failed for downloaded face model.")
                 tempFile.delete()
                 return@withContext Result.retry()
@@ -229,23 +212,6 @@ class FaceModelDownloadWorker(
         }
     }
 
-    private fun verifyChecksum(file: File, expectedSha256: String): Boolean {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                var read: Int
-                while (input.read(buffer).also { read = it } != -1) {
-                    digest.update(buffer, 0, read)
-                }
-            }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            hash.equals(expectedSha256, ignoreCase = true)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     private suspend fun triggerAutoFaceIndexing(context: Context) {
         try {
             val db = DatabaseProvider.getDatabase(context)
@@ -253,8 +219,8 @@ class FaceModelDownloadWorker(
                 val settingsRepo = SettingsRepository.getInstance(context)
                 val faceEnabled = settingsRepo.faceRecognitionEnabledFlow.first()
                 val autoIndex = settingsRepo.faceAutoIndexFlow.first()
-                val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(context)
-                faceEnabled && autoIndex && com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(
+                val (aiConfig, galleryExcluded) = AiIndexingSupport.loadScope(context)
+                faceEnabled && autoIndex && AiIndexingSupport.getEligibleUnindexedFaceCount(
                     db,
                     aiConfig,
                     galleryExcluded
@@ -268,7 +234,6 @@ class FaceModelDownloadWorker(
                     indexRequest
                 )
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("FaceModelDownloadWorker", "Non-fatal failure", e) }
     }
-
 }

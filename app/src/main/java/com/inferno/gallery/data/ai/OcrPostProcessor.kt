@@ -559,14 +559,20 @@ object OcrPostProcessor {
         if (norm.length <= 2) return norm
         var s = when {
             norm.endsWith("sses") && norm.length > 4 -> norm.dropLast(2)
+
             norm.endsWith("ies") && norm.length > 3 -> norm.dropLast(2)
+
             norm.endsWith("ied") && norm.length > 3 -> norm.dropLast(2)
+
             norm.endsWith("ves") && norm.length > 4 -> norm.dropLast(3) + "f"
+
             norm.endsWith("es") && norm.length > 4 && (
                 norm.endsWith("shes") || norm.endsWith("ches") ||
                     norm.endsWith("xes") || norm.endsWith("zes")
                 ) -> norm.dropLast(2)
+
             norm.endsWith("s") && !norm.endsWith("ss") && norm.length > 3 -> norm.dropLast(1)
+
             else -> norm
         }
         if (s.endsWith("ing") && s.length > 5) {
@@ -644,9 +650,11 @@ object OcrPostProcessor {
                     if (nw.isEmpty()) continue
                     val nwStem = if (nw.length >= 3) stemToken(nw) else ""
                     val isHit = normTokens.any { nt -> nw.contains(nt) } ||
-                        (nwStem.length >= 3 && stemTokens.any { st ->
-                            nwStem == st || (st.length >= 4 && nwStem.startsWith(st))
-                        })
+                        (
+                            nwStem.length >= 3 && stemTokens.any { st ->
+                                nwStem == st || (st.length >= 4 && nwStem.startsWith(st))
+                            }
+                            )
                     if (isHit) {
                         normOrStemMatches.add(words[i].second)
                     }
@@ -687,9 +695,11 @@ object OcrPostProcessor {
                 val nl = normAlphaNum(lineText)
                 if (nl.isNotEmpty() && (
                         normTokens.any { nt -> nl.contains(nt) } ||
-                            (stemTokens.isNotEmpty() && lineText.split(Regex("[\\s_\\-\\./:;]+"))
-                                .map(::stemToken)
-                                .any { ls -> ls.length >= 3 && stemTokens.contains(ls) })
+                            (
+                                stemTokens.isNotEmpty() && lineText.split(Regex("[\\s_\\-\\./:;]+"))
+                                    .map(::stemToken)
+                                    .any { ls -> ls.length >= 3 && stemTokens.contains(ls) }
+                                )
                         )
                 ) {
                     rects.add(lineBox)

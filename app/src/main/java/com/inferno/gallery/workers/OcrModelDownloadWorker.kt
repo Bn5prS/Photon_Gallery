@@ -1,12 +1,8 @@
 package com.inferno.gallery.workers
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.content.pm.ServiceInfo
-import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
@@ -18,18 +14,18 @@ import androidx.work.workDataOf
 import com.inferno.gallery.R
 import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.ai.OcrModelRegistry
+import com.inferno.gallery.workers.utils.ModelChecksum
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.BufferedOutputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 
 /**
  * Downloads and SHA-256 verifies the Apache-2.0 PaddleOCR PP-OCRv5 Mobile ONNX models
@@ -57,36 +53,20 @@ class OcrModelDownloadWorker(
     override suspend fun getForegroundInfo(): ForegroundInfo =
         createForegroundInfo(applicationContext.getString(R.string.worker_ocr_dl_preparing))
 
-    private fun createForegroundInfo(progress: String, progressPercent: Int = -1): ForegroundInfo {
-        val context = applicationContext
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.worker_ocr_dl_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply { description = context.getString(R.string.worker_ocr_dl_channel_desc) }
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.createNotificationChannel(channel)
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle(context.getString(R.string.worker_ocr_dl_notif_title))
-            .setContentText(progress)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setOngoing(true)
-            .setSilent(true)
-
-        if (progressPercent in 0..100) {
-            builder.setProgress(100, progressPercent, false)
-        } else {
-            builder.setProgress(100, 0, true)
-        }
-
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(NOTIFICATION_ID, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(NOTIFICATION_ID, builder.build())
-        }
-    }
+    private fun createForegroundInfo(progress: String, progressPercent: Int = -1): ForegroundInfo =
+        createDataSyncForegroundInfo(
+            context = applicationContext,
+            channelId = CHANNEL_ID,
+            channelNameRes = R.string.worker_ocr_dl_channel_name,
+            channelDescRes = R.string.worker_ocr_dl_channel_desc,
+            notificationId = NOTIFICATION_ID,
+            titleRes = R.string.worker_ocr_dl_notif_title,
+            progressText = progress,
+            smallIconRes = android.R.drawable.stat_sys_download,
+            progressCurrent = if (progressPercent in 0..100) progressPercent else 0,
+            progressMax = 100,
+            indeterminate = progressPercent !in 0..100
+        )
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val context = applicationContext
@@ -144,7 +124,7 @@ class OcrModelDownloadWorker(
 
                 // 1. Already present and valid
                 if (targetFile.exists() && targetFile.length() > 1024 * 1024L) {
-                    if (verifyChecksum(targetFile, target.expectedSha256)) {
+                    if (ModelChecksum.verify(targetFile, target.expectedSha256)) {
                         completedBytes += target.expectedSize
                         val pct = ((completedBytes * 100) / totalExpected).toInt().coerceIn(0, 100)
                         setProgress(
@@ -169,7 +149,7 @@ class OcrModelDownloadWorker(
                             FileOutputStream(targetFile).use { output -> input.copyTo(output) }
                         }
                     }
-                    if (targetFile.exists() && verifyChecksum(targetFile, target.expectedSha256)) {
+                    if (targetFile.exists() && ModelChecksum.verify(targetFile, target.expectedSha256)) {
                         Log.d(TAG, "Copied ${target.fileName} from bundled assets.")
                         completedBytes += target.expectedSize
                         val pct = ((completedBytes * 100) / totalExpected).toInt().coerceIn(0, 100)
@@ -252,7 +232,7 @@ class OcrModelDownloadWorker(
                     response.close()
                 }
 
-                if (!verifyChecksum(tempFile, target.expectedSha256)) {
+                if (!ModelChecksum.verify(tempFile, target.expectedSha256)) {
                     Log.e(TAG, "SHA-256 verification failed for ${target.fileName}.")
                     tempFile.delete()
                     return@withContext Result.retry()
@@ -300,26 +280,6 @@ class OcrModelDownloadWorker(
             )
         } catch (e: Exception) {
             Log.w(TAG, "Could not auto-trigger OcrIndexWorker: ${e.message}")
-        }
-    }
-
-    private fun verifyChecksum(file: File, expectedSha256: String): Boolean {
-        if (expectedSha256.isBlank()) return true
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                var read = input.read(buffer)
-                while (read > 0) {
-                    digest.update(buffer, 0, read)
-                    read = input.read(buffer)
-                }
-            }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            actual.equals(expectedSha256, ignoreCase = true)
-        } catch (e: Exception) {
-            Log.e(TAG, "Checksum error for ${file.name}: ${e.message}")
-            false
         }
     }
 }

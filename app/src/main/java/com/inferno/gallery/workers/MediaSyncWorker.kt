@@ -1,6 +1,7 @@
 package com.inferno.gallery.workers
 
 import android.content.Context
+import android.os.Process
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -18,9 +19,7 @@ class MediaSyncWorker(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        try {
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-        } catch (_: Throwable) {}
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
         try {
             // Fast incremental sync by default; the full filesystem reconcile only when asked
             // (the 6-hour periodic job sets KEY_FULL). Callers that just saved a photo stay fast.

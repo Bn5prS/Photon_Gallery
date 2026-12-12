@@ -33,6 +33,7 @@ class BPETokenizer(jsonContent: String) {
                         ranksMap[Pair(item.getString(0), item.getString(1))] = i
                     }
                 }
+
                 is String -> {
                     val parts = item.split(" ")
                     if (parts.size == 2) {
@@ -155,7 +156,7 @@ class BPETokenizer(jsonContent: String) {
             if (tokenIds.size >= 76) break // Stop early to save space for endToken
         }
 
-        // Ensure we don't exceed 77 tokens, leaving room for endToken
+        // Cap at 77 tokens, leaving room for the end token.
         if (tokenIds.size > 76) {
             tokenIds.subList(76, tokenIds.size).clear()
         }
