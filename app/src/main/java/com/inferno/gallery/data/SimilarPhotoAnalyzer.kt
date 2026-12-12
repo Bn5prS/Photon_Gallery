@@ -41,7 +41,7 @@ object PerceptualHash {
         return hash
     }
 
-    fun hammingDistance(a: Long, b: Long): Int = java.lang.Long.bitCount(a xor b)
+    fun hammingDistance(a: Long, b: Long): Int = (a xor b).countOneBits()
 
     fun similarityPercent(hammingDistance: Int): Int {
         val clamped = hammingDistance.coerceIn(0, 64)
@@ -128,22 +128,9 @@ object SimilarPhotoClusterer {
 
         val sorted = candidates.sortedByDescending { it.dateAddedSec }
         val n = sorted.size
-        val parent = IntArray(n) { it }
-
-        fun find(i: Int): Int {
-            var r = i
-            while (parent[r] != r) {
-                parent[r] = parent[parent[r]]
-                r = parent[r]
-            }
-            return r
-        }
-
-        fun union(a: Int, b: Int) {
-            val ra = find(a)
-            val rb = find(b)
-            if (ra != rb) parent[rb] = ra
-        }
+        val uf = IntUnionFind(n)
+        fun find(i: Int): Int = uf.find(i)
+        fun union(a: Int, b: Int) = uf.union(a, b)
 
         // Track min pairwise hamming & burst flag per connected edge
         val edgeHamming = HashMap<Long, Int>()
@@ -275,16 +262,17 @@ data class PhotoQualityMetrics(
  */
 class PhotoQualityCache private constructor(private val cacheFile: File) {
     private val map = ConcurrentHashMap<Long, PhotoQualityMetrics>()
+
     @Volatile private var loaded = false
 
     companion object {
-        @Volatile private var INSTANCE: PhotoQualityCache? = null
+        @Volatile private var instance: PhotoQualityCache? = null
 
         fun getInstance(context: Context): PhotoQualityCache =
-            INSTANCE ?: synchronized(this) {
-                INSTANCE ?: PhotoQualityCache(
+            instance ?: synchronized(this) {
+                instance ?: PhotoQualityCache(
                     File(context.applicationContext.filesDir, "photo_quality_cache_v1.dat")
-                ).also { INSTANCE = it }
+                ).also { instance = it }
             }
     }
 
@@ -307,7 +295,7 @@ class PhotoQualityCache private constructor(private val cacheFile: File) {
                             }
                         }
                     }
-                } catch (_: Throwable) {}
+                } catch (e: Throwable) { android.util.Log.w("SimilarPhotoAnalyzer", "Non-fatal failure", e) }
             }
             loaded = true
         }
@@ -346,7 +334,7 @@ class PhotoQualityCache private constructor(private val cacheFile: File) {
                 if (tmp.exists()) {
                     tmp.renameTo(cacheFile)
                 }
-            } catch (_: Throwable) {}
+            } catch (e: Throwable) { android.util.Log.w("SimilarPhotoAnalyzer", "Non-fatal failure", e) }
         }
     }
 }
@@ -459,4 +447,3 @@ object SimilarPhotoAnalyzer {
             p.contains("/screenshots/") || p.contains("/download/")
     }
 }
-

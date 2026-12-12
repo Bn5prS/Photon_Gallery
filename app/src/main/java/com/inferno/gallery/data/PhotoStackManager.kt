@@ -205,22 +205,9 @@ object PhotoStackPlanner {
                     .thenByDescending { it.id }
             )
             val n = sorted.size
-            val parent = IntArray(n) { it }
-
-            fun find(x: Int): Int {
-                var r = x
-                while (parent[r] != r) {
-                    parent[r] = parent[parent[r]]
-                    r = parent[r]
-                }
-                return r
-            }
-
-            fun union(a: Int, b: Int) {
-                val ra = find(a)
-                val rb = find(b)
-                if (ra != rb) parent[ra] = rb
-            }
+            val uf = IntUnionFind(n)
+            fun find(x: Int): Int = uf.find(x)
+            fun union(a: Int, b: Int) = uf.union(a, b)
 
             // Single-pass sliding temporal window (descending dateAddedSec)
             for (i in 0 until n) {
@@ -236,15 +223,18 @@ object PhotoStackPlanner {
                         a.pHash != null && b.pHash != null -> {
                             PerceptualHash.hammingDistance(a.pHash, b.pHash) <= burstMaxHamming
                         }
+
                         a.bucketName == b.bucketName && dt <= RAPID_UNHASHED_WINDOW_SEC -> {
                             true
                         }
+
                         a.bucketName == b.bucketName &&
                             dt <= NAMED_BURST_UNHASHED_WINDOW_SEC &&
                             aIsBurstName &&
                             isBurstFilename(b.name) -> {
                             true
                         }
+
                         else -> false
                     }
                     if (shouldLink) {
@@ -320,6 +310,7 @@ object PhotoStackPlanner {
                 is NativeTimelineItem.Header -> {
                     pendingHeader = item
                 }
+
                 is NativeTimelineItem.Media -> {
                     val idLong = item.id.toLongOrNull()
                     if (idLong != null && idLong in stackIndex.hiddenMemberIds) {

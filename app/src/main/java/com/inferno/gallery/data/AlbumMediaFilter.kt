@@ -12,4 +12,3 @@ enum class AlbumMediaFilter(val label: String, @param:StringRes val labelRes: In
     VIDEOS("Videos", R.string.album_videos),
     FAVORITES("Favorites", R.string.album_favorites)
 }
-

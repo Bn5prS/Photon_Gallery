@@ -65,12 +65,12 @@ object PhotoSphereHelper {
     fun hasPhotoSphereNaming(pathOrName: String): Boolean {
         val upper = pathOrName.uppercase()
         return upper.contains("PHOTOSPHERE") ||
-               upper.contains("_SPHERE") ||
-               upper.contains("SPHERE_") ||
-               upper.contains("360_PHOTO") ||
-               upper.contains("_360.") ||
-               upper.contains("/PHOTOSPHERE/") ||
-               upper.contains("/360/")
+            upper.contains("_SPHERE") ||
+            upper.contains("SPHERE_") ||
+            upper.contains("360_PHOTO") ||
+            upper.contains("_360.") ||
+            upper.contains("/PHOTOSPHERE/") ||
+            upper.contains("/360/")
     }
 
     fun isEquirectangularSphere(file: File): Boolean {
@@ -116,10 +116,10 @@ object PhotoSphereHelper {
         val headerText = String(headerBytes, 0, totalRead, StandardCharsets.ISO_8859_1)
 
         val hasViewer = headerText.contains("GPano:UsePanoramaViewer=\"True\"", ignoreCase = true) ||
-                        headerText.contains("GPano:UsePanoramaViewer>True<", ignoreCase = true)
+            headerText.contains("GPano:UsePanoramaViewer>True<", ignoreCase = true)
 
         val isEquirectangular = headerText.contains("GPano:ProjectionType=\"equirectangular\"", ignoreCase = true) ||
-                                headerText.contains("GPano:ProjectionType>equirectangular<", ignoreCase = true)
+            headerText.contains("GPano:ProjectionType>equirectangular<", ignoreCase = true)
 
         return hasViewer || isEquirectangular
     }

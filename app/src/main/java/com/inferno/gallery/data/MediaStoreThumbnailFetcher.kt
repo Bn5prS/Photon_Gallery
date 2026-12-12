@@ -9,7 +9,9 @@ import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
+import android.util.Log
 import android.util.Size
 import androidx.exifinterface.media.ExifInterface
 import coil3.Extras
@@ -22,7 +24,11 @@ import coil3.fetch.ImageFetchResult
 import coil3.getExtra
 import coil3.request.Options
 import coil3.size.Dimension
+import com.inferno.gallery.data.decoder.RawImageHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -31,7 +37,7 @@ import kotlinx.coroutines.withContext
 private val mediaProviderSemaphore = Semaphore(
     Runtime.getRuntime().availableProcessors().coerceIn(4, 6)
 ) // Balanced concurrent ContentResolver.loadThumbnail IPCs — leaves CPU headroom for UI 120Hz flings
-private val videoDecodeSemaphore = Semaphore(2)   // Max 2 concurrent video frame extractions (CPU/codec-bound)
+private val videoDecodeSemaphore = Semaphore(2) // Max 2 concurrent video frame extractions (CPU/codec-bound)
 
 /**
  * A high-performance custom Coil Fetcher that retrieves thumbnails via MediaStore
@@ -52,14 +58,14 @@ class MediaStoreThumbnailFetcher(
         // If the cell scrolls off-screen before 90ms, the coroutine is cancelled immediately,
         // avoiding ContentResolver.loadThumbnail IPCs, hardware bitmap decodes, and GC thrashing.
         if (ThumbnailScrollThrottle.isFastScrolling) {
-            kotlinx.coroutines.delay(90L)
+            delay(90L)
             coroutineContext.ensureActive()
         }
 
         val effectiveUri = MediaUriUtils.normalizeMediaUri(uri)
         val isVideo = effectiveUri.toString().contains("video", ignoreCase = true)
         val preserveFullAspect = options.getExtra(EXTRA_PRESERVE_FULL_ASPECT)
-        
+
         // Dynamically resolve target dimension based on Coil request size (clamped 128..768)
         val reqWidth = (options.size.width as? Dimension.Pixels)?.px
         val reqHeight = (options.size.height as? Dimension.Pixels)?.px
@@ -71,12 +77,10 @@ class MediaStoreThumbnailFetcher(
 
         coroutineContext.ensureActive()
 
-        val signal = android.os.CancellationSignal()
-        val job = coroutineContext[kotlinx.coroutines.Job]
+        val signal = CancellationSignal()
+        val job = coroutineContext[Job]
         val completionHandle = job?.invokeOnCompletion {
-            try {
-                signal.cancel()
-            } catch (_: Throwable) {}
+            runCatching { signal.cancel() }
         }
 
         // Fetch from direct ImageDecoder / MediaProvider / MediaMetadataRetriever under concurrency limit
@@ -86,8 +90,8 @@ class MediaStoreThumbnailFetcher(
                 // Direct file URI: decode downsampled under semaphore with HARDWARE bitmap
                 mediaProviderSemaphore.withPermit {
                     coroutineContext.ensureActive()
-                    if (com.inferno.gallery.data.decoder.RawImageHelper.isRawUri(context, effectiveUri)) {
-                        com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
+                    if (RawImageHelper.isRawUri(context, effectiveUri)) {
+                        RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
                     } else {
                         decodeSharpImageThumbnail(context, effectiveUri, targetDim, preserveFullAspect)
                             ?: decodeDownsampledBitmap(context, effectiveUri, targetDim, preserveFullAspect)
@@ -98,9 +102,9 @@ class MediaStoreThumbnailFetcher(
                     coroutineContext.ensureActive()
                     try {
                         context.contentResolver.loadThumbnail(effectiveUri, targetSize, signal)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
+                    } catch (e: CancellationException) {
                         throw e
-                    } catch (_: android.os.OperationCanceledException) {
+                    } catch (_: OperationCanceledException) {
                         null
                     } catch (_: Throwable) {
                         null
@@ -117,51 +121,55 @@ class MediaStoreThumbnailFetcher(
                     isFromSystem = true
                 }
                 tempBitmap
-            } else if (com.inferno.gallery.data.decoder.RawImageHelper.isRawUriSuspend(context, effectiveUri)) {
+            } else if (RawImageHelper.isRawUriSuspend(context, effectiveUri)) {
                 mediaProviderSemaphore.withPermit {
                     coroutineContext.ensureActive()
-                    com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
+                    RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
                 }
             } else {
-                // For 2-4 column grids (targetDim >= 256), decode directly via ImageDecoder so
-                // MediaProvider never returns blurry 160-240px EXIF previews. Dense 5-8 column
-                // mini-grids stay on the fast MediaProvider loadThumbnail path.
-                var tempBitmap: Bitmap? = if (targetDim >= 256) {
-                    mediaProviderSemaphore.withPermit {
-                        coroutineContext.ensureActive()
-                        decodeSharpImageThumbnail(context, effectiveUri, targetDim, preserveFullAspect)
+                // Prefer MediaProvider's cached thumbnail: it is generated at scan time and is
+                // several times faster than decoding the full-resolution original. Only fall back
+                // to a sharp ImageDecoder pass when the provider bitmap is smaller than the grid
+                // bucket (2-column layouts) or is a thin sliver from an extreme-aspect image.
+                var tempBitmap: Bitmap? = mediaProviderSemaphore.withPermit {
+                    coroutineContext.ensureActive()
+                    try {
+                        context.contentResolver.loadThumbnail(effectiveUri, targetSize, signal)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: OperationCanceledException) {
+                        null
+                    } catch (_: Throwable) {
+                        null
                     }
-                } else {
-                    null
                 }
-                if (tempBitmap == null && !signal.isCanceled) {
+                if (tempBitmap != null) {
+                    isFromSystem = true
+                    val underResolved = !preserveFullAspect &&
+                        isUnderResolvedExtremeAspect(tempBitmap.width, tempBitmap.height, targetDim)
+                    val minAcceptableDim = (targetDim * 0.85f).toInt()
+                    val tooSmall = minOf(tempBitmap.width, tempBitmap.height) < minAcceptableDim
+                    if (underResolved || tooSmall) {
+                        val sharp = mediaProviderSemaphore.withPermit {
+                            coroutineContext.ensureActive()
+                            if (underResolved) {
+                                decodeExtremeAspectRegionThumbnail(context, effectiveUri, targetDim)
+                            } else {
+                                decodeSharpImageThumbnail(context, effectiveUri, targetDim, preserveFullAspect)
+                            }
+                        }
+                        if (sharp != null) {
+                            if (tempBitmap.config != Bitmap.Config.HARDWARE && tempBitmap != sharp) {
+                                tempBitmap.recycle()
+                            }
+                            tempBitmap = sharp
+                            isFromSystem = false
+                        }
+                    }
+                } else if (!signal.isCanceled) {
                     tempBitmap = mediaProviderSemaphore.withPermit {
                         coroutineContext.ensureActive()
-                        try {
-                            context.contentResolver.loadThumbnail(effectiveUri, targetSize, signal)
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (_: android.os.OperationCanceledException) {
-                            null
-                        } catch (_: Throwable) {
-                            null
-                        }
-                    }
-                    if (tempBitmap != null) {
-                        isFromSystem = true
-                        if (!preserveFullAspect && isUnderResolvedExtremeAspect(tempBitmap.width, tempBitmap.height, targetDim)) {
-                            val sharpCrop = mediaProviderSemaphore.withPermit {
-                                coroutineContext.ensureActive()
-                                decodeExtremeAspectRegionThumbnail(context, effectiveUri, targetDim)
-                            }
-                            if (sharpCrop != null) {
-                                if (tempBitmap.config != Bitmap.Config.HARDWARE && tempBitmap != sharpCrop) {
-                                    tempBitmap.recycle()
-                                }
-                                tempBitmap = sharpCrop
-                                isFromSystem = false
-                            }
-                        }
+                        decodeSharpImageThumbnail(context, effectiveUri, targetDim, preserveFullAspect)
                     }
                 }
                 tempBitmap
@@ -186,8 +194,8 @@ class MediaStoreThumbnailFetcher(
             // For MediaStore.Files URIs (OEM trashed items with MEDIA_TYPE=0), also fall back
             // to video frame extraction if image decode returns null.
             val isFileTableUri = effectiveUri.toString().contains("/file/", ignoreCase = true)
-            val fallbackBitmap = if (com.inferno.gallery.data.decoder.RawImageHelper.isRawUri(context, effectiveUri)) {
-                com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
+            val fallbackBitmap = if (RawImageHelper.isRawUri(context, effectiveUri)) {
+                RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
             } else {
                 decodeDownsampledBitmap(context, effectiveUri, targetDim, preserveFullAspect)
                     ?: if (isFileTableUri) {
@@ -226,7 +234,7 @@ class MediaStoreThumbnailFetcher(
         val scaledDims = computeRightSizedDimensions(bitmap.width, bitmap.height, targetPx) ?: return bitmap
         return try {
             val scaled = Bitmap.createScaledBitmap(bitmap, scaledDims.first, scaledDims.second, true)
-            if (scaled != null && scaled != bitmap) {
+            if (scaled != bitmap) {
                 bitmap.recycle()
                 scaled
             } else {
@@ -264,7 +272,7 @@ class MediaStoreThumbnailFetcher(
             if (handledExtremeAspect) null else decoded
         } catch (_: AbortExtremeAspectDecode) {
             decodeExtremeAspectRegionThumbnail(context, uri, targetDim)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
             null
@@ -303,7 +311,7 @@ class MediaStoreThumbnailFetcher(
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
             null
@@ -340,12 +348,7 @@ class MediaStoreThumbnailFetcher(
             }
 
             decoder = context.contentResolver.openInputStream(uri)?.use { stream ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    BitmapRegionDecoder.newInstance(stream)
-                } else {
-                    @Suppress("DEPRECATION")
-                    BitmapRegionDecoder.newInstance(stream, false)
-                }
+                BitmapRegionDecoder.newInstance(stream)
             } ?: return null
 
             val rawW = decoder.width
@@ -381,15 +384,12 @@ class MediaStoreThumbnailFetcher(
             } else {
                 rawBitmap
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
             null
         } finally {
-            try {
-                decoder?.recycle()
-            } catch (_: Throwable) {
-            }
+            runCatching { decoder?.recycle() }
         }
     }
 
@@ -398,19 +398,15 @@ class MediaStoreThumbnailFetcher(
         return try {
             retriever.setDataSource(context, uri)
             retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, targetDim, targetDim)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            android.util.Log.e("MediaStoreFetcher", "Fallback video frame extraction failed for uri: $uri", e)
+            Log.e("MediaStoreFetcher", "Fallback video frame extraction failed for uri: $uri", e)
             null
         } finally {
-            try {
-                retriever.release()
-            } catch (_: Exception) {
-            }
+            runCatching { retriever.release() }
         }
     }
-
 
     class Factory(private val context: Context) : Fetcher.Factory<coil3.Uri> {
         override fun create(data: coil3.Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
@@ -530,18 +526,21 @@ class MediaStoreThumbnailFetcher(
                     vBottom.coerceIn(0, rawWidth),
                     (rawHeight - vLeft).coerceIn(0, rawHeight)
                 )
+
                 180 -> intArrayOf(
                     (rawWidth - vRight).coerceIn(0, rawWidth),
                     (rawHeight - vBottom).coerceIn(0, rawHeight),
                     (rawWidth - vLeft).coerceIn(0, rawWidth),
                     (rawHeight - vTop).coerceIn(0, rawHeight)
                 )
+
                 270 -> intArrayOf(
                     (rawWidth - vBottom).coerceIn(0, rawWidth),
                     vLeft.coerceIn(0, rawHeight),
                     (rawWidth - vTop).coerceIn(0, rawWidth),
                     vRight.coerceIn(0, rawHeight)
                 )
+
                 else -> intArrayOf(
                     vLeft.coerceIn(0, rawWidth),
                     vTop.coerceIn(0, rawHeight),
@@ -593,5 +592,3 @@ class MediaStoreThumbnailFetcher(
         }
     }
 }
-
-

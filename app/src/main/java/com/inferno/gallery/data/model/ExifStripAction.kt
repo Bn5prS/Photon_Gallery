@@ -9,4 +9,3 @@ enum class ExifStripAction(val id: String) {
         fun fromId(id: String): ExifStripAction = entries.firstOrNull { it.id == id } ?: ASK_EVERY_TIME
     }
 }
-

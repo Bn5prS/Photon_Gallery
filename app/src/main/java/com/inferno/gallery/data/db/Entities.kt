@@ -41,15 +41,11 @@ data class CoreMediaEntity(
 
 typealias MediaEntity = CoreMediaEntity
 
-
-
 // NOTE: ImageFtsEntity / @Fts5 are intentionally absent.
 // The image_fts FTS5 virtual table is created via raw SQL in DatabaseProvider's
 // RoomDatabase.Callback.onCreate() hook, bypassing Room's KSP annotation processor
 // which has a KSP 2.2.x incompatibility with @Fts5. All FTS reads/writes go through
-// DatabaseProvider.insertFtsRow() and DatabaseProvider.searchFts() using openHelper directly.
-
-
+// OcrCacheStore.insertFtsRow() and DatabaseProvider.searchFts() using openHelper directly.
 
 data class BucketMetadata(
     val bucketName: String,
@@ -78,8 +74,6 @@ data class BucketImageCount(
     val bucketName: String,
     val photoCount: Int
 )
-
-
 
 @Entity(tableName = "geocoded_locations")
 data class GeocodedLocation(
@@ -168,4 +162,3 @@ data class OcrLayoutEntity(
         return result
     }
 }
-

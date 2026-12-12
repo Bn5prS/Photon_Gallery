@@ -7,6 +7,9 @@ import androidx.room.Query
 import androidx.room.RawQuery
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.inferno.gallery.data.ExcludedFolderMatcher
+import com.inferno.gallery.data.ExcludedPathRule
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlacesDao {
@@ -16,7 +19,8 @@ interface PlacesDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGeocodedLocations(locations: List<GeocodedLocation>)
 
-    @Query("""
+    @Query(
+        """
         SELECT gl.placeName as bucketName, 
                COUNT(DISTINCT gl.mediaId) as itemCount, 
                MAX(cm2.uriString) as representativeUri 
@@ -28,14 +32,15 @@ interface PlacesDao {
           AND gl.placeName IS NOT NULL AND gl.placeName != ''
         GROUP BY gl.placeName
         ORDER BY itemCount DESC
-    """)
-    fun observePlaceClusters(): kotlinx.coroutines.flow.Flow<List<BucketInfo>>
+    """
+    )
+    fun observePlaceClusters(): Flow<List<BucketInfo>>
 
     @RawQuery(observedEntities = [GeocodedLocation::class, CoreMediaEntity::class, VaultMediaEntity::class])
-    fun observePlaceClustersRaw(query: SupportSQLiteQuery): kotlinx.coroutines.flow.Flow<List<BucketInfo>>
+    fun observePlaceClustersRaw(query: SupportSQLiteQuery): Flow<List<BucketInfo>>
 
     @Query("SELECT * FROM geocoded_locations WHERE placeName IS NOT NULL AND placeName != ''")
-    fun observeAllGeocodedLocations(): kotlinx.coroutines.flow.Flow<List<GeocodedLocation>>
+    fun observeAllGeocodedLocations(): Flow<List<GeocodedLocation>>
 }
 
 object PlaceClusterQueryBuilder {
@@ -43,7 +48,7 @@ object PlaceClusterQueryBuilder {
 
     fun buildPlaceClustersQuery(
         excludedFolders: Set<String>,
-        excludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
+        excludedPaths: List<ExcludedPathRule> = emptyList()
     ): SimpleSQLiteQuery {
         val clauses = mutableListOf(
             "cm2.bucketName != 'Trash'",
@@ -60,7 +65,7 @@ object PlaceClusterQueryBuilder {
             args.addAll(chunk)
         }
         if (excludedPaths.isNotEmpty()) {
-            com.inferno.gallery.data.ExcludedFolderMatcher.appendExcludedPathSql(
+            ExcludedFolderMatcher.appendExcludedPathSql(
                 clauses = clauses,
                 args = args,
                 columnName = "cm2.filePath",

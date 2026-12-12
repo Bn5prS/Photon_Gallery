@@ -2,6 +2,7 @@ package com.inferno.gallery.utils
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.util.Log
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -38,7 +39,7 @@ object HashUtils {
             }
             digest.digest().joinToString("") { "%02x".format(it) }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("HashUtils", "Failed to hash a file", e)
             null
         }
     }
@@ -59,7 +60,7 @@ object HashUtils {
             }
             digest.digest().joinToString("") { "%02x".format(it) }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("HashUtils", "Failed to hash a file", e)
             null
         }
     }

@@ -18,11 +18,11 @@ import coil3.fetch.ImageFetchResult
 import coil3.request.Options
 import coil3.size.Dimension
 import com.inferno.gallery.data.db.DatabaseProvider
+import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.Locale
 
 internal data class RawOrientationMetadata(
     val exifOrientation: Int = ExifInterface.ORIENTATION_NORMAL,
@@ -104,6 +104,7 @@ object RawImageHelper {
         ExifInterface.ORIENTATION_ROTATE_270,
         ExifInterface.ORIENTATION_TRANSPOSE,
         ExifInterface.ORIENTATION_TRANSVERSE -> true
+
         else -> false
     }
 
@@ -171,8 +172,7 @@ object RawImageHelper {
                         rawUriCache.put(uri, isRaw)
                         return isRaw
                     }
-                } catch (_: Throwable) {
-                }
+                } catch (e: Throwable) { android.util.Log.w("RawImageDecoder", "Non-fatal failure", e) }
             }
         }
 
@@ -195,7 +195,7 @@ object RawImageHelper {
                         if (isRawFilename(name)) return true
                     }
                 }
-            } catch (_: Exception) { }
+            } catch (e: Exception) { android.util.Log.w("RawImageDecoder", "Non-fatal failure", e) }
         }
         return false
     }
@@ -216,8 +216,7 @@ object RawImageHelper {
                     }
                 }
             }
-        } catch (_: Throwable) {
-        }
+        } catch (e: Throwable) { android.util.Log.w("RawImageDecoder", "Non-fatal failure", e) }
 
         var orientation = exif?.getAttributeInt(
             ExifInterface.TAG_ORIENTATION,
@@ -227,10 +226,12 @@ object RawImageHelper {
         var rawHeight = exif?.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0) ?: 0
 
         if (uri.scheme == "content" &&
-            (orientation == ExifInterface.ORIENTATION_UNDEFINED ||
-                orientation == ExifInterface.ORIENTATION_NORMAL ||
-                rawWidth <= 0 ||
-                rawHeight <= 0)
+            (
+                orientation == ExifInterface.ORIENTATION_UNDEFINED ||
+                    orientation == ExifInterface.ORIENTATION_NORMAL ||
+                    rawWidth <= 0 ||
+                    rawHeight <= 0
+                )
         ) {
             try {
                 context.contentResolver.query(
@@ -267,8 +268,7 @@ object RawImageHelper {
                         }
                     }
                 }
-            } catch (_: Throwable) {
-            }
+            } catch (e: Throwable) { android.util.Log.w("RawImageDecoder", "Non-fatal failure", e) }
         }
 
         if (orientation == ExifInterface.ORIENTATION_UNDEFINED) {
@@ -341,7 +341,7 @@ object RawImageHelper {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     exif = ExifInterface(stream)
                 }
-            } catch (_: Throwable) { }
+            } catch (e: Throwable) { android.util.Log.w("RawImageDecoder", "Non-fatal failure", e) }
         }
 
         val parsedExif = exif ?: return null
@@ -433,18 +433,25 @@ object RawImageHelper {
         val matrix = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+
             ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+
             ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+
             ExifInterface.ORIENTATION_TRANSPOSE -> {
                 matrix.postRotate(90f)
                 matrix.postScale(-1f, 1f)
             }
+
             ExifInterface.ORIENTATION_TRANSVERSE -> {
                 matrix.postRotate(270f)
                 matrix.postScale(-1f, 1f)
             }
+
             else -> return bitmap
         }
 

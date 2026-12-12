@@ -66,42 +66,51 @@ object MediaQueryBuilder {
             bucket == BucketNames.SEARCH_TEXT -> {
                 appendNumericIdCondition(conditions, ftsIds, includeNotHidden = true)
             }
+
             bucket == BucketNames.SEARCH_SMART -> {
                 appendNumericIdCondition(conditions, smartIds, includeNotHidden = true)
             }
+
             bucket == BucketNames.FAVORITES -> {
                 appendNumericIdCondition(conditions, favIds, includeNotHidden = true)
             }
+
             bucket == BucketNames.ALL || (bucket == null && folderName == null) -> {
                 if (filterIndex == 1) {
                     conditions.add("(cm.bucketName = 'Camera' OR cm.bucketName = '100MEDIA' OR cm.filePath LIKE '%/DCIM/Camera/%' OR cm.filePath LIKE '%/DCIM/%')")
                 }
                 conditions.add("cm.bucketName != 'Trash'")
             }
+
             bucket == BucketNames.VIDEOS -> {
                 conditions.add("cm.isVideo = 1")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket?.equals(BucketNames.SCREENSHOTS, ignoreCase = true) == true ||
-            bucket?.equals(BucketNames.SCREENSHOT, ignoreCase = true) == true -> {
+                bucket?.equals(BucketNames.SCREENSHOT, ignoreCase = true) == true -> {
                 conditions.add("(cm.bucketName = 'Screenshots' OR cm.bucketName = 'Screenshot' OR cm.filePath LIKE '%/Screenshots/%' OR cm.filePath LIKE '%/Screenshot/%')")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket?.startsWith("place:") == true -> {
                 val placeName = bucket.removePrefix("place:")
                 conditions.add("cm.id IN (SELECT mediaId FROM geocoded_locations WHERE placeName = ?)")
                 args.add(placeName)
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket?.startsWith("doc:") == true -> {
                 conditions.add("cm.id IN (SELECT mediaId FROM document_classifications WHERE category = ?)")
                 args.add(bucket)
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_RAW -> {
                 conditions.add("(cm.mimeType LIKE '%raw%' OR cm.mimeType LIKE '%dng%' OR cm.name LIKE '%.dng' OR cm.name LIKE '%.raw' OR cm.name LIKE '%.cr2' OR cm.name LIKE '%.nef' OR cm.name LIKE '%.arw' OR cm.name LIKE '%.orf' OR cm.name LIKE '%.raf')")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_PANORAMAS -> {
                 conditions.add("(cm.name LIKE '%PANO%' OR cm.name LIKE '%PANORAMA%' OR cm.filePath LIKE '%PANO%' OR cm.filePath LIKE '%panorama%')")
                 conditions.add("(cm.name NOT LIKE '%PHOTOSPHERE%' AND cm.name NOT LIKE '%_SPHERE%' AND cm.name NOT LIKE '%SPHERE_%' AND cm.name NOT LIKE '%360_PHOTO%' AND cm.name NOT LIKE '%_360.%' AND cm.filePath NOT LIKE '%/PhotoSphere/%' AND cm.filePath NOT LIKE '%/360/%')")
@@ -109,48 +118,60 @@ object MediaQueryBuilder {
                 conditions.add("cm.isVideo = 0")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_SLOW_MO -> {
                 conditions.add("(cm.name LIKE '%SLOW%' OR cm.name LIKE '%HFR%' OR cm.filePath LIKE '%slow_motion%') AND cm.isVideo = 1")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_ANIMATIONS -> {
                 conditions.add("(cm.mimeType = 'image/gif' OR cm.name LIKE '%.gif') AND cm.isVideo = 0")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_NIGHT -> {
                 conditions.add("(cm.name LIKE '%_NIGHT%' OR cm.name LIKE '%NIGHT_%' OR cm.name LIKE '%NIGHT.%' OR cm.name LIKE '%NIGHTSIGHT%' OR cm.filePath LIKE '%/Night/%' OR cm.filePath LIKE '%/NightMode/%') AND cm.isVideo = 0")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_PHOTO_SPHERE -> {
-                conditions.add("""
+                conditions.add(
+                    """
                     (
                         (cm.name LIKE '%PHOTOSPHERE%' OR cm.name LIKE '%_SPHERE%' OR cm.name LIKE '%SPHERE_%' OR cm.name LIKE '%360_PHOTO%' OR cm.name LIKE '%_360.%' OR cm.filePath LIKE '%/PhotoSphere/%' OR cm.filePath LIKE '%/360/%')
                         OR cm.id IN (SELECT mediaId FROM photo_spheres WHERE isSphere = 1)
                     )
-                """.trimIndent())
+                    """.trimIndent()
+                )
                 conditions.add("cm.isVideo = 0")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_PORTRAIT -> {
                 conditions.add("(cm.name LIKE '%PORTRAIT%' OR cm.name LIKE '%_BOKEH%' OR cm.name LIKE '%_DEPTH%' OR cm.filePath LIKE '%/Portrait/%' OR cm.filePath LIKE '%/Portraits/%' OR cm.filePath LIKE '%_PORTRAIT/%') AND cm.isVideo = 0")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_MACRO -> {
                 conditions.add("(cm.name LIKE '%MACRO%' OR cm.name LIKE '%_MACRO%' OR cm.filePath LIKE '%/Macro/%' OR cm.filePath LIKE '%/SuperMacro/%') AND cm.isVideo = 0")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket == BucketNames.MEDIA_TYPE_TIMELAPSE -> {
                 conditions.add("(cm.name LIKE '%TIMELAPSE%' OR cm.name LIKE '%HYPERLAPSE%' OR cm.name LIKE '%TIME_LAPSE%' OR cm.name LIKE 'TL_%' OR cm.name LIKE '%_TL.mp4' OR cm.filePath LIKE '%/Timelapse/%' OR cm.filePath LIKE '%/Hyperlapse/%') AND cm.isVideo = 1")
                 conditions.add(NOT_HIDDEN)
             }
+
             bucket != null -> {
                 conditions.add("cm.bucketName = ?")
                 args.add(bucket)
             }
+
             folderName != null -> {
                 conditions.add("cm.bucketName = ?")
                 args.add(folderName)
             }
+
             else -> {
                 conditions.add(NOT_HIDDEN)
             }
@@ -199,10 +220,13 @@ object MediaQueryBuilder {
 
         when (albumMediaFilter) {
             AlbumMediaFilter.PHOTOS -> conditions.add("cm.isVideo = 0")
+
             AlbumMediaFilter.VIDEOS -> conditions.add("cm.isVideo = 1")
+
             AlbumMediaFilter.FAVORITES -> {
                 appendNumericIdCondition(conditions, favIds, includeNotHidden = false)
             }
+
             AlbumMediaFilter.ALL -> {}
         }
 

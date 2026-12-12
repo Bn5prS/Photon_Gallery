@@ -5,13 +5,13 @@ import androidx.compose.runtime.Immutable
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.MediaDao
 import com.inferno.gallery.ui.GalleryItem
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class MemoryDayGroup(
@@ -49,9 +49,7 @@ object MemoriesManager {
         val monthNameFormat = SimpleDateFormat("MMMM", Locale.getDefault())
         val monthYearFormat = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
 
-        // ─────────────────────────────────────────────────────────────
         // 1. "ON THIS DAY" & "THIS WEEK" ANNIVERSARIES (±3 days window)
-        // ─────────────────────────────────────────────────────────────
         val windowDays = (-3..3).map { offset ->
             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
             val m = String.format(Locale.US, "%02d", cal.get(Calendar.MONTH) + 1)
@@ -120,9 +118,7 @@ object MemoriesManager {
             }
         }
 
-        // ─────────────────────────────────────────────────────────────
         // 2. THIS MONTH IN PAST YEARS (e.g. November 2024, November 2023)
-        // ─────────────────────────────────────────────────────────────
         val monthMedia = mediaDao.getPastYearsMonthMedia(currentMonthStr, currentYearStr, limit = 350)
             .filter { it.bucketName !in excludedFolders && !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) && it.id !in usedMediaIds }
 
@@ -172,9 +168,7 @@ object MemoriesManager {
             }
         }
 
-        // ─────────────────────────────────────────────────────────────
         // 3. ARCHIVAL CLUSTERS & TRIPS (Older years / historical months)
-        // ─────────────────────────────────────────────────────────────
         if (finalMemoryGroups.size < 8) {
             val sixMonthsAgoSec = (System.currentTimeMillis() / 1000L) - (180L * 24 * 3600)
             val historicalMedia = mediaDao.getHistoricalMedia(sixMonthsAgoSec, limit = 500)
@@ -235,9 +229,7 @@ object MemoriesManager {
             }
         }
 
-        // ─────────────────────────────────────────────────────────────
         // 4. RECENT HIGHLIGHTS (Capped at exactly 1 card)
-        // ─────────────────────────────────────────────────────────────
         val recentCandidates = mediaDao.getRecentHighlightMedia(limit = 40)
             .filter { it.bucketName !in excludedFolders && !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) && it.id !in usedMediaIds }
 

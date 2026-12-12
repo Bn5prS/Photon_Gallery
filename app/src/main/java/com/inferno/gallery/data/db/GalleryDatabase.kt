@@ -1,15 +1,18 @@
 package com.inferno.gallery.data.db
 
+import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.TypeConverters
 import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
-import androidx.paging.PagingSource
 
 data class PhotoStackCandidateRow(
     val id: Long,
@@ -24,49 +27,52 @@ data class PhotoStackCandidateRow(
 
 @Dao
 interface MediaDao {
-    @Query("""
+    @Query(
+        """
         SELECT * FROM core_media
         WHERE bucketName != 'Trash'
           AND uriString NOT IN (SELECT originalUri FROM vault_media)
           AND filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY dateAdded DESC
-    """)
+    """
+    )
     fun observeAllMedia(): Flow<List<CoreMediaEntity>>
 
     @Query("SELECT * FROM core_media WHERE (:bucketName IS NULL OR bucketName = :bucketName) ORDER BY dateAdded DESC")
     fun observeMediaPaging(bucketName: String? = null): PagingSource<Int, CoreMediaEntity>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class])
-    fun observeMediaPagingRaw(query: androidx.sqlite.db.SupportSQLiteQuery): PagingSource<Int, CoreMediaProjection>
+    @RawQuery(observedEntities = [CoreMediaEntity::class])
+    fun observeMediaPagingRaw(query: SupportSQLiteQuery): PagingSource<Int, CoreMediaProjection>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class])
-    suspend fun getMediaRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<CoreMediaProjection>
+    @RawQuery(observedEntities = [CoreMediaEntity::class])
+    suspend fun getMediaRaw(query: SupportSQLiteQuery): List<CoreMediaProjection>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class])
-    fun observeMediaEntitiesRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<List<CoreMediaEntity>>
+    @RawQuery(observedEntities = [CoreMediaEntity::class])
+    fun observeMediaEntitiesRaw(query: SupportSQLiteQuery): Flow<List<CoreMediaEntity>>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class])
-    fun observeCountRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<Int>
+    @RawQuery(observedEntities = [CoreMediaEntity::class])
+    fun observeCountRaw(query: SupportSQLiteQuery): Flow<Int>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class])
-    suspend fun getUrisRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<String>
+    @RawQuery(observedEntities = [CoreMediaEntity::class])
+    suspend fun getUrisRaw(query: SupportSQLiteQuery): List<String>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class, VaultMediaEntity::class])
-    fun observeIntRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<Int>
+    @RawQuery(observedEntities = [CoreMediaEntity::class, VaultMediaEntity::class])
+    fun observeIntRaw(query: SupportSQLiteQuery): Flow<Int>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class, VaultMediaEntity::class])
-    suspend fun getIntRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Int
+    @RawQuery(observedEntities = [CoreMediaEntity::class, VaultMediaEntity::class])
+    suspend fun getIntRaw(query: SupportSQLiteQuery): Int
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class, VaultMediaEntity::class])
-    suspend fun getLongListRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<Long>
+    @RawQuery(observedEntities = [CoreMediaEntity::class, VaultMediaEntity::class])
+    suspend fun getLongListRaw(query: SupportSQLiteQuery): List<Long>
 
-    @androidx.room.RawQuery(observedEntities = [CoreMediaEntity::class, VaultMediaEntity::class])
-    suspend fun getMediaEntitiesRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<CoreMediaEntity>
+    @RawQuery(observedEntities = [CoreMediaEntity::class, VaultMediaEntity::class])
+    suspend fun getMediaEntitiesRaw(query: SupportSQLiteQuery): List<CoreMediaEntity>
 
     @Query("SELECT DISTINCT bucketName FROM core_media WHERE bucketName != 'Trash' AND bucketName IS NOT NULL")
     fun observeAllBucketNames(): Flow<List<String>>
 
-    @Query("""
+    @Query(
+        """
         SELECT bucketName, COUNT(*) as photoCount
         FROM core_media
         WHERE isVideo = 0
@@ -76,10 +82,12 @@ interface MediaDao {
           AND filePath NOT IN (SELECT originalPath FROM vault_media)
         GROUP BY bucketName
         ORDER BY photoCount DESC, bucketName ASC
-    """)
-    fun observeImageBucketCounts(): Flow<List<com.inferno.gallery.data.db.BucketImageCount>>
+    """
+    )
+    fun observeImageBucketCounts(): Flow<List<BucketImageCount>>
 
-    @Query("""
+    @Query(
+        """
         SELECT bucketName, COUNT(*) as itemCount, MAX(uriString) as representativeUri 
         FROM core_media 
         WHERE bucketName != 'Trash'
@@ -88,8 +96,9 @@ interface MediaDao {
           AND filePath NOT IN (SELECT originalPath FROM vault_media)
         GROUP BY bucketName 
         ORDER BY bucketName ASC
-    """)
-    fun observeBucketInfo(): Flow<List<com.inferno.gallery.data.db.BucketInfo>>
+    """
+    )
+    fun observeBucketInfo(): Flow<List<BucketInfo>>
 
     @Query("SELECT * FROM core_media WHERE id IN (:ids) ORDER BY dateAdded DESC")
     fun observeMediaByIds(ids: List<Long>): Flow<List<CoreMediaEntity>>
@@ -97,16 +106,33 @@ interface MediaDao {
     @Query("SELECT * FROM core_media WHERE id IN (:ids)")
     suspend fun getMediaByIdsList(ids: List<Long>): List<CoreMediaEntity>
 
-    @Query("""
-        SELECT bucketName, COUNT(*) as itemCount, SUM(size) as totalSizeBytes, MAX(dateAdded) as maxDate, MAX(filePath) as sampleFilePath,
-        (SELECT uriString FROM core_media c2 WHERE c2.bucketName = c1.bucketName AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString, 
-        (SELECT isVideo FROM core_media c2 WHERE c2.bucketName = c1.bucketName AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as isVideo 
-        FROM core_media c1 
-        WHERE bucketName != 'Trash' AND bucketName IS NOT NULL 
-          AND uriString NOT IN (SELECT originalUri FROM vault_media)
-          AND filePath NOT IN (SELECT originalPath FROM vault_media)
-        GROUP BY bucketName ORDER BY maxDate DESC
-    """)
+    @Query(
+        """
+        WITH filtered AS (
+            SELECT bucketName, uriString, filePath, size, dateAdded, isVideo
+            FROM core_media
+            WHERE bucketName != 'Trash'
+              AND bucketName IS NOT NULL
+              AND uriString NOT IN (SELECT originalUri FROM vault_media)
+              AND filePath NOT IN (SELECT originalPath FROM vault_media)
+        ),
+        ranked AS (
+            SELECT *,
+                   ROW_NUMBER() OVER (PARTITION BY bucketName ORDER BY dateAdded DESC) AS rowRank
+            FROM filtered
+        )
+        SELECT bucketName,
+               COUNT(*) AS itemCount,
+               SUM(size) AS totalSizeBytes,
+               MAX(dateAdded) AS maxDate,
+               MAX(CASE WHEN rowRank = 1 THEN filePath END) AS sampleFilePath,
+               MAX(CASE WHEN rowRank = 1 THEN uriString END) AS coverUriString,
+               MAX(CASE WHEN rowRank = 1 THEN isVideo END) AS isVideo
+        FROM ranked
+        GROUP BY bucketName
+        ORDER BY maxDate DESC
+    """
+    )
     fun observeBuckets(): Flow<List<BucketMetadata>>
 
     @Query("SELECT * FROM core_media WHERE uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)")
@@ -167,42 +193,42 @@ interface MediaDao {
     @Query("UPDATE core_media SET bucketName = :bucket WHERE id IN (:ids)")
     suspend fun updateBucketByIds(ids: List<Long>, bucket: String)
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun updateBucketByIdsChunked(ids: List<Long>, bucket: String) {
         ids.chunked(500).forEach { chunk ->
             updateBucketByIds(chunk, bucket)
         }
     }
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun updateBucketByUrisChunked(uris: List<String>, bucket: String) {
         uris.chunked(500).forEach { chunk ->
             updateBucketByUris(chunk, bucket)
         }
     }
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun restoreMediaToBuckets(updatesByBucket: Map<String, List<String>>) {
         for ((bucket, uris) in updatesByBucket) {
             updateBucketByUrisChunked(uris, bucket)
         }
     }
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun updateBucketByIdsMap(updatesByBucket: Map<String, List<Long>>) {
         for ((bucket, ids) in updatesByBucket) {
             updateBucketByIdsChunked(ids, bucket)
         }
     }
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun deleteByUrisChunked(uris: List<String>) {
         uris.chunked(500).forEach { chunk ->
             deleteByUris(chunk)
         }
     }
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun deleteByIdsChunked(ids: List<Long>) {
         if (ids.isEmpty()) return
         ids.distinct().chunked(500).forEach { chunk ->
@@ -210,7 +236,7 @@ interface MediaDao {
         }
     }
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun getMediaByIdsListChunked(ids: List<Long>): List<CoreMediaEntity> {
         if (ids.isEmpty()) return emptyList()
         return ids.distinct().chunked(500).flatMap { chunk ->
@@ -218,7 +244,7 @@ interface MediaDao {
         }
     }
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun getMediaByUrisListChunked(uris: List<String>): List<CoreMediaEntity> {
         if (uris.isEmpty()) return emptyList()
         return uris.distinct().chunked(500).flatMap { chunk ->
@@ -226,7 +252,7 @@ interface MediaDao {
         }
     }
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun insertAllChunked(media: List<CoreMediaEntity>) {
         media.chunked(500).forEach { chunk ->
             insertAll(chunk)
@@ -242,7 +268,7 @@ interface MediaDao {
     @Query("UPDATE core_media SET is_indexed_ocr = 1 WHERE id IN (:ids)")
     suspend fun markOcrIndexed(ids: List<Long>)
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun markOcrIndexedChunked(ids: List<Long>) {
         if (ids.isEmpty()) return
         ids.distinct().chunked(500).forEach { chunk ->
@@ -256,7 +282,7 @@ interface MediaDao {
     @Query("UPDATE core_media SET is_indexed_ocr = 0 WHERE id IN (:ids)")
     suspend fun resetOcrIndexStatusByIds(ids: List<Long>)
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun resetOcrIndexStatusByIdsChunked(ids: List<Long>) {
         ids.chunked(500).forEach { chunk ->
             resetOcrIndexStatusByIds(chunk)
@@ -296,21 +322,26 @@ interface MediaDao {
     @Query("UPDATE core_media SET dateModified = :dateModified WHERE id = :id")
     suspend fun updateDateModifiedById(id: Long, dateModified: Long)
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate, 
         (SELECT uriString FROM core_media WHERE bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString 
         FROM core_media WHERE bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeAllMediaStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate, 
         (SELECT uriString FROM core_media WHERE isVideo = 1 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString 
         FROM core_media WHERE isVideo = 1 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeVideoStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM core_media cm
         WHERE strftime('%m', datetime(CASE WHEN cm.dateAdded > 100000000000 THEN cm.dateAdded / 1000 ELSE cm.dateAdded END, 'unixepoch', 'localtime')) = :month
           AND strftime('%d', datetime(CASE WHEN cm.dateAdded > 100000000000 THEN cm.dateAdded / 1000 ELSE cm.dateAdded END, 'unixepoch', 'localtime')) = :day
@@ -323,10 +354,12 @@ interface MediaDao {
           AND cm.uriString NOT IN (SELECT originalUri FROM vault_media)
           AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY cm.dateAdded DESC
-    """)
+    """
+    )
     suspend fun getOnThisDayMedia(month: String, day: String, excludeYear: String): List<CoreMediaEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM core_media cm
         WHERE strftime('%m-%d', datetime(CASE WHEN cm.dateAdded > 100000000000 THEN cm.dateAdded / 1000 ELSE cm.dateAdded END, 'unixepoch', 'localtime')) IN (:monthDays)
           AND strftime('%Y', datetime(CASE WHEN cm.dateAdded > 100000000000 THEN cm.dateAdded / 1000 ELSE cm.dateAdded END, 'unixepoch', 'localtime')) != :excludeYear
@@ -338,10 +371,12 @@ interface MediaDao {
           AND cm.uriString NOT IN (SELECT originalUri FROM vault_media)
           AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY cm.dateAdded DESC
-    """)
+    """
+    )
     suspend fun getOnThisDayRangeMedia(monthDays: List<String>, excludeYear: String): List<CoreMediaEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM core_media cm
         WHERE strftime('%m', datetime(CASE WHEN cm.dateAdded > 100000000000 THEN cm.dateAdded / 1000 ELSE cm.dateAdded END, 'unixepoch', 'localtime')) = :month
           AND strftime('%Y', datetime(CASE WHEN cm.dateAdded > 100000000000 THEN cm.dateAdded / 1000 ELSE cm.dateAdded END, 'unixepoch', 'localtime')) != :excludeYear
@@ -354,10 +389,12 @@ interface MediaDao {
           AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY cm.dateAdded DESC
         LIMIT :limit
-    """)
+    """
+    )
     suspend fun getPastYearsMonthMedia(month: String, excludeYear: String, limit: Int = 300): List<CoreMediaEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM core_media cm
         WHERE (CASE WHEN cm.dateAdded > 100000000000 THEN cm.dateAdded / 1000 ELSE cm.dateAdded END) < :beforeTimestampSec
           AND cm.bucketName != 'Trash'
@@ -369,10 +406,12 @@ interface MediaDao {
           AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY cm.dateAdded DESC
         LIMIT :limit
-    """)
+    """
+    )
     suspend fun getHistoricalMedia(beforeTimestampSec: Long, limit: Int = 400): List<CoreMediaEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM core_media cm
         WHERE cm.bucketName != 'Trash'
           AND cm.bucketName NOT IN ('Trash', 'Screenshots', 'Screenshot')
@@ -383,29 +422,34 @@ interface MediaDao {
           AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY cm.dateAdded DESC
         LIMIT :limit
-    """)
+    """
+    )
     suspend fun getRecentHighlightMedia(limit: Int = 120): List<CoreMediaEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM core_media cm
         WHERE cm.bucketName != 'Trash'
           AND cm.uriString NOT IN (SELECT originalUri FROM vault_media)
           AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
         ORDER BY cm.dateAdded DESC
         LIMIT :limit
-    """)
+    """
+    )
     suspend fun getAnyRecentMedia(limit: Int = 60): List<CoreMediaEntity>
 
-
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (mimeType LIKE '%raw%' OR mimeType LIKE '%dng%' OR name LIKE '%.dng' OR name LIKE '%.raw' OR name LIKE '%.cr2' OR name LIKE '%.nef' OR name LIKE '%.arw' OR name LIKE '%.orf' OR name LIKE '%.raf') AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media
         WHERE (mimeType LIKE '%raw%' OR mimeType LIKE '%dng%' OR name LIKE '%.dng' OR name LIKE '%.raw' OR name LIKE '%.cr2' OR name LIKE '%.nef' OR name LIKE '%.arw' OR name LIKE '%.orf' OR name LIKE '%.raf') AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeRawStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (
             (name LIKE '%PANO%' OR name LIKE '%PANORAMA%' OR filePath LIKE '%PANO%' OR filePath LIKE '%panorama%')
@@ -418,34 +462,42 @@ interface MediaDao {
             AND (name NOT LIKE '%PHOTOSPHERE%' AND name NOT LIKE '%_SPHERE%' AND name NOT LIKE '%SPHERE_%' AND name NOT LIKE '%360_PHOTO%' AND name NOT LIKE '%_360.%' AND filePath NOT LIKE '%/PhotoSphere/%' AND filePath NOT LIKE '%/360/%')
             AND id NOT IN (SELECT mediaId FROM photo_spheres WHERE isSphere = 1)
         ) AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observePanoramaStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (name LIKE '%SLOW%' OR name LIKE '%HFR%' OR filePath LIKE '%slow_motion%') AND isVideo = 1 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media
         WHERE (name LIKE '%SLOW%' OR name LIKE '%HFR%' OR filePath LIKE '%slow_motion%') AND isVideo = 1 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeSlowMoStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (mimeType = 'image/gif' OR name LIKE '%.gif') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media
         WHERE (mimeType = 'image/gif' OR name LIKE '%.gif') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeAnimationStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (name LIKE '%_NIGHT%' OR name LIKE '%NIGHT_%' OR name LIKE '%NIGHT.%' OR name LIKE '%NIGHTSIGHT%' OR filePath LIKE '%/Night/%' OR filePath LIKE '%/NightMode/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media
         WHERE (name LIKE '%_NIGHT%' OR name LIKE '%NIGHT_%' OR name LIKE '%NIGHT.%' OR name LIKE '%NIGHTSIGHT%' OR filePath LIKE '%/Night/%' OR filePath LIKE '%/NightMode/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeNightStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (
             (name LIKE '%PHOTOSPHERE%' OR name LIKE '%_SPHERE%' OR name LIKE '%SPHERE_%' OR name LIKE '%360_PHOTO%' OR name LIKE '%_360.%' OR filePath LIKE '%/PhotoSphere/%' OR filePath LIKE '%/360/%')
@@ -456,31 +508,38 @@ interface MediaDao {
             (name LIKE '%PHOTOSPHERE%' OR name LIKE '%_SPHERE%' OR name LIKE '%SPHERE_%' OR name LIKE '%360_PHOTO%' OR name LIKE '%_360.%' OR filePath LIKE '%/PhotoSphere/%' OR filePath LIKE '%/360/%')
             OR id IN (SELECT mediaId FROM photo_spheres WHERE isSphere = 1)
         ) AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observePhotoSphereStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (name LIKE '%PORTRAIT%' OR name LIKE '%_BOKEH%' OR name LIKE '%_DEPTH%' OR filePath LIKE '%/Portrait/%' OR filePath LIKE '%/Portraits/%' OR filePath LIKE '%_PORTRAIT/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media
         WHERE (name LIKE '%PORTRAIT%' OR name LIKE '%_BOKEH%' OR name LIKE '%_DEPTH%' OR filePath LIKE '%/Portrait/%' OR filePath LIKE '%/Portraits/%' OR filePath LIKE '%_PORTRAIT/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observePortraitStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (name LIKE '%MACRO%' OR name LIKE '%_MACRO%' OR filePath LIKE '%/Macro/%' OR filePath LIKE '%/SuperMacro/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media
         WHERE (name LIKE '%MACRO%' OR name LIKE '%_MACRO%' OR filePath LIKE '%/Macro/%' OR filePath LIKE '%/SuperMacro/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeMacroStats(): Flow<MediaAggregateStats>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media WHERE (name LIKE '%TIMELAPSE%' OR name LIKE '%HYPERLAPSE%' OR name LIKE '%TIME_LAPSE%' OR name LIKE 'TL_%' OR name LIKE '%_TL.mp4' OR filePath LIKE '%/Timelapse/%' OR filePath LIKE '%/Hyperlapse/%') AND isVideo = 1 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media
         WHERE (name LIKE '%TIMELAPSE%' OR name LIKE '%HYPERLAPSE%' OR name LIKE '%TIME_LAPSE%' OR name LIKE 'TL_%' OR name LIKE '%_TL.mp4' OR filePath LIKE '%/Timelapse/%' OR filePath LIKE '%/Hyperlapse/%') AND isVideo = 1 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeTimelapseStats(): Flow<MediaAggregateStats>
 
     @Query("SELECT uriString FROM core_media WHERE bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 4")
@@ -489,13 +548,15 @@ interface MediaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPhotoSpheres(entities: List<PhotoSphereEntity>)
 
-    @Query("""
+    @Query(
+        """
         SELECT id, filePath, uriString FROM core_media
         WHERE (name LIKE '%PANO%' OR name LIKE '%PANORAMA%' OR filePath LIKE '%PANO%' OR filePath LIKE '%panorama%')
           AND isVideo = 0
           AND id NOT IN (SELECT mediaId FROM photo_spheres)
         LIMIT 100
-    """)
+    """
+    )
     suspend fun getUncheckedSphereCandidates(): List<SphereCandidate>
 
     @Transaction
@@ -512,7 +573,7 @@ interface MediaDao {
     @Query("UPDATE core_media SET pHash = :pHash WHERE id = :id")
     suspend fun updatePHash(id: Long, pHash: Long)
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun updatePHashBatch(entries: List<Pair<Long, Long>>) {
         for ((id, hash) in entries) {
             updatePHash(id, hash)
@@ -534,13 +595,15 @@ interface MediaDao {
     @Query("SELECT COUNT(*) FROM core_media WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)")
     suspend fun getGeotaggedCount(): Int
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) as itemCount, COALESCE(SUM(cm.size), 0) as totalSizeBytes, COALESCE(MAX(cm.dateAdded), 0) as maxDate,
         (SELECT uriString FROM core_media c2 JOIN document_classifications dc2 ON c2.id = dc2.mediaId WHERE dc2.category = :category AND c2.bucketName != 'Trash' AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY c2.dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media cm
         JOIN document_classifications dc ON cm.id = dc.mediaId
         WHERE dc.category = :category AND cm.bucketName != 'Trash' AND cm.uriString NOT IN (SELECT originalUri FROM vault_media) AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
-    """)
+    """
+    )
     fun observeDocumentCategoryStats(category: String): Flow<MediaAggregateStats>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -552,7 +615,7 @@ interface MediaDao {
     @Query("DELETE FROM document_classifications WHERE mediaId IN (:mediaIds)")
     suspend fun deleteDocumentClassificationsByMediaIds(mediaIds: List<Long>)
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun deleteDocumentClassificationsByMediaIdsChunked(mediaIds: List<Long>) {
         mediaIds.chunked(500).forEach { chunk ->
             deleteDocumentClassificationsByMediaIds(chunk)
@@ -566,15 +629,15 @@ interface MediaDao {
     suspend fun getDocumentClassificationsCount(): Int
 }
 
-@androidx.room.Dao
+@Dao
 interface OcrLayoutDao {
     @Query("SELECT * FROM ocr_layouts WHERE mediaId = :mediaId LIMIT 1")
     suspend fun getLayout(mediaId: Long): OcrLayoutEntity?
 
-    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLayout(entity: OcrLayoutEntity)
 
-    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLayouts(entities: List<OcrLayoutEntity>)
 
     @Query("DELETE FROM ocr_layouts WHERE mediaId = :mediaId")
@@ -583,7 +646,7 @@ interface OcrLayoutDao {
     @Query("DELETE FROM ocr_layouts WHERE mediaId IN (:mediaIds)")
     suspend fun deleteLayoutsByMediaIds(mediaIds: List<Long>)
 
-    @androidx.room.Transaction
+    @Transaction
     suspend fun deleteLayoutsByMediaIdsChunked(mediaIds: List<Long>) {
         if (mediaIds.isEmpty()) return
         mediaIds.distinct().chunked(500).forEach { chunk ->
@@ -617,7 +680,7 @@ interface OcrLayoutDao {
     version = 31,
     exportSchema = true
 )
-@androidx.room.TypeConverters(EmbeddingConverter::class)
+@TypeConverters(EmbeddingConverter::class)
 abstract class GalleryDatabase : RoomDatabase() {
     abstract fun mediaDao(): MediaDao
     abstract fun embeddingDao(): EmbeddingDao
@@ -627,4 +690,3 @@ abstract class GalleryDatabase : RoomDatabase() {
     abstract fun faceDao(): FaceDao
     abstract fun ocrLayoutDao(): OcrLayoutDao
 }
-

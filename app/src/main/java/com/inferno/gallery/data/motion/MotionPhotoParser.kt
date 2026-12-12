@@ -2,14 +2,14 @@ package com.inferno.gallery.data.motion
 
 import android.content.Context
 import android.net.Uri
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import android.util.Log
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.regex.Pattern
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class MotionPhotoInfo(
     val isMotionPhoto: Boolean,
@@ -51,10 +51,12 @@ object MotionPhotoParser {
         val markerIndex = indexOf(bytes, SAMSUNG_MARKER, searchStart)
         if (markerIndex != -1 && markerIndex + SAMSUNG_MARKER.size + 4 <= bytes.size) {
             val lenOffset = markerIndex + SAMSUNG_MARKER.size
-            val videoLength = (((bytes[lenOffset].toInt() and 0xFF) shl 24) or
+            val videoLength = (
+                ((bytes[lenOffset].toInt() and 0xFF) shl 24) or
                     ((bytes[lenOffset + 1].toInt() and 0xFF) shl 16) or
                     ((bytes[lenOffset + 2].toInt() and 0xFF) shl 8) or
-                    (bytes[lenOffset + 3].toInt() and 0xFF)).toLong()
+                    (bytes[lenOffset + 3].toInt() and 0xFF)
+                ).toLong()
 
             if (videoLength > 0 && markerIndex - videoLength >= 0) {
                 val videoOffset = (markerIndex - videoLength).toLong()
@@ -121,7 +123,7 @@ object MotionPhotoParser {
      */
     suspend fun getOrExtractMotionVideo(context: Context, uri: Uri, mediaId: Long): File? = withContext(Dispatchers.IO) {
         val cacheDir = File(context.cacheDir, "motion_videos").apply { if (!exists()) mkdirs() }
-        val targetFile = File(cacheDir, "${mediaId}.mp4")
+        val targetFile = File(cacheDir, "$mediaId.mp4")
         if (targetFile.exists() && targetFile.length() > 0) {
             return@withContext targetFile
         }
@@ -141,7 +143,7 @@ object MotionPhotoParser {
                         // Re-open to seek directly to the video offset
                         FileInputStream(descriptor.fileDescriptor).use { seekStream ->
                             seekStream.channel.position(info.videoOffsetFromStart)
-                            val tmpFile = File(cacheDir, "${mediaId}.mp4.tmp")
+                            val tmpFile = File(cacheDir, "$mediaId.mp4.tmp")
                             FileOutputStream(tmpFile).use { fos ->
                                 val buffer = ByteArray(64 * 1024)
                                 var remaining = info.videoLength
@@ -164,7 +166,7 @@ object MotionPhotoParser {
                 }
             }
         } catch (e: Throwable) {
-            e.printStackTrace()
+            Log.w("MotionPhotoParser", "Unable to parse motion photo metadata", e)
         }
         null
     }
