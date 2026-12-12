@@ -2648,6 +2648,15 @@ fun DetailScreen(
 
             // Subtle full-res original download / progress pill for remote cloud photos
             val isShowingPreviewOnly = isCloudRemote && !item.isVideo && resolvedUri == item.uri
+            val hasStackStrip = showUi && activePhotoStack != null && activeStackMembers.size > 1 && !item.isVideo
+            val hasFilmstrip = showUi && viewerFilmstripEnabled && galleryItems.size > 1
+            val cloudPillBottomPadding = when {
+                !showUi -> 32.dp
+                hasStackStrip && hasFilmstrip -> 244.dp
+                hasStackStrip -> 184.dp
+                hasFilmstrip -> 172.dp
+                else -> 112.dp
+            }
             AnimatedVisibility(
                 visible = isShowingPreviewOnly && page == pagerState.currentPage && (cloudDownloadProgress != null || showUi),
                 enter = fadeIn(),
@@ -2655,7 +2664,7 @@ fun DetailScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 112.dp)
+                    .padding(bottom = cloudPillBottomPadding)
             ) {
                 val dlProg = cloudDownloadProgress
                 Surface(
