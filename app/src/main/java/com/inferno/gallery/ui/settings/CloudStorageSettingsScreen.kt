@@ -105,6 +105,7 @@ fun CloudStorageSettingsContent(
 
     var showSelectedAlbumsDialog by remember { mutableStateOf(false) }
     var showAlbumRulesDialog by remember { mutableStateOf(false) }
+    var showAdvancedSettings by remember { mutableStateOf(false) }
 
     val scopedDeleteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -489,8 +490,8 @@ fun CloudStorageSettingsContent(
                     }
                 )
 
-                // -- 4. Previews (Local WebP) ---------------------------------
-                CloudSectionTitle("Local WebP Previews")
+                // -- 4. Basic Sync & Storage (Sane Defaults) ------------------
+                CloudSectionTitle("Basic Settings")
                 CloudCardGroup(
                     items = listOf {
                         Column(
@@ -499,426 +500,6 @@ fun CloudStorageSettingsContent(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = "Generated on-device (or fetched from the selected cloud provider when supported) and permanently retained even after offloading local originals.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (settings.providerType.supportsServerPreviews) {
-                                SwitchSettingRow(
-                                    title = settings.providerType.serverPreviewToggleTitle,
-                                    subtitle = settings.providerType.serverPreviewToggleSubtitle,
-                                    checked = settings.useCopypartyPreviews,
-                                    onCheckedChange = { useServer ->
-                                        cloudViewModel.updatePreviewSettings(
-                                            settings.previewMaxDimensionPx,
-                                            settings.previewCompressionMode,
-                                            settings.previewTargetSizeKb,
-                                            settings.previewFixedQuality,
-                                            useCopypartyPreviews = useServer
-                                        )
-                                    }
-                                )
-                            }
-                            SliderSettingRow(
-                                title = "Max preview resolution",
-                                valueLabel = "${settings.previewMaxDimensionPx} px",
-                                value = settings.previewMaxDimensionPx.toFloat(),
-                                valueRange = 720f..2160f,
-                                steps = 7,
-                                onValueChangeFinished = {
-                                    cloudViewModel.updatePreviewSettings(
-                                        it.roundToInt(),
-                                        settings.previewCompressionMode,
-                                        settings.previewTargetSizeKb,
-                                        settings.previewFixedQuality
-                                    )
-                                }
-                            )
-
-                            Text("Compression mode", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                SegmentedButton(
-                                    selected = settings.previewCompressionMode == PreviewCompressionMode.TARGET_SIZE,
-                                    onClick = {
-                                        cloudViewModel.updatePreviewSettings(
-                                            settings.previewMaxDimensionPx,
-                                            PreviewCompressionMode.TARGET_SIZE,
-                                            settings.previewTargetSizeKb,
-                                            settings.previewFixedQuality
-                                        )
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(0, 2)
-                                ) { Text("Target Size") }
-                                SegmentedButton(
-                                    selected = settings.previewCompressionMode == PreviewCompressionMode.FIXED_QUALITY,
-                                    onClick = {
-                                        cloudViewModel.updatePreviewSettings(
-                                            settings.previewMaxDimensionPx,
-                                            PreviewCompressionMode.FIXED_QUALITY,
-                                            settings.previewTargetSizeKb,
-                                            settings.previewFixedQuality
-                                        )
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(1, 2)
-                                ) { Text("Fixed Quality") }
-                            }
-
-                            if (settings.previewCompressionMode == PreviewCompressionMode.TARGET_SIZE) {
-                                SliderSettingRow(
-                                    title = "Target file size",
-                                    valueLabel = "~${settings.previewTargetSizeKb} KB",
-                                    value = settings.previewTargetSizeKb.toFloat(),
-                                    valueRange = 40f..300f,
-                                    steps = 25,
-                                    onValueChangeFinished = {
-                                        cloudViewModel.updatePreviewSettings(
-                                            settings.previewMaxDimensionPx,
-                                            settings.previewCompressionMode,
-                                            it.roundToInt(),
-                                            settings.previewFixedQuality
-                                        )
-                                    }
-                                )
-                            } else {
-                                SliderSettingRow(
-                                    title = "WebP quality",
-                                    valueLabel = "${settings.previewFixedQuality}%",
-                                    value = settings.previewFixedQuality.toFloat(),
-                                    valueRange = 40f..95f,
-                                    steps = 10,
-                                    onValueChangeFinished = {
-                                        cloudViewModel.updatePreviewSettings(
-                                            settings.previewMaxDimensionPx,
-                                            settings.previewCompressionMode,
-                                            settings.previewTargetSizeKb,
-                                            it.roundToInt()
-                                        )
-                                    }
-                                )
-                            }
-
-                            FilledTonalButton(
-                                onClick = { cloudViewModel.regeneratePreviews() },
-                                enabled = !progress.isRunning,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Regenerate Local Previews")
-                            }
-                        }
-                    }
-                )
-
-                // -- 5. Storage Optimization ----------------------------------
-                CloudSectionTitle("Storage Optimization")
-                CloudCardGroup(
-                    items = listOf {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            SwitchSettingRow(
-                                title = "Automatic space optimization",
-                                subtitle = "Only removes local originals after live remote integrity verification & valid preview check. Never deletes remote files.",
-                                checked = settings.autoOptimizeStorage,
-                                onCheckedChange = {
-                                    cloudViewModel.updateStorageOptimization(
-                                        it, settings.retentionDays, settings.minFreeStorageGb,
-                                        settings.photoOffloadPolicy, settings.videoOffloadPolicy
-                                    )
-                                }
-                            )
-
-                            SliderSettingRow(
-                                title = "Keep local originals for",
-                                valueLabel = "${settings.retentionDays} days",
-                                value = settings.retentionDays.toFloat(),
-                                valueRange = 0f..365f,
-                                steps = 0,
-                                onValueChangeFinished = {
-                                    cloudViewModel.updateStorageOptimization(
-                                        settings.autoOptimizeStorage, it.roundToInt(), settings.minFreeStorageGb,
-                                        settings.photoOffloadPolicy, settings.videoOffloadPolicy
-                                    )
-                                }
-                            )
-
-                            SliderSettingRow(
-                                title = "Minimum free storage target",
-                                valueLabel = "${settings.minFreeStorageGb} GB",
-                                value = settings.minFreeStorageGb.toFloat(),
-                                valueRange = 1f..64f,
-                                steps = 0,
-                                onValueChangeFinished = {
-                                    cloudViewModel.updateStorageOptimization(
-                                        settings.autoOptimizeStorage, settings.retentionDays, it.roundToInt(),
-                                        settings.photoOffloadPolicy, settings.videoOffloadPolicy
-                                    )
-                                }
-                            )
-
-                            SwitchSettingRow(
-                                title = "Auto-offload verified photos",
-                                subtitle = "Allow removing local photo originals once synced & past retention",
-                                checked = settings.photoOffloadPolicy == MediaOffloadPolicy.AUTO_OFFLOAD,
-                                onCheckedChange = { allow ->
-                                    cloudViewModel.updateStorageOptimization(
-                                        settings.autoOptimizeStorage, settings.retentionDays, settings.minFreeStorageGb,
-                                        if (allow) MediaOffloadPolicy.AUTO_OFFLOAD else MediaOffloadPolicy.KEEP_LOCAL,
-                                        settings.videoOffloadPolicy
-                                    )
-                                }
-                            )
-
-                            SwitchSettingRow(
-                                title = "Auto-offload verified videos",
-                                subtitle = "Allow removing local video originals once synced & past retention",
-                                checked = settings.videoOffloadPolicy == MediaOffloadPolicy.AUTO_OFFLOAD,
-                                onCheckedChange = { allow ->
-                                    cloudViewModel.updateStorageOptimization(
-                                        settings.autoOptimizeStorage, settings.retentionDays, settings.minFreeStorageGb,
-                                        settings.photoOffloadPolicy,
-                                        if (allow) MediaOffloadPolicy.AUTO_OFFLOAD else MediaOffloadPolicy.KEEP_LOCAL
-                                    )
-                                }
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { showAlbumRulesDialog = true },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Per-Album Rules")
-                                }
-                                Button(
-                                    onClick = { cloudViewModel.runManualSpaceCleanup() },
-                                    enabled = !progress.isRunning,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Free Up Space")
-                                }
-                            }
-                        }
-                    }
-                )
-
-                // -- 6. Original Cache ----------------------------------------
-                CloudSectionTitle("Original Cache & Playback")
-                CloudCardGroup(
-                    items = listOf {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            SliderSettingRow(
-                                title = "Max original LRU cache",
-                                valueLabel = if (settings.maxOriginalCacheMb >= 1024) {
-                                    "%.1f GB".format(settings.maxOriginalCacheMb / 1024.0)
-                                } else "${settings.maxOriginalCacheMb} MB",
-                                value = settings.maxOriginalCacheMb.toFloat(),
-                                valueRange = 256f..8192f,
-                                steps = 0,
-                                onValueChangeFinished = {
-                                    cloudViewModel.updateCacheSettings(
-                                        it.roundToInt(), settings.originalDownloadPolicy, settings.streamVideosDirectly
-                                    )
-                                }
-                            )
-
-                            Text("Auto-download originals when viewing", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                val policies = listOf(
-                                    OriginalDownloadPolicy.ALWAYS to "Always",
-                                    OriginalDownloadPolicy.WIFI_ONLY to "Wi-Fi",
-                                    OriginalDownloadPolicy.MANUAL to "Manual"
-                                )
-                                policies.forEachIndexed { idx, (policy, label) ->
-                                    SegmentedButton(
-                                        selected = settings.originalDownloadPolicy == policy,
-                                        onClick = {
-                                            cloudViewModel.updateCacheSettings(
-                                                settings.maxOriginalCacheMb, policy, settings.streamVideosDirectly
-                                            )
-                                        },
-                                        shape = SegmentedButtonDefaults.itemShape(idx, policies.size)
-                                    ) { Text(label) }
-                                }
-                            }
-
-                            SwitchSettingRow(
-                                title = "Stream remote videos directly",
-                                subtitle = "Stream over authenticated HTTPS without waiting for full download",
-                                checked = settings.streamVideosDirectly,
-                                onCheckedChange = {
-                                    cloudViewModel.updateCacheSettings(
-                                        settings.maxOriginalCacheMb, settings.originalDownloadPolicy, it
-                                    )
-                                }
-                            )
-
-                            OutlinedButton(
-                                onClick = { cloudViewModel.clearOriginalCache() },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Clear Original Cache (${CloudSettingsViewModel.formatBytes(stats.originalCacheBytes)})")
-                            }
-                        }
-                    }
-                )
-
-                // -- 7. Synchronization ---------------------------------------
-                CloudSectionTitle("Synchronization")
-                CloudCardGroup(
-                    items = listOf {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            SwitchSettingRow(
-                                title = "Automatic background sync",
-                                subtitle = "Upload new uncompressed originals automatically",
-                                checked = settings.autoSyncEnabled,
-                                onCheckedChange = {
-                                    cloudViewModel.updateSyncSettings(
-                                        it, settings.wifiOnly, settings.requireCharging,
-                                        settings.minBatteryPercent, settings.transferConcurrency,
-                                        settings.autoRetryEnabled, settings.showStatusBadges
-                                    )
-                                }
-                            )
-                            SwitchSettingRow(
-                                title = "Wi-Fi only transfers",
-                                subtitle = "Avoid metered mobile data for background uploads",
-                                checked = settings.wifiOnly,
-                                onCheckedChange = {
-                                    cloudViewModel.updateSyncSettings(
-                                        settings.autoSyncEnabled, it, settings.requireCharging,
-                                        settings.minBatteryPercent, settings.transferConcurrency,
-                                        settings.autoRetryEnabled, settings.showStatusBadges
-                                    )
-                                }
-                            )
-                            SwitchSettingRow(
-                                title = "Sync & heavy work on charger only",
-                                subtitle = "Defer background uploads, local WebP preview generation, verification & storage cleanup until plugged in to save battery and CPU",
-                                checked = settings.syncHeavyWorkOnChargerOnly,
-                                onCheckedChange = { cloudViewModel.setSyncHeavyWorkOnChargerOnly(it) }
-                            )
-                            SwitchSettingRow(
-                                title = "Require charging (strict)",
-                                subtitle = "Block all automatic background sync unless plugged in",
-                                checked = settings.requireCharging,
-                                onCheckedChange = {
-                                    cloudViewModel.updateSyncSettings(
-                                        settings.autoSyncEnabled, settings.wifiOnly, it,
-                                        settings.minBatteryPercent, settings.transferConcurrency,
-                                        settings.autoRetryEnabled, settings.showStatusBadges
-                                    )
-                                }
-                            )
-                            SliderSettingRow(
-                                title = "Minimum battery level",
-                                valueLabel = "${settings.minBatteryPercent}%",
-                                value = settings.minBatteryPercent.toFloat(),
-                                valueRange = 10f..60f,
-                                steps = 9,
-                                onValueChangeFinished = {
-                                    cloudViewModel.updateSyncSettings(
-                                        settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging,
-                                        it.roundToInt(), settings.transferConcurrency,
-                                        settings.autoRetryEnabled, settings.showStatusBadges
-                                    )
-                                }
-                            )
-                            SliderSettingRow(
-                                title = "Parallel transfer concurrency",
-                                valueLabel = "${settings.transferConcurrency} files",
-                                value = settings.transferConcurrency.toFloat(),
-                                valueRange = 1f..4f,
-                                steps = 2,
-                                onValueChangeFinished = {
-                                    cloudViewModel.updateSyncSettings(
-                                        settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging,
-                                        settings.minBatteryPercent, it.roundToInt(),
-                                        settings.autoRetryEnabled, settings.showStatusBadges
-                                    )
-                                }
-                            )
-                            SwitchSettingRow(
-                                title = "Automatic retries on failure",
-                                subtitle = "Resume interrupted transfers with exponential backoff",
-                                checked = settings.autoRetryEnabled,
-                                onCheckedChange = {
-                                    cloudViewModel.updateSyncSettings(
-                                        settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging,
-                                        settings.minBatteryPercent, settings.transferConcurrency,
-                                        it, settings.showStatusBadges
-                                    )
-                                }
-                            )
-                            SwitchSettingRow(
-                                title = "Show subtle gallery status badges",
-                                subtitle = "Display synced, remote, cached, and pinned indicators",
-                                checked = settings.showStatusBadges,
-                                onCheckedChange = {
-                                    cloudViewModel.updateSyncSettings(
-                                        settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging,
-                                        settings.minBatteryPercent, settings.transferConcurrency,
-                                        settings.autoRetryEnabled, it
-                                    )
-                                }
-                            )
-                            SwitchSettingRow(
-                                title = "Show live sync banner in Fotos gallery",
-                                subtitle = "Display current file, progress bar, speed & estimated time left at the top of the gallery",
-                                checked = settings.showGallerySyncBanner,
-                                onCheckedChange = { cloudViewModel.setShowGallerySyncBanner(it) }
-                            )
-
-                            val tfTitle = if (settings.remoteDownloadTimeframeDays > 0) {
-                                "Full-quality download window (last ${settings.remoteDownloadTimeframeDays}d · ${stats.remoteWithinTimeframeCount} items)"
-                            } else {
-                                "Full-quality download window (All · ${stats.remoteWithinTimeframeCount} items)"
-                            }
-                            Text(
-                                text = tfTitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Previews are available for all remote photos in synced folders (loaded newest-first & on scroll). Full-resolution originals are downloaded for photos inside this window.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                val timeframes = listOf(7 to "7d", 30 to "30d", 90 to "90d", 365 to "1y", 0 to "All")
-                                timeframes.forEachIndexed { idx, (days, label) ->
-                                    SegmentedButton(
-                                        selected = settings.remoteDownloadTimeframeDays == days,
-                                        onClick = {
-                                            cloudViewModel.setRemoteDownloadTimeframeDays(days)
-                                            if (days > 0) cloudViewModel.setInitialSyncRecentDays(days)
-                                        },
-                                        shape = SegmentedButtonDefaults.itemShape(idx, timeframes.size)
-                                    ) { Text(label) }
-                                }
-                            }
-                            SwitchSettingRow(
-                                title = "Download full originals for window",
-                                subtitle = "Automatically cache full-resolution originals for photos inside the selected timeframe (up to 75% of your LRU cache cap)",
-                                checked = settings.downloadOriginalsForTimeframe,
-                                onCheckedChange = { cloudViewModel.setDownloadOriginalsForTimeframe(it) }
-                            )
-
                             OutlinedButton(
                                 onClick = {
                                     cloudViewModel.refreshDeviceAlbums()
@@ -932,53 +513,513 @@ fun CloudStorageSettingsContent(
                                     settings.selectedAlbums.isNotEmpty() -> "${settings.selectedAlbums.size} selected"
                                     else -> "All albums"
                                 }
-                                Text("Manage Synced Albums & Remote Folders ($countLabel)")
+                                Text("Synced Albums & Remote Folders ($countLabel)")
                             }
-                        }
-                    }
-                )
 
-                // -- 8. Desktop Preview & Index Export / Import ---------------
-                CloudSectionTitle("Preview Library & Index Portability")
-                CloudCardGroup(
-                    items = listOf {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Export or import a ZIP bundle containing index.json and persistent WebP previews for desktop-assisted initial processing.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val tfTitle = if (settings.remoteDownloadTimeframeDays > 0) {
+                                    "Recent full-quality window (${settings.remoteDownloadTimeframeDays}d · ${stats.remoteWithinTimeframeCount})"
+                                } else {
+                                    "Recent full-quality window (All · ${stats.remoteWithinTimeframeCount})"
+                                }
+                                Text(
+                                    text = tfTitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                CloudInfoHintButton(
+                                    title = "Recent full-quality window",
+                                    hint = "Previews are available for all remote photos in synced folders (loaded newest-first and on scroll). Full-resolution originals are cached locally for photos inside this timeframe."
+                                )
+                            }
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                val timeframes = listOf(7 to "7d", 30 to "30d", 90 to "90d", 365 to "1y", 0 to "All")
+                                timeframes.forEachIndexed { idx, (days, label) ->
+                                    SegmentedButton(
+                                        selected = settings.remoteDownloadTimeframeDays == days,
+                                        onClick = {
+                                            cloudViewModel.setRemoteDownloadTimeframeDays(days)
+                                            if (days > 0) cloudViewModel.setInitialSyncRecentDays(days)
+                                        },
+                                        shape = SegmentedButtonDefaults.itemShape(idx, timeframes.size)
+                                    ) { Text(label) }
+                                }
+                            }
+
+                            SwitchSettingRow(
+                                title = "Wi-Fi only transfers",
+                                infoHint = "Avoids metered mobile data for background uploads, preview fetches, and full-res original caching.",
+                                checked = settings.wifiOnly,
+                                onCheckedChange = {
+                                    cloudViewModel.updateSyncSettings(
+                                        settings.autoSyncEnabled, it, settings.requireCharging,
+                                        settings.minBatteryPercent, settings.transferConcurrency,
+                                        settings.autoRetryEnabled, settings.showStatusBadges
+                                    )
+                                }
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+                            SwitchSettingRow(
+                                title = "Heavy work on charger only",
+                                infoHint = "Defers bulk uploads, on-device WebP preview generation, remote verification, and automatic storage cleanup until plugged in to save battery and CPU.",
+                                checked = settings.syncHeavyWorkOnChargerOnly,
+                                onCheckedChange = { cloudViewModel.setSyncHeavyWorkOnChargerOnly(it) }
+                            )
+
+                            SwitchSettingRow(
+                                title = "Automatic space optimization",
+                                infoHint = "Frees device storage by removing local originals older than ${settings.retentionDays} days after verifying both a live remote copy and a valid local preview. Never deletes remote files.",
+                                checked = settings.autoOptimizeStorage,
+                                onCheckedChange = {
+                                    cloudViewModel.updateStorageOptimization(
+                                        it, settings.retentionDays, settings.minFreeStorageGb,
+                                        settings.photoOffloadPolicy, settings.videoOffloadPolicy
+                                    )
+                                }
+                            )
+
+                            Button(
+                                onClick = { cloudViewModel.runManualSpaceCleanup() },
+                                enabled = !progress.isRunning,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                OutlinedButton(
-                                    onClick = { exportIndexLauncher.launch("photon_cloud_index.zip") },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Export Bundle")
-                                }
-                                FilledTonalButton(
-                                    onClick = { importIndexLauncher.launch(arrayOf("application/zip", "*/*")) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Import Bundle")
-                                }
+                                Text("Free Up Space Now")
                             }
                         }
                     }
                 )
 
-                // -- 9. Recent Sync Activity & Logs ---------------------------
-                CloudActivityLogsSection(
-                    activityLogs = activityLogs,
-                    onClearLogs = { cloudViewModel.clearActivityLogs() }
+                // -- 5. Expandable Advanced Settings --------------------------
+                AdvancedSettingsHeaderCard(
+                    expanded = showAdvancedSettings,
+                    onToggle = { showAdvancedSettings = !showAdvancedSettings }
                 )
+
+                AnimatedVisibility(visible = showAdvancedSettings) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        // -- 5a. Previews (Local WebP) ------------------------
+                        CloudSectionTitle("Local WebP Previews")
+                        CloudCardGroup(
+                            items = listOf {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    if (settings.providerType.supportsServerPreviews) {
+                                        SwitchSettingRow(
+                                            title = settings.providerType.serverPreviewToggleTitle,
+                                            infoHint = settings.providerType.serverPreviewToggleSubtitle,
+                                            checked = settings.useCopypartyPreviews,
+                                            onCheckedChange = { useServer ->
+                                                cloudViewModel.updatePreviewSettings(
+                                                    settings.previewMaxDimensionPx,
+                                                    settings.previewCompressionMode,
+                                                    settings.previewTargetSizeKb,
+                                                    settings.previewFixedQuality,
+                                                    useCopypartyPreviews = useServer
+                                                )
+                                            }
+                                        )
+                                    }
+                                    SliderSettingRow(
+                                        title = "Max preview resolution",
+                                        valueLabel = "${settings.previewMaxDimensionPx} px",
+                                        value = settings.previewMaxDimensionPx.toFloat(),
+                                        valueRange = 720f..2160f,
+                                        steps = 7,
+                                        infoHint = "Maximum longest-edge dimension for locally generated persistent WebP previews.",
+                                        onValueChangeFinished = {
+                                            cloudViewModel.updatePreviewSettings(
+                                                it.roundToInt(),
+                                                settings.previewCompressionMode,
+                                                settings.previewTargetSizeKb,
+                                                settings.previewFixedQuality
+                                            )
+                                        }
+                                    )
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Compression mode", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                        Spacer(Modifier.width(4.dp))
+                                        CloudInfoHintButton(
+                                            title = "Compression mode",
+                                            hint = "Target Size aims for a consistent KB size per preview; Fixed Quality uses a constant WebP quality percentage."
+                                        )
+                                    }
+                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                        SegmentedButton(
+                                            selected = settings.previewCompressionMode == PreviewCompressionMode.TARGET_SIZE,
+                                            onClick = {
+                                                cloudViewModel.updatePreviewSettings(
+                                                    settings.previewMaxDimensionPx,
+                                                    PreviewCompressionMode.TARGET_SIZE,
+                                                    settings.previewTargetSizeKb,
+                                                    settings.previewFixedQuality
+                                                )
+                                            },
+                                            shape = SegmentedButtonDefaults.itemShape(0, 2)
+                                        ) { Text("Target Size") }
+                                        SegmentedButton(
+                                            selected = settings.previewCompressionMode == PreviewCompressionMode.FIXED_QUALITY,
+                                            onClick = {
+                                                cloudViewModel.updatePreviewSettings(
+                                                    settings.previewMaxDimensionPx,
+                                                    PreviewCompressionMode.FIXED_QUALITY,
+                                                    settings.previewTargetSizeKb,
+                                                    settings.previewFixedQuality
+                                                )
+                                            },
+                                            shape = SegmentedButtonDefaults.itemShape(1, 2)
+                                        ) { Text("Fixed Quality") }
+                                    }
+
+                                    if (settings.previewCompressionMode == PreviewCompressionMode.TARGET_SIZE) {
+                                        SliderSettingRow(
+                                            title = "Target file size",
+                                            valueLabel = "~${settings.previewTargetSizeKb} KB",
+                                            value = settings.previewTargetSizeKb.toFloat(),
+                                            valueRange = 40f..300f,
+                                            steps = 25,
+                                            onValueChangeFinished = {
+                                                cloudViewModel.updatePreviewSettings(
+                                                    settings.previewMaxDimensionPx,
+                                                    settings.previewCompressionMode,
+                                                    it.roundToInt(),
+                                                    settings.previewFixedQuality
+                                                )
+                                            }
+                                        )
+                                    } else {
+                                        SliderSettingRow(
+                                            title = "WebP quality",
+                                            valueLabel = "${settings.previewFixedQuality}%",
+                                            value = settings.previewFixedQuality.toFloat(),
+                                            valueRange = 40f..95f,
+                                            steps = 10,
+                                            onValueChangeFinished = {
+                                                cloudViewModel.updatePreviewSettings(
+                                                    settings.previewMaxDimensionPx,
+                                                    settings.previewCompressionMode,
+                                                    settings.previewTargetSizeKb,
+                                                    it.roundToInt()
+                                                )
+                                            }
+                                        )
+                                    }
+
+                                    FilledTonalButton(
+                                        onClick = { cloudViewModel.regeneratePreviews() },
+                                        enabled = !progress.isRunning,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Regenerate Local Previews")
+                                    }
+                                }
+                            }
+                        )
+
+                        // -- 5b. Storage Optimization Tuning ------------------
+                        CloudSectionTitle("Storage Optimization Tuning")
+                        CloudCardGroup(
+                            items = listOf {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    SliderSettingRow(
+                                        title = "Keep local originals for",
+                                        valueLabel = "${settings.retentionDays} days",
+                                        value = settings.retentionDays.toFloat(),
+                                        valueRange = 0f..365f,
+                                        steps = 0,
+                                        infoHint = "Local originals newer than this many days are kept on-device and never offloaded.",
+                                        onValueChangeFinished = {
+                                            cloudViewModel.updateStorageOptimization(
+                                                settings.autoOptimizeStorage, it.roundToInt(), settings.minFreeStorageGb,
+                                                settings.photoOffloadPolicy, settings.videoOffloadPolicy
+                                            )
+                                        }
+                                    )
+
+                                    SliderSettingRow(
+                                        title = "Minimum free storage target",
+                                        valueLabel = "${settings.minFreeStorageGb} GB",
+                                        value = settings.minFreeStorageGb.toFloat(),
+                                        valueRange = 1f..64f,
+                                        steps = 0,
+                                        infoHint = "Automatic space optimization activates when free device storage drops below this threshold.",
+                                        onValueChangeFinished = {
+                                            cloudViewModel.updateStorageOptimization(
+                                                settings.autoOptimizeStorage, settings.retentionDays, it.roundToInt(),
+                                                settings.photoOffloadPolicy, settings.videoOffloadPolicy
+                                            )
+                                        }
+                                    )
+
+                                    SwitchSettingRow(
+                                        title = "Auto-offload verified photos",
+                                        infoHint = "Allows removing local photo originals once synced, verified on the server, and past the retention window.",
+                                        checked = settings.photoOffloadPolicy == MediaOffloadPolicy.AUTO_OFFLOAD,
+                                        onCheckedChange = { allow ->
+                                            cloudViewModel.updateStorageOptimization(
+                                                settings.autoOptimizeStorage, settings.retentionDays, settings.minFreeStorageGb,
+                                                if (allow) MediaOffloadPolicy.AUTO_OFFLOAD else MediaOffloadPolicy.KEEP_LOCAL,
+                                                settings.videoOffloadPolicy
+                                            )
+                                        }
+                                    )
+
+                                    SwitchSettingRow(
+                                        title = "Auto-offload verified videos",
+                                        infoHint = "Allows removing local video originals once synced, verified on the server, and past the retention window.",
+                                        checked = settings.videoOffloadPolicy == MediaOffloadPolicy.AUTO_OFFLOAD,
+                                        onCheckedChange = { allow ->
+                                            cloudViewModel.updateStorageOptimization(
+                                                settings.autoOptimizeStorage, settings.retentionDays, settings.minFreeStorageGb,
+                                                settings.photoOffloadPolicy,
+                                                if (allow) MediaOffloadPolicy.AUTO_OFFLOAD else MediaOffloadPolicy.KEEP_LOCAL
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        )
+
+                        // -- 5c. Original Cache & Playback --------------------
+                        CloudSectionTitle("Original Cache & Playback")
+                        CloudCardGroup(
+                            items = listOf {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    SliderSettingRow(
+                                        title = "Max original LRU cache",
+                                        valueLabel = if (settings.maxOriginalCacheMb >= 1024) {
+                                            "%.1f GB".format(settings.maxOriginalCacheMb / 1024.0)
+                                        } else "${settings.maxOriginalCacheMb} MB",
+                                        value = settings.maxOriginalCacheMb.toFloat(),
+                                        valueRange = 256f..8192f,
+                                        steps = 0,
+                                        infoHint = "Maximum disk budget for temporary cached full-resolution originals. Persistent previews and pinned items are never evicted.",
+                                        onValueChangeFinished = {
+                                            cloudViewModel.updateCacheSettings(
+                                                it.roundToInt(), settings.originalDownloadPolicy, settings.streamVideosDirectly
+                                            )
+                                        }
+                                    )
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Auto-download when viewing", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                        Spacer(Modifier.width(4.dp))
+                                        CloudInfoHintButton(
+                                            title = "Auto-download when viewing",
+                                            hint = "Controls whether opening a remote-only photo automatically fetches the full-resolution original into the LRU cache."
+                                        )
+                                    }
+                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                        val policies = listOf(
+                                            OriginalDownloadPolicy.ALWAYS to "Always",
+                                            OriginalDownloadPolicy.WIFI_ONLY to "Wi-Fi",
+                                            OriginalDownloadPolicy.MANUAL to "Manual"
+                                        )
+                                        policies.forEachIndexed { idx, (policy, label) ->
+                                            SegmentedButton(
+                                                selected = settings.originalDownloadPolicy == policy,
+                                                onClick = {
+                                                    cloudViewModel.updateCacheSettings(
+                                                        settings.maxOriginalCacheMb, policy, settings.streamVideosDirectly
+                                                    )
+                                                },
+                                                shape = SegmentedButtonDefaults.itemShape(idx, policies.size)
+                                            ) { Text(label) }
+                                        }
+                                    }
+
+                                    SwitchSettingRow(
+                                        title = "Download full originals for window",
+                                        infoHint = "Automatically pre-caches full-resolution originals for photos inside your selected timeframe (capped at 75% of the LRU cache).",
+                                        checked = settings.downloadOriginalsForTimeframe,
+                                        onCheckedChange = { cloudViewModel.setDownloadOriginalsForTimeframe(it) }
+                                    )
+
+                                    SwitchSettingRow(
+                                        title = "Stream remote videos directly",
+                                        infoHint = "Plays remote videos over authenticated HTTPS without waiting for the entire file to download first.",
+                                        checked = settings.streamVideosDirectly,
+                                        onCheckedChange = {
+                                            cloudViewModel.updateCacheSettings(
+                                                settings.maxOriginalCacheMb, settings.originalDownloadPolicy, it
+                                            )
+                                        }
+                                    )
+
+                                    OutlinedButton(
+                                        onClick = { cloudViewModel.clearOriginalCache() },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Clear Original Cache (${CloudSettingsViewModel.formatBytes(stats.originalCacheBytes)})")
+                                    }
+                                }
+                            }
+                        )
+
+                        // -- 5d. Background Sync & UI Tuning ------------------
+                        CloudSectionTitle("Background Sync & UI")
+                        CloudCardGroup(
+                            items = listOf {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    SwitchSettingRow(
+                                        title = "Automatic background sync",
+                                        infoHint = "Periodically uploads new uncompressed originals in the background via WorkManager.",
+                                        checked = settings.autoSyncEnabled,
+                                        onCheckedChange = {
+                                            cloudViewModel.updateSyncSettings(
+                                                it, settings.wifiOnly, settings.requireCharging,
+                                                settings.minBatteryPercent, settings.transferConcurrency,
+                                                settings.autoRetryEnabled, settings.showStatusBadges
+                                            )
+                                        }
+                                    )
+                                    SwitchSettingRow(
+                                        title = "Require charging (strict)",
+                                        infoHint = "Blocks all automatic background sync jobs completely unless the device is plugged in.",
+                                        checked = settings.requireCharging,
+                                        onCheckedChange = {
+                                            cloudViewModel.updateSyncSettings(
+                                                settings.autoSyncEnabled, settings.wifiOnly, it,
+                                                settings.minBatteryPercent, settings.transferConcurrency,
+                                                settings.autoRetryEnabled, settings.showStatusBadges
+                                            )
+                                        }
+                                    )
+                                    SliderSettingRow(
+                                        title = "Minimum battery level",
+                                        valueLabel = "${settings.minBatteryPercent}%",
+                                        value = settings.minBatteryPercent.toFloat(),
+                                        valueRange = 10f..60f,
+                                        steps = 9,
+                                        infoHint = "Background sync pauses if battery falls below this level while unplugged.",
+                                        onValueChangeFinished = {
+                                            cloudViewModel.updateSyncSettings(
+                                                settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging,
+                                                it.roundToInt(), settings.transferConcurrency,
+                                                settings.autoRetryEnabled, settings.showStatusBadges
+                                            )
+                                        }
+                                    )
+                                    SliderSettingRow(
+                                        title = "Parallel transfer concurrency",
+                                        valueLabel = "${settings.transferConcurrency} files",
+                                        value = settings.transferConcurrency.toFloat(),
+                                        valueRange = 1f..4f,
+                                        steps = 2,
+                                        infoHint = "Number of concurrent uploads or preview downloads. Lower values use less CPU and battery.",
+                                        onValueChangeFinished = {
+                                            cloudViewModel.updateSyncSettings(
+                                                settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging,
+                                                settings.minBatteryPercent, it.roundToInt(),
+                                                settings.autoRetryEnabled, settings.showStatusBadges
+                                            )
+                                        }
+                                    )
+                                    SwitchSettingRow(
+                                        title = "Automatic retries on failure",
+                                        infoHint = "Resumes interrupted transfers automatically with exponential backoff.",
+                                        checked = settings.autoRetryEnabled,
+                                        onCheckedChange = {
+                                            cloudViewModel.updateSyncSettings(
+                                                settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging,
+                                                settings.minBatteryPercent, settings.transferConcurrency,
+                                                it, settings.showStatusBadges
+                                            )
+                                        }
+                                    )
+                                    SwitchSettingRow(
+                                        title = "Show gallery status badges",
+                                        infoHint = "Shows subtle synced, remote, cached, and pinned icons on grid thumbnails.",
+                                        checked = settings.showStatusBadges,
+                                        onCheckedChange = {
+                                            cloudViewModel.updateSyncSettings(
+                                                settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging,
+                                                settings.minBatteryPercent, settings.transferConcurrency,
+                                                settings.autoRetryEnabled, it
+                                            )
+                                        }
+                                    )
+                                    SwitchSettingRow(
+                                        title = "Show live sync banner",
+                                        infoHint = "Displays active sync progress, speed, and ETA at the top of the gallery.",
+                                        checked = settings.showGallerySyncBanner,
+                                        onCheckedChange = { cloudViewModel.setShowGallerySyncBanner(it) }
+                                    )
+                                }
+                            }
+                        )
+
+                        // -- 5e. Desktop Preview & Index Export / Import ------
+                        CloudSectionTitle("Index Portability")
+                        CloudCardGroup(
+                            items = listOf {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "Preview & index ZIP bundle",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        CloudInfoHintButton(
+                                            title = "Preview & index ZIP bundle",
+                                            hint = "Export or import a ZIP containing index.json and persistent WebP previews for desktop-assisted initial processing or moving between devices."
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { exportIndexLauncher.launch("photon_cloud_index.zip") },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Export Bundle")
+                                        }
+                                        FilledTonalButton(
+                                            onClick = { importIndexLauncher.launch(arrayOf("application/zip", "*/*")) },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Import Bundle")
+                                        }
+                                    }
+                                }
+                            }
+                        )
+
+                        // -- 5f. Recent Sync Activity & Logs ------------------
+                        CloudActivityLogsSection(
+                            activityLogs = activityLogs,
+                            onClearLogs = { cloudViewModel.clearActivityLogs() }
+                        )
+                    }
+                }
             }
         }
 
