@@ -15,10 +15,10 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.inferno.gallery.R
 import com.inferno.gallery.data.MediaUriUtils
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object ShareUtils {
 
@@ -108,9 +108,13 @@ object ShareUtils {
 
     private fun extensionForMimeType(mimeType: String): String = when {
         mimeType.contains("png", true) -> "png"
+
         mimeType.contains("webp", true) -> "webp"
+
         mimeType.contains("heic", true) || mimeType.contains("heif", true) -> "heic"
+
         mimeType.contains("gif", true) -> "gif"
+
         mimeType.startsWith("video/", true) -> when {
             mimeType.contains("mp4", true) -> "mp4"
             mimeType.contains("3gp", true) -> "3gp"
@@ -118,6 +122,7 @@ object ShareUtils {
             mimeType.contains("quicktime", true) -> "mov"
             else -> "mp4"
         }
+
         else -> "jpg"
     }
 

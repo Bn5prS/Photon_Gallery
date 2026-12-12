@@ -8,13 +8,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -108,9 +105,9 @@ fun isLanguageSelected(currentTag: String, langTag: String): Boolean {
         return currentZh != null && currentZh == targetZh
     }
     return currentTag.equals(langTag, ignoreCase = true) ||
-            currentTag.startsWith("$langTag-", ignoreCase = true) ||
-            langTag.startsWith("$currentTag-", ignoreCase = true) ||
-            currentTag.replace('-', '_').equals(langTag.replace('-', '_'), ignoreCase = true)
+        currentTag.startsWith("$langTag-", ignoreCase = true) ||
+        langTag.startsWith("$currentTag-", ignoreCase = true) ||
+        currentTag.replace('-', '_').equals(langTag.replace('-', '_'), ignoreCase = true)
 }
 
 fun setAppLanguage(context: Context, languageTag: String) {
@@ -378,4 +375,3 @@ fun LanguageSelectionDialog(
         }
     )
 }
-

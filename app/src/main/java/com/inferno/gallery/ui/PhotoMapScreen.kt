@@ -1,54 +1,104 @@
 package com.inferno.gallery.ui
 
-import androidx.compose.material3.FilledTonalIconButton
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import android.net.Uri
-import androidx.compose.animation.core.*
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import kotlinx.coroutines.delay
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.BitmapImage
 import coil3.DrawableImage
-import coil3.compose.AsyncImage
-import coil3.request.*
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import coil3.size.Precision
+import com.inferno.gallery.R
+import com.inferno.gallery.ui.components.PhotonAsyncImage
 import com.inferno.gallery.ui.theme.ShapeEdgeTop
+import com.inferno.gallery.ui.theme.ShapeFull
+import com.inferno.gallery.ui.theme.TimelineDateHeaderStyle
+import com.inferno.gallery.ui.utils.ResponsiveLayoutHelper
 import com.inferno.gallery.ui.utils.haptickClickable
+import com.inferno.gallery.ui.utils.rememberScreenWidthDp
+import java.io.File
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.osmdroid.config.Configuration
@@ -57,12 +107,6 @@ import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
-import kotlin.math.*
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
-import com.inferno.gallery.R
-import androidx.compose.ui.graphics.vector.ImageVector
-
 
 // ── Data Classes ──
 
@@ -79,13 +123,13 @@ private fun formatGroupHeader(
     yesterdayLabel: String = "Yesterday"
 ): String {
     val timeMs = dateAddedSeconds * 1000L
-    val itemDate = java.time.Instant.ofEpochMilli(timeMs)
-        .atZone(java.time.ZoneId.systemDefault())
+    val itemDate = Instant.ofEpochMilli(timeMs)
+        .atZone(ZoneId.systemDefault())
         .toLocalDate()
 
-    val today = java.time.LocalDate.now()
+    val today = LocalDate.now()
     val yesterday = today.minusDays(1)
-    val formatter = java.time.format.DateTimeFormatter.ofPattern("MMMM d, yyyy", java.util.Locale.getDefault())
+    val formatter = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.getDefault())
 
     return when (itemDate) {
         today -> todayLabel
@@ -117,13 +161,13 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
             return bmp
         }
     }
-    
+
     val bitmap = if (drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) {
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     } else {
         Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, Bitmap.Config.ARGB_8888)
     }
-    
+
     val canvas = Canvas(bitmap)
     drawable.setBounds(0, 0, canvas.width, canvas.height)
     drawable.draw(canvas)
@@ -140,7 +184,7 @@ fun PhotoMapScreen(
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val gpsScanState by galleryViewModel.gpsScanState.collectAsState()
     val geotaggedMedia by galleryViewModel.geotaggedMedia.collectAsState()
@@ -149,7 +193,7 @@ fun PhotoMapScreen(
     LaunchedEffect(Unit) {
         Configuration.getInstance().userAgentValue = context.packageName
         Configuration.getInstance().osmdroidBasePath = context.cacheDir
-        Configuration.getInstance().osmdroidTileCache = java.io.File(context.cacheDir, "osmdroid")
+        Configuration.getInstance().osmdroidTileCache = File(context.cacheDir, "osmdroid")
         // Load existing geotagged media first, then scan for new GPS data
         galleryViewModel.loadGeotaggedMedia()
         galleryViewModel.scanGpsMetadata()
@@ -163,7 +207,7 @@ fun PhotoMapScreen(
         clusterPhotos(geotaggedMedia, clusterRadiusDeg = 0.01) // ~1km radius
     }
 
-    val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+    val numberFormat = remember { NumberFormat.getIntegerInstance() }
     val surfaceLowColor = MaterialTheme.colorScheme.surfaceContainerLow
     val surfaceLowArgb = surfaceLowColor.toArgb()
     val onSurfaceArgb = MaterialTheme.colorScheme.onSurface.toArgb()
@@ -219,8 +263,8 @@ fun PhotoMapScreen(
                     val q = searchQuery.lowercase()
                     media = media.filter { item ->
                         item.name.lowercase().contains(q) ||
-                        (placeNameByMediaId[item.id.toLong()]?.lowercase()?.contains(q) == true) ||
-                        formatGroupHeader(item.dateAdded).lowercase().contains(q)
+                            (placeNameByMediaId[item.id.toLong()]?.lowercase()?.contains(q) == true) ||
+                            formatGroupHeader(item.dateAdded).lowercase().contains(q)
                     }
                 }
                 media
@@ -458,7 +502,7 @@ fun PhotoMapScreen(
             }
 
             // Search back handler
-            androidx.activity.compose.BackHandler(enabled = isSearchActive) {
+            BackHandler(enabled = isSearchActive) {
                 searchQuery = ""
                 isSearchActive = false
             }
@@ -483,7 +527,7 @@ fun PhotoMapScreen(
                             modifier = Modifier
                                 .width(36.dp)
                                 .height(4.dp)
-                                .clip(com.inferno.gallery.ui.theme.ShapeFull)
+                                .clip(ShapeFull)
                                 .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                         )
                     }
@@ -513,7 +557,7 @@ fun PhotoMapScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(end = 12.dp)
                         )
                         Text(
@@ -528,7 +572,7 @@ fun PhotoMapScreen(
 
                     // Tonal place filter chips
                     if (placesClusters.isNotEmpty()) {
-                        androidx.compose.foundation.lazy.LazyRow(
+                        LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             modifier = Modifier.padding(bottom = 12.dp)
@@ -537,7 +581,7 @@ fun PhotoMapScreen(
                                 val isAll = selectedPlace == null
                                 Surface(
                                     onClick = { selectedPlace = null },
-                                    shape = com.inferno.gallery.ui.theme.ShapeFull,
+                                    shape = ShapeFull,
                                     color = if (isAll) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = if (isAll) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                 ) {
@@ -559,7 +603,7 @@ fun PhotoMapScreen(
                                         onClick = {
                                             selectedPlace = if (isPicked) null else place.bucketName
                                         },
-                                        shape = com.inferno.gallery.ui.theme.ShapeFull,
+                                        shape = ShapeFull,
                                         color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = if (isPicked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                     ) {
@@ -578,8 +622,8 @@ fun PhotoMapScreen(
                     }
 
                     // Edge-to-edge 2dp photo grid matching main Photos timeline
-                    val mapScreenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
-                    val mapCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(4, mapScreenWidthDp)
+                    val mapScreenWidthDp = rememberScreenWidthDp()
+                    val mapCols = ResponsiveLayoutHelper.adaptiveMediaGridColumns(4, mapScreenWidthDp)
                     val mapSpacing = if (mapScreenWidthDp >= 600) 5.dp else 2.dp
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(mapCols),
@@ -615,7 +659,7 @@ fun PhotoMapScreen(
                                     ) {
                                         Text(
                                             text = listItem.title,
-                                            style = com.inferno.gallery.ui.theme.TimelineDateHeaderStyle,
+                                            style = TimelineDateHeaderStyle,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         val firstItemInGroup = groupedMedia.getOrNull(index + 1)
@@ -641,6 +685,7 @@ fun PhotoMapScreen(
                                         }
                                     }
                                 }
+
                                 is GalleryListItem.Item -> {
                                     val item = listItem.galleryItem
                                     val isHighlighted = item.id == focusedItemFromMarker?.id
@@ -661,16 +706,13 @@ fun PhotoMapScreen(
                                                 onPhotoClick(item.id, "geotagged", null)
                                             }
                                     ) {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(item.resolvedUri)
-                                                .size(256)
-                                                .memoryCachePolicy(CachePolicy.ENABLED)
-                                                .crossfade(true)
-                                                .build(),
+                                        PhotonAsyncImage(
+                                            data = item.resolvedUri,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
+                                            modifier = Modifier.fillMaxSize(),
+                                            size = 256,
+                                            crossfade = true,
                                         )
                                     }
                                 }
@@ -837,7 +879,7 @@ fun PhotoMapScreen(
                         // Search pill
                         Surface(
                             onClick = { isSearchActive = true },
-                            shape = com.inferno.gallery.ui.theme.ShapeFull,
+                            shape = ShapeFull,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = chipBorder,
                             modifier = Modifier
@@ -858,7 +900,7 @@ fun PhotoMapScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 if (isSearchActive) {
-                                    androidx.compose.foundation.text.BasicTextField(
+                                    BasicTextField(
                                         value = searchQuery,
                                         onValueChange = { searchQuery = it },
                                         textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -886,7 +928,7 @@ fun PhotoMapScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -895,7 +937,7 @@ fun PhotoMapScreen(
                         // Map style toggle pill moved cleanly to top-right
                         Surface(
                             onClick = { mapStyle = (mapStyle + 1) % 3 },
-                            shape = com.inferno.gallery.ui.theme.ShapeFull,
+                            shape = ShapeFull,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             contentColor = MaterialTheme.colorScheme.primary,
                             border = chipBorder,
@@ -971,16 +1013,13 @@ fun PhotoMapScreen(
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier.size(44.dp)
                                         ) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(context)
-                                                    .data(previewItem.resolvedUri)
-                                                    .size(128)
-                                                    .memoryCachePolicy(CachePolicy.ENABLED)
-                                                    .crossfade(true)
-                                                    .build(),
+                                            PhotonAsyncImage(
+                                                data = previewItem.resolvedUri,
                                                 contentDescription = null,
                                                 contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
+                                                modifier = Modifier.fillMaxSize(),
+                                                size = 128,
+                                                crossfade = true,
                                             )
                                         }
                                         Spacer(Modifier.width(10.dp))
@@ -990,7 +1029,7 @@ fun PhotoMapScreen(
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
-                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1008,7 +1047,7 @@ fun PhotoMapScreen(
                                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
-                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 } else {
                                                     Text(
@@ -1016,7 +1055,7 @@ fun PhotoMapScreen(
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
-                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                             }

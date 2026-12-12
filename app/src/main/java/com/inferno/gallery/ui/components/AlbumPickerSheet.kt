@@ -1,7 +1,5 @@
 package com.inferno.gallery.ui.components
 
-import androidx.compose.ui.res.stringResource
-
 import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -27,8 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,18 +37,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.AlbumBucket
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
-
 import com.inferno.gallery.ui.theme.ShapeEdgeTop
 import com.inferno.gallery.ui.theme.ShapeMedium
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -258,7 +255,7 @@ fun AlbumPickerSheet(
                         },
                         title = stringResource(R.string.dialog_create_folder_title),
                         subtitle = currentBrowsingDirectory.name,
-                        icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_ms_create_new_folder),
+                        icon = ImageVector.vectorResource(R.drawable.ic_ms_create_new_folder),
                         confirmText = stringResource(R.string.action_create),
                         isConfirmEnabled = newFolderName.isNotBlank(),
                         onConfirm = {
@@ -279,8 +276,8 @@ fun AlbumPickerSheet(
                                 onValueChange = { newFolderName = it },
                                 label = { Text(stringResource(R.string.dialog_folder_name_label)) },
                                 singleLine = true,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     focusedBorderColor = MaterialTheme.colorScheme.primary,

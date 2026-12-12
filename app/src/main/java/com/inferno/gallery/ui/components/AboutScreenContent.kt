@@ -1,8 +1,5 @@
 package com.inferno.gallery.ui.components
 
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,7 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,12 +43,7 @@ import com.inferno.gallery.R
 import com.inferno.gallery.ui.ClickableSettingItem
 import com.inferno.gallery.ui.SettingsGroupCard
 import com.inferno.gallery.ui.SwitchSettingItem
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeMedium
-import com.inferno.gallery.ui.theme.ShapeSmall
-import com.inferno.gallery.ui.theme.photonColors
 import com.inferno.gallery.ui.utils.tick
 import com.inferno.gallery.update.UpdateState
 
@@ -98,7 +88,6 @@ fun AboutScreenContent(
             .padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 1. Hero Brand Presentation (Editorial Surface Tray) ─────────────
         AboutSurfaceTray(
             modifier = Modifier.padding(horizontal = 16.dp)
         ) {
@@ -158,7 +147,6 @@ fun AboutScreenContent(
             }
         }
 
-        // ── 2. Developer Spotlight (2-Segment Surface Tray) ─────────
         AboutSurfaceTray(
             modifier = Modifier.padding(horizontal = 16.dp)
         ) {
@@ -330,7 +318,6 @@ fun AboutScreenContent(
             }
         }
 
-        // ── 3. Updates & Delivery (Sheet Design Segmented Group Card) ───────
         SettingsGroupCard(
             title = stringResource(R.string.about_updates_delivery),
             items = listOf<@Composable () -> Unit>(
@@ -375,7 +362,6 @@ fun AboutScreenContent(
             )
         )
 
-        // ── 4. Project & Community (Sheet Design Segmented Group Card) ──────
         SettingsGroupCard(
             title = stringResource(R.string.about_project_opensource),
             items = listOf<@Composable () -> Unit>(
@@ -426,7 +412,6 @@ fun AboutScreenContent(
             )
         )
 
-        // ── 5. Clean Brand Footer ──────────────────────────────────────────
         Column(
             modifier = Modifier
                 .fillMaxWidth()

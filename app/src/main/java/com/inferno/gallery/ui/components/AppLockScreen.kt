@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.inferno.gallery.ui.components
 
@@ -9,8 +9,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -27,10 +25,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -70,10 +69,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.inferno.gallery.R
 import com.inferno.gallery.data.AppLockAuthManager
-import com.inferno.gallery.ui.theme.ExpressiveShapes
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeLargeIncreased
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -282,6 +279,7 @@ fun AppLockPinFlowDialog(
         mutableStateOf(
             when (mode) {
                 AppLockDialogMode.SETUP -> AppLockPinStage.ENTER_NEW_PIN
+
                 AppLockDialogMode.CHANGE_PIN,
                 AppLockDialogMode.VERIFY_TO_DISABLE,
                 AppLockDialogMode.VERIFY_TO_ENABLE_BIOMETRIC,
@@ -323,11 +321,13 @@ fun AppLockPinFlowDialog(
             AppLockDialogMode.VERIFY_TO_DISABLE_BIOMETRIC -> stringResource(R.string.applock_disable_bio_title)
             else -> stringResource(R.string.applock_verify_current_title)
         }
+
         AppLockPinStage.ENTER_NEW_PIN -> if (mode == AppLockDialogMode.CHANGE_PIN) {
             stringResource(R.string.applock_enter_new_title)
         } else {
             stringResource(R.string.applock_create_title)
         }
+
         AppLockPinStage.CONFIRM_NEW_PIN -> stringResource(R.string.applock_confirm_pin_title)
     }
 

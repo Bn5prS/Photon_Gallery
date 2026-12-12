@@ -160,7 +160,6 @@ fun AlbumShapePickerSheet(
 
             Spacer(modifier = Modifier.height(SpacingTokens.M))
 
-            // ── Live Interactive Preview ──
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -238,7 +237,6 @@ fun AlbumShapePickerSheet(
 
             Spacer(modifier = Modifier.height(SpacingTokens.L))
 
-            // ── Material 3 Expressive Shapes Catalog Grid ──
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 modifier = Modifier
@@ -328,7 +326,6 @@ fun AlbumShapePickerSheet(
 
             Spacer(modifier = Modifier.height(SpacingTokens.M))
 
-            // ── Bottom Action Controls ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(SpacingTokens.M),

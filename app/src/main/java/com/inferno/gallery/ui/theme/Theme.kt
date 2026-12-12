@@ -2,7 +2,6 @@
 
 package com.inferno.gallery.ui.theme
 
-import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -11,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -25,13 +25,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import kotlinx.coroutines.delay
 
-// ─────────────────────────────────────────────────────────────────────────────
 //  PhotonGalleryTheme — Flagship M3 Expressive Theme Engine for Photon Gallery
 //
 //  • Dynamic 13-tone tonal palette generation via material-kolor with PaletteStyle.TonalSpot.
@@ -46,13 +47,12 @@ import kotlinx.coroutines.delay
 //  • AMOLED dark mode: pure Color.Black canvas while surfaceContainer & surfaceContainerHigh
 //    retain distinct tinted dark tones so cards stand out cleanly above OLED pitch black.
 //  • Fully memoized typography, photon colors, and harmonized colors for zero frame drops.
-// ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun PhotonGalleryTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-    colorPresetName: String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "dynamic" else "default_blue",
+    dynamicColor: Boolean = true,
+    colorPresetName: String = "dynamic",
     paletteStyleName: String = "TonalSpot",
     appSeedColor: Int = -1,
     useAmoledBlack: Boolean = true,
@@ -67,8 +67,6 @@ fun PhotonGalleryTheme(
     // Memoize the target color scheme to prevent re-querying system resources on arbitrary recompositions
     val targetColorScheme: ColorScheme = remember(darkTheme, dynamicColor, colorPresetName, paletteStyleName, appSeedColor, useAmoledBlack, context) {
         val useDynamic = (dynamicColor || colorPresetName == "dynamic") &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (colorPresetName == "dynamic" || dynamicColor) &&
             (colorPresetName != "custom")
 
         val baseScheme: ColorScheme = if (useDynamic) {
@@ -167,16 +165,16 @@ fun PhotonGalleryTheme(
         appTypography(useSystemFont = useSystemFont, isDark = darkTheme)
     }
 
-    val currentDensity = androidx.compose.ui.platform.LocalDensity.current
+    val currentDensity = LocalDensity.current
     val scaledDensity = remember(currentDensity.density, currentDensity.fontScale, fontScale) {
-        androidx.compose.ui.unit.Density(
+        Density(
             density = currentDensity.density,
             fontScale = currentDensity.fontScale * fontScale
         )
     }
 
     CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalDensity provides scaledDensity
+        LocalDensity provides scaledDensity
     ) {
         MaterialExpressiveTheme(
             colorScheme = resolvedScheme,
@@ -242,7 +240,7 @@ private fun animateColorScheme(
 fun PhotonStudioTheme(
     content: @Composable () -> Unit
 ) {
-    val currentScheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val currentScheme = MaterialTheme.colorScheme
     val studioScheme = remember(currentScheme) {
         // Ensure primary accents are dark-theme friendly (high luminance on dark surfaces)
         val isCurrentlyLight = currentScheme.background.luminance() > 0.5f
@@ -315,8 +313,8 @@ fun PhotonStudioTheme(
     MaterialExpressiveTheme(
         colorScheme = studioScheme,
         shapes = AppShapes,
-        typography = androidx.compose.material3.MaterialTheme.typography,
-        motionScheme = androidx.compose.material3.MaterialTheme.motionScheme,
+        typography = MaterialTheme.typography,
+        motionScheme = MaterialTheme.motionScheme,
     ) {
         val harmonized = harmonizedColors()
         CompositionLocalProvider(

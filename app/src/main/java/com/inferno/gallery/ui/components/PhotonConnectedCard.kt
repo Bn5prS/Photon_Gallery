@@ -80,21 +80,25 @@ object PhotonConnectedCardDefaults {
             index != null && count != null -> {
                 when {
                     count <= 1 -> RoundedCornerShape(outerCornerRadius)
+
                     index == 0 -> RoundedCornerShape(
                         topStart = outerCornerRadius,
                         topEnd = outerCornerRadius,
                         bottomStart = innerCornerRadius,
                         bottomEnd = innerCornerRadius
                     )
+
                     index == count - 1 -> RoundedCornerShape(
                         topStart = innerCornerRadius,
                         topEnd = innerCornerRadius,
                         bottomStart = outerCornerRadius,
                         bottomEnd = outerCornerRadius
                     )
+
                     else -> RoundedCornerShape(innerCornerRadius)
                 }
             }
+
             else -> RoundedCornerShape(standaloneCornerRadius)
         }
     }
@@ -168,6 +172,36 @@ fun <T> PhotonConnectedCardGroup(
     }
 }
 
+private fun connectedCardCornerRadii(index: Int, count: Int) = when {
+    count <= 1 -> listOf(
+        PhotonConnectedCardDefaults.OuterCornerRadius,
+        PhotonConnectedCardDefaults.OuterCornerRadius,
+        PhotonConnectedCardDefaults.OuterCornerRadius,
+        PhotonConnectedCardDefaults.OuterCornerRadius
+    )
+
+    index == 0 -> listOf(
+        PhotonConnectedCardDefaults.OuterCornerRadius,
+        PhotonConnectedCardDefaults.OuterCornerRadius,
+        PhotonConnectedCardDefaults.InnerCornerRadius,
+        PhotonConnectedCardDefaults.InnerCornerRadius
+    )
+
+    index == count - 1 -> listOf(
+        PhotonConnectedCardDefaults.InnerCornerRadius,
+        PhotonConnectedCardDefaults.InnerCornerRadius,
+        PhotonConnectedCardDefaults.OuterCornerRadius,
+        PhotonConnectedCardDefaults.OuterCornerRadius
+    )
+
+    else -> listOf(
+        PhotonConnectedCardDefaults.InnerCornerRadius,
+        PhotonConnectedCardDefaults.InnerCornerRadius,
+        PhotonConnectedCardDefaults.InnerCornerRadius,
+        PhotonConnectedCardDefaults.InnerCornerRadius
+    )
+}
+
 /**
  * Photon Gallery Connected Card Item with real-time interactive spring press morphing.
  *
@@ -226,32 +260,7 @@ fun PhotonConnectedCardItem(
                 )
             }
         } else if (index != null && count != null) {
-            when {
-                count <= 1 -> listOf(
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius
-                )
-                index == 0 -> listOf(
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius
-                )
-                index == count - 1 -> listOf(
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius
-                )
-                else -> listOf(
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius
-                )
-            }
+            connectedCardCornerRadii(index, count)
         } else {
             listOf(
                 PhotonConnectedCardDefaults.StandaloneCornerRadius,
@@ -379,32 +388,7 @@ fun PhotonConnectedCardWrapper(
 ) {
     val density = LocalDensity.current
     val (baseTopStart, baseTopEnd, baseBottomEnd, baseBottomStart) = remember(index, count, density) {
-        when {
-            count <= 1 -> listOf(
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius
-            )
-            index == 0 -> listOf(
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius
-            )
-            index == count - 1 -> listOf(
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius
-            )
-            else -> listOf(
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius
-            )
-        }
+        connectedCardCornerRadii(index, count)
     }
 
     var isPressed by remember { mutableStateOf(false) }
@@ -452,4 +436,3 @@ fun PhotonConnectedCardWrapper(
         content()
     }
 }
-

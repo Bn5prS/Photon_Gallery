@@ -8,9 +8,9 @@ import android.os.Build
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.inferno.gallery.R
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Copies an image [Uri] into the system clipboard as a FileProvider content URI

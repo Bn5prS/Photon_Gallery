@@ -2,16 +2,15 @@ package com.inferno.gallery.ui.utils
 
 import android.content.ContentValues
 import android.content.Context
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.inferno.gallery.ui.GalleryItem
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object ExifStripperHelper {
 
@@ -74,7 +73,7 @@ object ExifStripperHelper {
         return if (clean.contains(".")) {
             val baseName = clean.substringBeforeLast(".")
             val ext = clean.substringAfterLast(".")
-            "${baseName}_no_exif.${ext}"
+            "${baseName}_no_exif.$ext"
         } else {
             "${clean}_no_exif.jpg"
         }
@@ -251,4 +250,3 @@ object ExifStripperHelper {
         return Environment.DIRECTORY_PICTURES + "/Photon"
     }
 }
-

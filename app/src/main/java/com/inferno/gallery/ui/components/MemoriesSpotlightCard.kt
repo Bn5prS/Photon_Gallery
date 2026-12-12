@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,7 +56,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -73,9 +71,10 @@ import com.inferno.gallery.data.MemoryDayGroup
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.SpacingTokens
+import com.inferno.gallery.ui.utils.isWideScreen
 import com.inferno.gallery.ui.utils.pressScale
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * Material 3 Memories Spotlight supporting two clean layout styles:
@@ -125,6 +124,7 @@ internal fun computeStoriesIndicatorIndex(
     val ratio = (currentScrollPx.toFloat() / maxScrollPx.toFloat()).coerceIn(0f, 1f)
     return (ratio * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
 }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MemoriesSpotlightCard(
@@ -143,8 +143,10 @@ fun MemoriesSpotlightCard(
     AnimatedContent(
         targetState = isDismissed,
         transitionSpec = {
-            (fadeIn(animationSpec = MotionTokens.fastEffectsSpec()) +
-                scaleIn(animationSpec = MotionTokens.gentleSpring(), initialScale = 0.96f))
+            (
+                fadeIn(animationSpec = MotionTokens.fastEffectsSpec()) +
+                    scaleIn(animationSpec = MotionTokens.gentleSpring(), initialScale = 0.96f)
+                )
                 .togetherWith(
                     fadeOut(animationSpec = MotionTokens.fastEffectsSpec()) +
                         scaleOut(animationSpec = MotionTokens.gentleSpring(), targetScale = 0.96f)
@@ -180,6 +182,7 @@ fun MemoriesSpotlightCard(
                             onOpenMemory = onOpenMemory
                         )
                     }
+
                     MemoriesCarouselStyle.SPOTLIGHT -> {
                         MultiBrowsePeekContent(
                             memoryGroups = memoryGroups,
@@ -277,9 +280,7 @@ fun MemoriesSpotlightCard(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // 1. STYLE: Portrait Story Reels (Snapped LazyRow of tall portrait cards + centered text + indicators)
-// ─────────────────────────────────────────────────────────────────────────────
 @Composable
 private fun CompactStoryReelsContent(
     memoryGroups: List<MemoryDayGroup>,
@@ -393,9 +394,7 @@ private fun CompactMemoryReelCard(
     )
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // 2. STYLE: Multi-Browse Peek Deck (Spotlight with soft atmospheric fade)
-// ─────────────────────────────────────────────────────────────────────────────
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MultiBrowsePeekContent(
@@ -406,7 +405,7 @@ private fun MultiBrowsePeekContent(
     val haptic = LocalHapticFeedback.current
     val pagerState = rememberPagerState(pageCount = { memoryGroups.size })
     val coroutineScope = rememberCoroutineScope()
-    val wideScreen = com.inferno.gallery.ui.utils.isWideScreen()
+    val wideScreen = isWideScreen()
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -613,18 +612,24 @@ internal fun localizedMemoryTitle(group: MemoryDayGroup): String = when {
         group.key == "memory_recent_highlights" ||
         group.key == "memory_fallback_recent_general" ->
         stringResource(R.string.memories_recent_highlights)
+
     group.key.startsWith("memory_anniversary_") && group.isExactDay ->
         if (group.yearsAgo == 1) stringResource(R.string.memories_1_year_ago_today)
         else stringResource(R.string.memories_years_ago_today, group.yearsAgo)
+
     group.key.startsWith("memory_anniversary_") ->
         if (group.yearsAgo == 1) stringResource(R.string.memories_1_year_ago_week)
         else stringResource(R.string.memories_years_ago_week, group.yearsAgo)
+
     group.title.endsWith(" Last Year") ->
         stringResource(R.string.memories_month_last_year, group.title.removeSuffix(" Last Year"))
+
     group.title.startsWith("Flashback: ") ->
         stringResource(R.string.memories_flashback, group.title.removePrefix("Flashback: "))
+
     group.title.startsWith("Moments from ") ->
         stringResource(R.string.memories_moments_from, group.title.removePrefix("Moments from "))
+
     else -> group.title
 }
 
@@ -633,5 +638,6 @@ internal fun localizedMemoryDate(group: MemoryDayGroup): String = when {
     group.key.startsWith("memory_month_") ->
         if (group.yearsAgo == 1) stringResource(R.string.memories_1_year_ago)
         else stringResource(R.string.memories_years_ago, group.yearsAgo)
+
     else -> group.formattedDate
 }

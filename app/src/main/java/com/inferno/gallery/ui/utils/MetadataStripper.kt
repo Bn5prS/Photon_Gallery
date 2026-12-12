@@ -61,9 +61,7 @@ object MetadataStripper {
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────────
     // JPEG
-    // ─────────────────────────────────────────────────────────────────────────────
 
     private fun stripJpeg(inputFile: File, outputFile: File): Boolean {
         var orientation = ExifInterface.ORIENTATION_NORMAL
@@ -225,9 +223,7 @@ object MetadataStripper {
         return out.toByteArray()
     }
 
-    // ─────────────────────────────────────────────────────────────────────────────
     // PNG
-    // ─────────────────────────────────────────────────────────────────────────────
 
     private fun stripPng(inputFile: File, outputFile: File): Boolean {
         val input = FileInputStream(inputFile)
@@ -245,9 +241,9 @@ object MetadataStripper {
                 val header = ByteArray(8)
                 while (inStream.read(header) == 8) {
                     val len = ((header[0].toInt() and 0xFF) shl 24) or
-                              ((header[1].toInt() and 0xFF) shl 16) or
-                              ((header[2].toInt() and 0xFF) shl 8) or
-                              (header[3].toInt() and 0xFF)
+                        ((header[1].toInt() and 0xFF) shl 16) or
+                        ((header[2].toInt() and 0xFF) shl 8) or
+                        (header[3].toInt() and 0xFF)
                     if (len < 0) return false
                     val type = String(header, 4, 4, Charsets.US_ASCII)
 
@@ -285,9 +281,7 @@ object MetadataStripper {
         return true
     }
 
-    // ─────────────────────────────────────────────────────────────────────────────
     // WebP
-    // ─────────────────────────────────────────────────────────────────────────────
 
     private fun stripWebp(inputFile: File, outputFile: File): Boolean {
         val bytes = inputFile.readBytes()
@@ -303,9 +297,9 @@ object MetadataStripper {
         while (i < bytes.size - 8) {
             val fourCc = String(bytes, i, 4, Charsets.US_ASCII)
             val chunkSize = (bytes[i + 4].toInt() and 0xFF) or
-                           ((bytes[i + 5].toInt() and 0xFF) shl 8) or
-                           ((bytes[i + 6].toInt() and 0xFF) shl 16) or
-                           ((bytes[i + 7].toInt() and 0xFF) shl 24)
+                ((bytes[i + 5].toInt() and 0xFF) shl 8) or
+                ((bytes[i + 6].toInt() and 0xFF) shl 16) or
+                ((bytes[i + 7].toInt() and 0xFF) shl 24)
 
             val paddedSize = if (chunkSize % 2 != 0) chunkSize + 1 else chunkSize
             val totalChunkBytes = 8 + paddedSize
@@ -343,9 +337,7 @@ object MetadataStripper {
         return true
     }
 
-    // ─────────────────────────────────────────────────────────────────────────────
     // GIF
-    // ─────────────────────────────────────────────────────────────────────────────
 
     private fun stripGif(inputFile: File, outputFile: File): Boolean {
         val bytes = inputFile.readBytes()
@@ -476,9 +468,7 @@ object MetadataStripper {
         return true
     }
 
-    // ─────────────────────────────────────────────────────────────────────────────
     // Video: MP4 / MOV / 3GP / M4V (ISOBMFF)
-    // ─────────────────────────────────────────────────────────────────────────────
 
     private fun stripMp4Video(inputFile: File, outputFile: File): Boolean {
         inputFile.copyTo(outputFile, overwrite = true)
@@ -502,7 +492,9 @@ object MetadataStripper {
                     if (pos + 16 > endOffset) break
                     raf.readLong()
                 }
+
                 0L -> endOffset - pos
+
                 else -> sizeRaw
             }
 
@@ -526,9 +518,11 @@ object MetadataStripper {
                         written += toWrite
                     }
                 }
+
                 "moov", "trak", "mdia" -> {
                     cleanIsoBmffBoxes(raf, payloadPos, pos + boxSize)
                 }
+
                 "mvhd", "tkhd", "mdhd" -> {
                     // Zero out creation and modification timestamps
                     if (payloadSize >= 12) {
@@ -551,9 +545,7 @@ object MetadataStripper {
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────────
     // Generic / Fallback Wipe
-    // ─────────────────────────────────────────────────────────────────────────────
 
     private fun stripGenericImage(inputFile: File, outputFile: File): Boolean {
         inputFile.copyTo(outputFile, overwrite = true)

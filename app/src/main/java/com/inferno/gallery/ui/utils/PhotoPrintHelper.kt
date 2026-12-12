@@ -18,11 +18,11 @@ import android.print.PrintManager
 import android.print.pdf.PrintedPdfDocument
 import android.widget.Toast
 import com.inferno.gallery.R
+import java.io.FileOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.io.FileOutputStream
 
 /**
  * Launches the native Android Print dialog for a photo URI using [PrintManager]

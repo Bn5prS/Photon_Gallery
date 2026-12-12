@@ -159,7 +159,6 @@ fun AiIndexingFoldersSection(
         )
     }
 
-    // ── Card 1: Slim Coverage Header Card ──
     val coverageFraction = if (totalItemsInLibrary > 0) {
         (coveredPhotos.toFloat() / totalItemsInLibrary.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -237,7 +236,6 @@ fun AiIndexingFoldersSection(
         )
     )
 
-    // ── Single-Line Search + Sort Strip ──
     if (mergedFolders.isNotEmpty()) {
         Row(
             modifier = Modifier
@@ -336,7 +334,6 @@ fun AiIndexingFoldersSection(
         }
     }
 
-    // ── Connected Folder Stack ──
     if (mergedFolders.isEmpty()) {
         SettingsGroupCard(
             items = listOf(
@@ -381,7 +378,9 @@ fun AiIndexingFoldersSection(
 
                 val subLineText = when {
                     hiddenByGallery -> stringResource(R.string.ai_folders_items_with_status, countFormatted, statusHiddenText)
+
                     !anyOn -> stringResource(R.string.ai_folders_items_with_status, countFormatted, statusSkippedText)
+
                     !allOn -> {
                         val enabledLabels = buildList {
                             if (ocrOn) add(chipTextLabel)
@@ -390,6 +389,7 @@ fun AiIndexingFoldersSection(
                         }.joinToString(", ")
                         stringResource(R.string.ai_folders_items_with_status, countFormatted, enabledLabels)
                     }
+
                     else -> stringResource(R.string.ai_folders_items_only, countFormatted)
                 }
                 val subLineColor = if (!allOn && anyOn) {
@@ -540,7 +540,6 @@ fun AiIndexingFoldersSection(
         SettingsGroupCard(items = folderItems)
     }
 
-    // ── Bottom Behavior Rules & Cleanup ──
     val footerItems = mutableListOf<@Composable () -> Unit>()
 
     footerItems.add {

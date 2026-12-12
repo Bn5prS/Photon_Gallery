@@ -1,14 +1,13 @@
 package com.inferno.gallery.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,10 +16,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material3.LocalContentColor
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.utils.pressScale
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,8 +30,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +37,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -52,17 +46,18 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +68,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -81,14 +78,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import kotlinx.coroutines.delay
+import com.inferno.gallery.R
 import com.inferno.gallery.data.PillLabelMode
 import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.NavDockLabelStyle
+import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.utils.tick
-import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.res.stringResource
-import com.inferno.gallery.R
+import kotlinx.coroutines.delay
 
 /**
  * Expressive floating navigation dock with auto-widening stadium slots,
@@ -438,75 +433,75 @@ fun FullWidthNavigationBar(
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-            FullWidthNavItem(
-                selected = currentRoute == "photos",
-                onClick = onNavigateToPhotos,
-                icon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_image),
-                        contentDescription = stringResource(R.string.nav_photos),
-                        modifier = Modifier.size(22.dp)
-                    )
-                },
-                label = stringResource(R.string.nav_photos)
-            )
-
-            if (showVideosTab) {
                 FullWidthNavItem(
-                    selected = currentRoute == "videos",
-                    onClick = onNavigateToVideos,
+                    selected = currentRoute == "photos",
+                    onClick = onNavigateToPhotos,
                     icon = {
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                            contentDescription = stringResource(R.string.album_videos),
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_image),
+                            contentDescription = stringResource(R.string.nav_photos),
                             modifier = Modifier.size(22.dp)
                         )
                     },
-                    label = stringResource(R.string.album_videos)
+                    label = stringResource(R.string.nav_photos)
+                )
+
+                if (showVideosTab) {
+                    FullWidthNavItem(
+                        selected = currentRoute == "videos",
+                        onClick = onNavigateToVideos,
+                        icon = {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
+                                contentDescription = stringResource(R.string.album_videos),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        },
+                        label = stringResource(R.string.album_videos)
+                    )
+                }
+
+                FullWidthNavItem(
+                    selected = currentRoute?.startsWith("album") == true || currentRoute == "albums",
+                    onClick = onNavigateToAlbums,
+                    icon = {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
+                            contentDescription = stringResource(R.string.nav_albums),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    label = stringResource(R.string.nav_albums)
+                )
+
+                FullWidthNavItem(
+                    selected = currentRoute == "collections",
+                    onClick = onNavigateToCollections,
+                    icon = {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_dashboard),
+                            contentDescription = stringResource(R.string.nav_collections),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    label = stringResource(R.string.nav_collections)
+                )
+
+                FullWidthNavItem(
+                    selected = currentRoute == "search",
+                    onClick = onNavigateToSearch,
+                    icon = {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
+                            contentDescription = stringResource(R.string.nav_search),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    label = stringResource(R.string.nav_search)
                 )
             }
-
-            FullWidthNavItem(
-                selected = currentRoute?.startsWith("album") == true || currentRoute == "albums",
-                onClick = onNavigateToAlbums,
-                icon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
-                        contentDescription = stringResource(R.string.nav_albums),
-                        modifier = Modifier.size(22.dp)
-                    )
-                },
-                label = stringResource(R.string.nav_albums)
-            )
-
-            FullWidthNavItem(
-                selected = currentRoute == "collections",
-                onClick = onNavigateToCollections,
-                icon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_dashboard),
-                        contentDescription = stringResource(R.string.nav_collections),
-                        modifier = Modifier.size(22.dp)
-                    )
-                },
-                label = stringResource(R.string.nav_collections)
-            )
-
-            FullWidthNavItem(
-                selected = currentRoute == "search",
-                onClick = onNavigateToSearch,
-                icon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
-                        contentDescription = stringResource(R.string.nav_search),
-                        modifier = Modifier.size(22.dp)
-                    )
-                },
-                label = stringResource(R.string.nav_search)
-            )
         }
     }
-}
 }
 
 @Composable
@@ -594,7 +589,7 @@ private fun RowScope.FullWidthNavItem(
                 ),
                 color = textColor,
                 maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -750,7 +745,7 @@ private fun PillDockSlotItem(
                             icon()
                         }
                         Spacer(modifier = Modifier.height(2.dp))
-                        var labelFontSizeSp by remember(label, slotWidth) { androidx.compose.runtime.mutableFloatStateOf(10f) }
+                        var labelFontSizeSp by remember(label, slotWidth) { mutableFloatStateOf(10f) }
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall.copy(
@@ -769,6 +764,7 @@ private fun PillDockSlotItem(
                         )
                     }
                 }
+
                 PillLabelMode.ACTIVE_LABEL -> {
                     val horizontalPad by animateDpAsState(
                         targetValue = when {
@@ -802,7 +798,7 @@ private fun PillDockSlotItem(
                                 Spacer(modifier = Modifier.width(if (showVideosTab) 4.dp else 6.dp))
                                 val baseFontSp = if (showVideosTab) 11.5f else 12.5f
                                 var activeFontSp by remember(label, showVideosTab, activeMaxWidth) {
-                                    androidx.compose.runtime.mutableFloatStateOf(baseFontSp)
+                                    mutableFloatStateOf(baseFontSp)
                                 }
                                 Text(
                                     text = label,
@@ -823,6 +819,7 @@ private fun PillDockSlotItem(
                         }
                     }
                 }
+
                 PillLabelMode.ICONS_ONLY -> {
                     Box(
                         modifier = Modifier.graphicsLayer {
@@ -876,6 +873,7 @@ fun getEnterTransition(initialRoute: String?, targetRoute: String?): EnterTransi
                 initialScale = 0.98f
             ) + fadeIn(animationSpec = MotionTokens.snappySpring())
         }
+
         fromIdx != -1 && toIdx != -1 && toIdx < fromIdx -> {
             // Backward (e.g. albums -> photos): enter from left with subtle scale & spring fade
             slideInHorizontally(
@@ -886,6 +884,7 @@ fun getEnterTransition(initialRoute: String?, targetRoute: String?): EnterTransi
                 initialScale = 0.98f
             ) + fadeIn(animationSpec = MotionTokens.snappySpring())
         }
+
         else -> {
             // Non-tab or same tab: smooth spring fade and gentle scale
             fadeIn(animationSpec = MotionTokens.snappySpring()) + scaleIn(
@@ -910,6 +909,7 @@ fun getExitTransition(initialRoute: String?, targetRoute: String?): ExitTransiti
                 targetScale = 0.98f
             ) + fadeOut(animationSpec = MotionTokens.snappySpring())
         }
+
         fromIdx != -1 && toIdx != -1 && toIdx < fromIdx -> {
             // Backward (e.g. albums -> photos): exit to right
             slideOutHorizontally(
@@ -920,6 +920,7 @@ fun getExitTransition(initialRoute: String?, targetRoute: String?): ExitTransiti
                 targetScale = 0.98f
             ) + fadeOut(animationSpec = MotionTokens.snappySpring())
         }
+
         else -> {
             fadeOut(animationSpec = MotionTokens.snappySpring()) + scaleOut(
                 animationSpec = MotionTokens.snappySpring(),
@@ -981,7 +982,7 @@ fun subScreenPopExitTransition(): ExitTransition {
  */
 fun albumOpenEnterTransition(): EnterTransition {
     return fadeIn(
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 150, easing = MotionTokens.EmphasizedDecelerateEasing)
+        animationSpec = tween(durationMillis = 150, easing = MotionTokens.EmphasizedDecelerateEasing)
     )
 }
 
@@ -990,7 +991,7 @@ fun albumOpenExitTransition(): ExitTransition {
         animationSpec = MotionTokens.sharedElementSpring(),
         targetScale = 0.94f
     ) + fadeOut(
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180, easing = MotionTokens.EmphasizedAccelerateEasing)
+        animationSpec = tween(durationMillis = 180, easing = MotionTokens.EmphasizedAccelerateEasing)
     )
 }
 
@@ -999,13 +1000,13 @@ fun albumClosePopEnterTransition(): EnterTransition {
         animationSpec = MotionTokens.sharedElementSpring(),
         initialScale = 0.94f
     ) + fadeIn(
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180, easing = MotionTokens.EmphasizedDecelerateEasing)
+        animationSpec = tween(durationMillis = 180, easing = MotionTokens.EmphasizedDecelerateEasing)
     )
 }
 
 fun albumClosePopExitTransition(): ExitTransition {
     return fadeOut(
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 150, easing = MotionTokens.EmphasizedAccelerateEasing)
+        animationSpec = tween(durationMillis = 150, easing = MotionTokens.EmphasizedAccelerateEasing)
     )
 }
 
@@ -1016,13 +1017,13 @@ fun albumClosePopExitTransition(): ExitTransition {
  */
 fun collectionsSubScreenEnterTransition(): EnterTransition {
     return slideInHorizontally(
-        animationSpec = androidx.compose.animation.core.tween(
+        animationSpec = tween(
             durationMillis = 280,
             easing = MotionTokens.EmphasizedDecelerateEasing
         ),
         initialOffsetX = { (it * 0.14f).toInt() }
     ) + scaleIn(
-        animationSpec = androidx.compose.animation.core.tween(
+        animationSpec = tween(
             durationMillis = 280,
             easing = MotionTokens.EmphasizedDecelerateEasing
         ),
@@ -1034,13 +1035,13 @@ fun collectionsSubScreenEnterTransition(): EnterTransition {
 
 fun collectionsSubScreenExitTransition(): ExitTransition {
     return slideOutHorizontally(
-        animationSpec = androidx.compose.animation.core.tween(
+        animationSpec = tween(
             durationMillis = 230,
             easing = MotionTokens.EmphasizedAccelerateEasing
         ),
         targetOffsetX = { -(it * 0.08f).toInt() }
     ) + scaleOut(
-        animationSpec = androidx.compose.animation.core.tween(
+        animationSpec = tween(
             durationMillis = 230,
             easing = MotionTokens.EmphasizedAccelerateEasing
         ),
@@ -1052,13 +1053,13 @@ fun collectionsSubScreenExitTransition(): ExitTransition {
 
 fun collectionsSubScreenPopEnterTransition(): EnterTransition {
     return slideInHorizontally(
-        animationSpec = androidx.compose.animation.core.tween(
+        animationSpec = tween(
             durationMillis = 280,
             easing = MotionTokens.EmphasizedDecelerateEasing
         ),
         initialOffsetX = { -(it * 0.08f).toInt() }
     ) + scaleIn(
-        animationSpec = androidx.compose.animation.core.tween(
+        animationSpec = tween(
             durationMillis = 280,
             easing = MotionTokens.EmphasizedDecelerateEasing
         ),
@@ -1070,13 +1071,13 @@ fun collectionsSubScreenPopEnterTransition(): EnterTransition {
 
 fun collectionsSubScreenPopExitTransition(): ExitTransition {
     return slideOutHorizontally(
-        animationSpec = androidx.compose.animation.core.tween(
+        animationSpec = tween(
             durationMillis = 230,
             easing = MotionTokens.EmphasizedAccelerateEasing
         ),
         targetOffsetX = { (it * 0.14f).toInt() }
     ) + scaleOut(
-        animationSpec = androidx.compose.animation.core.tween(
+        animationSpec = tween(
             durationMillis = 230,
             easing = MotionTokens.EmphasizedAccelerateEasing
         ),

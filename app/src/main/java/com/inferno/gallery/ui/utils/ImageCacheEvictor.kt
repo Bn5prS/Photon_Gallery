@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
 import coil3.SingletonImageLoader
-import coil3.memory.MemoryCache
 
 /**
  * Centralized cache eviction utility for in-place photo edits, rotations, and saves.
@@ -28,8 +27,8 @@ object ImageCacheEvictor {
             imageLoader.memoryCache?.let { mem ->
                 val keysToRemove = mem.keys.filter { key ->
                     key.key == uriStr ||
-                            key.key.contains(uriStr) ||
-                            (resolvedId != null && key.key.startsWith("t_${resolvedId}"))
+                        key.key.contains(uriStr) ||
+                        (resolvedId != null && key.key.startsWith("t_$resolvedId"))
                 }
                 keysToRemove.forEach { mem.remove(it) }
             }
@@ -39,9 +38,9 @@ object ImageCacheEvictor {
                 disk.remove(uriStr)
                 if (resolvedId != null) {
                     disk.remove(resolvedId)
-                    disk.remove("t_${resolvedId}")
+                    disk.remove("t_$resolvedId")
                     for (size in listOf(128, 160, 240, 320, 512)) {
-                        disk.remove("t_${resolvedId}@$size")
+                        disk.remove("t_$resolvedId@$size")
                     }
                 }
             }
@@ -77,4 +76,3 @@ object ImageCacheEvictor {
         }
     }
 }
-

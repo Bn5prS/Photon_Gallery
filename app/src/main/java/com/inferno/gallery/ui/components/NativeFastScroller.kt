@@ -20,17 +20,19 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.annotation.ColorInt
-import androidx.core.view.NestedScrollingChild3
-import androidx.core.view.NestedScrollingChildHelper
-import androidx.core.view.NestedScrollingParent3
-import androidx.core.view.NestedScrollingParentHelper
-import androidx.core.view.ViewCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.NestedScrollingChild3
+import androidx.core.view.NestedScrollingChildHelper
+import androidx.core.view.NestedScrollingParent3
+import androidx.core.view.NestedScrollingParentHelper
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -148,8 +150,11 @@ class NativeFastScroller @JvmOverloads constructor(
     // ── Theming Colors ──────────────────────────────────────────────────────
 
     @ColorInt private var primaryColor: Int = 0
+
     @ColorInt private var onPrimaryColor: Int = 0
+
     @ColorInt private var surfaceContainerHighestColor: Int = 0
+
     @ColorInt private var onSurfaceColor: Int = 0
 
     // ── Child Views ─────────────────────────────────────────────────────────
@@ -157,7 +162,7 @@ class NativeFastScroller @JvmOverloads constructor(
     private val thumbView = ThumbView(context)
     private val bubbleView = TextView(context).apply {
         val gsFlex = try {
-            androidx.core.content.res.ResourcesCompat.getFont(context, R.font.google_sans_flex)
+            ResourcesCompat.getFont(context, R.font.google_sans_flex)
         } catch (_: Exception) {
             null
         }
@@ -809,12 +814,14 @@ class NativeFastScroller @JvmOverloads constructor(
                 }
                 return isDragging
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (isDragging) {
                     updateScrubbing(ev.y)
                     return true
                 }
             }
+
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (isDragging) {
                     stopScrubbing()
@@ -985,7 +992,7 @@ class NativeFastScroller @JvmOverloads constructor(
 
         if (primaryColor == 0) {
             val hasPrimary = theme.resolveAttribute(com.google.android.material.R.attr.colorPrimary, typedValue, true) ||
-                             theme.resolveAttribute(android.R.attr.colorPrimary, typedValue, true)
+                theme.resolveAttribute(android.R.attr.colorPrimary, typedValue, true)
             primaryColor = if (hasPrimary) typedValue.data else 0xFF2196F3.toInt()
         }
 
@@ -996,13 +1003,13 @@ class NativeFastScroller @JvmOverloads constructor(
 
         if (surfaceContainerHighestColor == 0) {
             val hasSurfaceHighest = theme.resolveAttribute(com.google.android.material.R.attr.colorSurfaceContainerHighest, typedValue, true) ||
-                                    theme.resolveAttribute(com.google.android.material.R.attr.colorSurfaceVariant, typedValue, true)
+                theme.resolveAttribute(com.google.android.material.R.attr.colorSurfaceVariant, typedValue, true)
             surfaceContainerHighestColor = if (hasSurfaceHighest) typedValue.data else 0xFF35383F.toInt()
         }
 
         if (onSurfaceColor == 0) {
             val hasOnSurface = theme.resolveAttribute(com.google.android.material.R.attr.colorOnSurface, typedValue, true) ||
-                               theme.resolveAttribute(android.R.attr.textColorPrimary, typedValue, true)
+                theme.resolveAttribute(android.R.attr.textColorPrimary, typedValue, true)
             onSurfaceColor = if (hasOnSurface) typedValue.data else 0xFFFFFFFF.toInt()
         }
     }
@@ -1026,7 +1033,9 @@ class NativeFastScroller @JvmOverloads constructor(
 
     private class ThumbView(context: Context) : View(context) {
         @ColorInt private var primaryColor: Int = 0xFF2196F3.toInt()
+
         @ColorInt private var onPrimaryColor: Int = 0xFFFFFFFF.toInt()
+
         @ColorInt private var restingSurfaceColor: Int = 0xFF2B2020.toInt()
 
         private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1152,14 +1161,14 @@ class NativeFastScroller @JvmOverloads constructor(
             val leftRadius = computeLeftRadius(currentWidth, currentHeight)
 
             // Borderless M3 tonal surface at rest (95% alpha) -> 100% solid primary on drag
-            val baseSurface = androidx.core.graphics.ColorUtils.setAlphaComponent(restingSurfaceColor, 242)
-            pillPaint.color = androidx.core.graphics.ColorUtils.blendARGB(
+            val baseSurface = ColorUtils.setAlphaComponent(restingSurfaceColor, 242)
+            pillPaint.color = ColorUtils.blendARGB(
                 baseSurface,
                 primaryColor,
                 interactionProgress
             )
 
-            chevronPaint.color = androidx.core.graphics.ColorUtils.blendARGB(
+            chevronPaint.color = ColorUtils.blendARGB(
                 primaryColor,
                 onPrimaryColor,
                 interactionProgress

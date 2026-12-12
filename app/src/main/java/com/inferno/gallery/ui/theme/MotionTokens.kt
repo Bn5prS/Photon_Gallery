@@ -8,7 +8,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MotionScheme
-
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -35,7 +34,6 @@ object MotionTokens {
     val scheme: MotionScheme
         get() = if (isStandardMotion) standardScheme else expressiveScheme
 
-    // ── Official easing tokens ─────────────────────────────────────────
     // https://m3.material.io/styles/motion/easing-and-duration/tokens
 
     /** Emphasized `cubic-bezier(0.2, 0, 0, 1)` — begin and end on screen. */
@@ -49,8 +47,6 @@ object MotionTokens {
 
     /** Standard `cubic-bezier(0.2, 0, 0, 1)` — utility, begin and end on screen. */
     val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-
-    // ── Spring specs — delegate to the official MotionScheme ───────────
 
     /**
      * Playful press feedback, selection, icon reactions — the official
@@ -96,27 +92,26 @@ object MotionTokens {
         stiffness = Spring.StiffnessMedium
     )
 
-    // ── Official duration tokens ───────────────────────────────────────
     // md.sys.motion.duration: short1..4 = 50/100/150/200ms,
     // medium1..4 = 250/300/350/400ms, long1..4 = 450/500/550/600ms.
 
     object Durations {
         /** short3 (150ms) — icon reactions, quick toggles, crossfades. */
-        const val Short = 150
+        const val SHORT = 150
 
         /** medium1 (250ms) — chips, button state changes, enter fades. */
-        const val Medium = 250
+        const val MEDIUM = 250
 
         /** medium3 (350ms) — sheets, navigation panes, modal entries. */
-        const val Long = 350
+        const val LONG = 350
 
         /** long2 (500ms) — complex container morphs, hero transforms. */
-        const val XLong = 500
+        const val XLONG = 500
     }
 
     /** Crossfades use short3 (150ms) — the fade duration shared-element
      * destinations expect so they don't fight the bounds morph. */
-    const val CrossfadeDuration = Durations.Short
+    const val CROSSFADE_DURATION = Durations.SHORT
 }
 
 /**
@@ -126,11 +121,13 @@ object MotionTokens {
 object WavyProgressTokens {
     /** Relaxed, wide wave crest spacing for linear indicators */
     val LinearWavelength: Dp = 24.dp
+
     /** Relaxed wave crest spacing for circular indicators */
     val CircularWavelength: Dp = 16.dp
+
     /** Smooth, steady glide speed during active work (calm and deliberate) */
     val CalmWaveSpeed: Dp = 4.dp
+
     /** Very slow idle/queued wave glide speed */
     val IdleWaveSpeed: Dp = 2.dp
 }
-

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -43,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,12 +50,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.inferno.gallery.R
 import com.inferno.gallery.data.AlbumLayoutMode
+import com.inferno.gallery.data.removeAlbumCustomShape
+import com.inferno.gallery.data.setAlbumCustomShape
 import com.inferno.gallery.ui.components.AlbumShapePickerSheet
+import com.inferno.gallery.ui.components.DisplayAndSortBottomSheet
 import com.inferno.gallery.ui.components.ExpressiveFilledIconButton
+import com.inferno.gallery.ui.components.ExpressiveScrollBar
 import com.inferno.gallery.ui.theme.AlbumShapes
 import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.SpacingTokens
+import com.inferno.gallery.ui.utils.ResponsiveLayoutHelper
+import com.inferno.gallery.ui.utils.rememberScreenWidthDp
 
 /**
  * Dedicated destination screen displaying all pinned albums.
@@ -83,7 +89,7 @@ fun PinnedAlbumsScreen(
     var albumToDelete by remember { mutableStateOf<AlbumBucket?>(null) }
     var showDisplaySortSheet by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
 
     Scaffold(
@@ -211,111 +217,111 @@ fun PinnedAlbumsScreen(
             }
         } else {
             val lazyGridState = rememberLazyGridState()
-            val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
-            val effectiveAlbumsCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveAlbumGridColumns(albumsGridCellsCount, screenWidthDp)
+            val screenWidthDp = rememberScreenWidthDp()
+            val effectiveAlbumsCols = ResponsiveLayoutHelper.adaptiveAlbumGridColumns(albumsGridCellsCount, screenWidthDp)
 
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
-                columns = if (albumLayoutMode == AlbumLayoutMode.LIST) GridCells.Fixed(1) else GridCells.Fixed(effectiveAlbumsCols),
-                state = lazyGridState,
-                contentPadding = PaddingValues(
-                    start = SpacingTokens.L,
-                    end = SpacingTokens.L,
-                    top = innerPadding.calculateTopPadding() + SpacingTokens.M,
-                    bottom = innerPadding.calculateBottomPadding() + SpacingTokens.XXL
-                ),
-                verticalArrangement = if (albumLayoutMode == AlbumLayoutMode.LIST) {
-                    Arrangement.spacedBy(SpacingTokens.S)
-                } else {
-                    Arrangement.spacedBy(SpacingTokens.L)
-                },
-                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.M),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(
-                    items = userPinnedAlbums,
-                    key = { "pinned_${it.bucketName}" }
-                ) { bucket ->
-                    val displayBucketName = when (bucket.bucketName) {
-                        "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
-                        else -> bucket.bucketName
-                    }
-                    var showCardMenu by remember { mutableStateOf(false) }
+                    columns = if (albumLayoutMode == AlbumLayoutMode.LIST) GridCells.Fixed(1) else GridCells.Fixed(effectiveAlbumsCols),
+                    state = lazyGridState,
+                    contentPadding = PaddingValues(
+                        start = SpacingTokens.L,
+                        end = SpacingTokens.L,
+                        top = innerPadding.calculateTopPadding() + SpacingTokens.M,
+                        bottom = innerPadding.calculateBottomPadding() + SpacingTokens.XXL
+                    ),
+                    verticalArrangement = if (albumLayoutMode == AlbumLayoutMode.LIST) {
+                        Arrangement.spacedBy(SpacingTokens.S)
+                    } else {
+                        Arrangement.spacedBy(SpacingTokens.L)
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.M),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(
+                        items = userPinnedAlbums,
+                        key = { "pinned_${it.bucketName}" }
+                    ) { bucket ->
+                        val displayBucketName = when (bucket.bucketName) {
+                            "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
+                            else -> bucket.bucketName
+                        }
+                        var showCardMenu by remember { mutableStateOf(false) }
 
-                    val albumShape = remember(customShapes, bucket.bucketName) {
-                        AlbumShapes.getShape(customShapes[bucket.bucketName])
-                    }
-
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        if (albumLayoutMode == AlbumLayoutMode.LIST) {
-                            AlbumListRow(
-                                bucket = bucket.copy(bucketName = displayBucketName),
-                                showAlbumSize = showAlbumSize,
-                                customShape = albumShape,
-                                isPinned = true,
-                                onClick = { onAlbumClick(bucket.bucketName) },
-                                onLongPress = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showCardMenu = true
-                                }
-                            )
-                        } else {
-                            AlbumCard(
-                                sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                bucket = bucket.copy(bucketName = displayBucketName),
-                                sharedKey = "album_container_${bucket.bucketName}",
-                                showAlbumSize = showAlbumSize && albumsGridCellsCount < 4,
-                                customShape = albumShape,
-                                isCompact = albumsGridCellsCount >= 3,
-                                isPinned = true,
-                                onClick = { onAlbumClick(bucket.bucketName) },
-                                onLongPress = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showCardMenu = true
-                                }
-                            )
+                        val albumShape = remember(customShapes, bucket.bucketName) {
+                            AlbumShapes.getShape(customShapes[bucket.bucketName])
                         }
 
-                        // Context menu for pinned album
-                        AlbumDropdownMenu(
-                            expanded = showCardMenu,
-                            onDismissRequest = { showCardMenu = false },
-                            bucketName = bucket.bucketName,
-                            isUserPinned = true,
-                            hasCustomCover = customCovers.containsKey(bucket.bucketName),
-                            hasCustomShape = customShapes.containsKey(bucket.bucketName),
-                            onTogglePin = {
-                                galleryViewModel.togglePinAlbum(bucket.bucketName) { success ->
-                                    if (!success) {
-                                        Toast.makeText(context, resources.getString(R.string.toast_unable_unpin_album), Toast.LENGTH_SHORT).show()
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (albumLayoutMode == AlbumLayoutMode.LIST) {
+                                AlbumListRow(
+                                    bucket = bucket.copy(bucketName = displayBucketName),
+                                    showAlbumSize = showAlbumSize,
+                                    customShape = albumShape,
+                                    isPinned = true,
+                                    onClick = { onAlbumClick(bucket.bucketName) },
+                                    onLongPress = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showCardMenu = true
                                     }
-                                }
-                            },
-                            onChangeCover = { onChangeCover(bucket.bucketName) },
-                            onDeleteCover = { onDeleteCover(bucket.bucketName) },
-                            onChangeShape = { shapePickerBucket = bucket },
-                            onResetShape = { galleryViewModel.removeAlbumCustomShape(bucket.bucketName) },
-                            onDelete = { albumToDelete = bucket }
-                        )
+                                )
+                            } else {
+                                AlbumCard(
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    bucket = bucket.copy(bucketName = displayBucketName),
+                                    sharedKey = "album_container_${bucket.bucketName}",
+                                    showAlbumSize = showAlbumSize && albumsGridCellsCount < 4,
+                                    customShape = albumShape,
+                                    isCompact = albumsGridCellsCount >= 3,
+                                    isPinned = true,
+                                    onClick = { onAlbumClick(bucket.bucketName) },
+                                    onLongPress = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showCardMenu = true
+                                    }
+                                )
+                            }
+
+                            // Context menu for pinned album
+                            AlbumDropdownMenu(
+                                expanded = showCardMenu,
+                                onDismissRequest = { showCardMenu = false },
+                                bucketName = bucket.bucketName,
+                                isUserPinned = true,
+                                hasCustomCover = customCovers.containsKey(bucket.bucketName),
+                                hasCustomShape = customShapes.containsKey(bucket.bucketName),
+                                onTogglePin = {
+                                    galleryViewModel.togglePinAlbum(bucket.bucketName) { success ->
+                                        if (!success) {
+                                            Toast.makeText(context, resources.getString(R.string.toast_unable_unpin_album), Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                onChangeCover = { onChangeCover(bucket.bucketName) },
+                                onDeleteCover = { onDeleteCover(bucket.bucketName) },
+                                onChangeShape = { shapePickerBucket = bucket },
+                                onResetShape = { galleryViewModel.removeAlbumCustomShape(bucket.bucketName) },
+                                onDelete = { albumToDelete = bucket }
+                            )
+                        }
                     }
                 }
-            }
 
-            com.inferno.gallery.ui.components.ExpressiveScrollBar(
-                gridState = lazyGridState,
-                totalItemsCount = userPinnedAlbums.size,
-                labelProvider = { index ->
-                    userPinnedAlbums.getOrNull(index)?.bucketName
-                },
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(
-                        top = innerPadding.calculateTopPadding(),
-                        bottom = innerPadding.calculateBottomPadding()
-                    )
-            )
-        }
+                ExpressiveScrollBar(
+                    gridState = lazyGridState,
+                    totalItemsCount = userPinnedAlbums.size,
+                    labelProvider = { index ->
+                        userPinnedAlbums.getOrNull(index)?.bucketName
+                    },
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(
+                            top = innerPadding.calculateTopPadding(),
+                            bottom = innerPadding.calculateBottomPadding()
+                        )
+                )
+            }
         }
 
         // Custom shape picker sheet
@@ -350,7 +356,7 @@ fun PinnedAlbumsScreen(
         }
 
         if (showDisplaySortSheet) {
-            com.inferno.gallery.ui.components.DisplayAndSortBottomSheet(
+            DisplayAndSortBottomSheet(
                 isAlbumsScreen = true,
                 albumLayoutMode = albumLayoutMode,
                 onAlbumLayoutModeChange = { galleryViewModel.setAlbumLayoutMode(it) },
@@ -361,4 +367,3 @@ fun PinnedAlbumsScreen(
         }
     }
 }
-

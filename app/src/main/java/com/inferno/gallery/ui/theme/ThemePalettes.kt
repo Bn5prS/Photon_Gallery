@@ -91,7 +91,6 @@ private fun createPresetPalette(
 
 object ThemePalettes {
 
-    // ── Row 1 ──
     val DefaultPhotonBlue = createPresetPalette(
         id = "default_blue",
         name = "Photon Blue",
@@ -144,7 +143,6 @@ object ThemePalettes {
         ),
     )
 
-    // ── Row 2 ──
     val RichGold = createPresetPalette(
         id = "rich_gold",
         name = "Rich Gold",
@@ -197,7 +195,6 @@ object ThemePalettes {
         ),
     )
 
-    // ── Row 3 ──
     val RoyalAmethyst = createPresetPalette(
         id = "royal_amethyst",
         name = "Royal Amethyst",
@@ -250,7 +247,6 @@ object ThemePalettes {
         ),
     )
 
-    // ── Row 4 ──
     val DesertPeach = createPresetPalette(
         id = "desert_peach",
         name = "Desert Peach",
