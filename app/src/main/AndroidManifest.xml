@@ -4,14 +4,17 @@
 
     <!-- Media permissions: API 33+ uses granular media permissions -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <!-- Fallback for API 31-32 (our minSdk is 31) -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-        
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+
+    <!-- Special app access for promptless MediaStore trash/delete/edit on API 31+ -->
+    <uses-permission android:name="android.permission.MANAGE_MEDIA" />
 
     <!-- Foreground service for AI indexing to survive background -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -295,8 +298,5 @@
                 tools:node="remove" />
         </provider>
     </application>
-
-    <!-- Read video permission for API 33+ -->
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
 
 </manifest>

@@ -5,10 +5,10 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.database.ContentObserver
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -40,31 +40,34 @@ class FavoritesManager(private val context: Context) {
 
     /**
      * Queries Android system MediaStore for all photos and videos marked with IS_FAVORITE = 1.
-     * This captures media favorited in external gallery apps, or camera apps.
+     * Uses a single query against MediaStore.Files filtered to IMAGE/VIDEO rows.
      */
     fun queryMediaStoreFavorites(): Set<String> {
         val mediaStoreFavorites = mutableSetOf<String>()
         val projection = arrayOf(MediaStore.MediaColumns._ID)
-        val selection = "${MediaStore.MediaColumns.IS_FAVORITE} = 1"
-
-        fun queryUri(uri: Uri) {
-            try {
-                contentResolver.query(uri, projection, selection, null, null)?.use { cursor ->
-                    val idColumn = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
-                    if (idColumn != -1) {
-                        while (cursor.moveToNext()) {
-                            mediaStoreFavorites.add(cursor.getLong(idColumn).toString())
-                        }
+        val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?) AND ${MediaStore.MediaColumns.IS_FAVORITE} = 1"
+        val selectionArgs = arrayOf(
+            MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+            MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
+        )
+        try {
+            contentResolver.query(
+                MediaStore.Files.getContentUri("external"),
+                projection,
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                if (idColumn != -1) {
+                    while (cursor.moveToNext()) {
+                        mediaStoreFavorites.add(cursor.getLong(idColumn).toString())
                     }
                 }
-            } catch (ignored: Exception) {
             }
+        } catch (e: Exception) {
+            Log.w("FavoritesManager", "Failed to query MediaStore favorites: ${e.message}")
         }
-
-        queryUri(MediaStore.Files.getContentUri("external"))
-        queryUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
-        queryUri(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
-
         return mediaStoreFavorites
     }
 
@@ -80,13 +83,7 @@ class FavoritesManager(private val context: Context) {
             }
         }
 
-        val fileUri = MediaStore.Files.getContentUri("external")
-        val imageUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val videoUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-
-        contentResolver.registerContentObserver(fileUri, true, observer)
-        contentResolver.registerContentObserver(imageUri, true, observer)
-        contentResolver.registerContentObserver(videoUri, true, observer)
+        contentResolver.registerContentObserver(MediaStore.Files.getContentUri("external"), true, observer)
 
         awaitClose {
             contentResolver.unregisterContentObserver(observer)
@@ -138,7 +135,7 @@ class FavoritesManager(private val context: Context) {
             }
         }
 
-        // Best effort sync back to Android MediaStore
+        // Best-effort sync back to Android MediaStore (succeeds directly with MANAGE_MEDIA or app-owned items)
         withContext(Dispatchers.IO) {
             try {
                 val mediaId = id.toLongOrNull()
@@ -152,8 +149,10 @@ class FavoritesManager(private val context: Context) {
                     }
                     contentResolver.update(mediaUri, values, null, null)
                 }
-            } catch (ignored: Exception) {
-                // Scoped Storage may require intent sender on third-party files
+            } catch (e: SecurityException) {
+                Log.d("FavoritesManager", "MediaStore favorite update requires consent for id=$id: ${e.message}")
+            } catch (e: Exception) {
+                Log.w("FavoritesManager", "MediaStore favorite update failed for id=$id: ${e.message}")
             }
         }
     }
