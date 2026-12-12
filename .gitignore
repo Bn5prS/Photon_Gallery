@@ -24,6 +24,7 @@ out/
 # ============================================================
 *.log
 *.txt
+!app/src/main/baseline-prof.txt
 *.dump
 *.stackdump
 hs_err_pid*.log

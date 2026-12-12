@@ -38,6 +38,9 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Run Kotlin Style Check
+        run: ./gradlew ktlintCheck
+
       - name: Run Android Lint
         run: ./gradlew lintDebug
 
@@ -46,6 +49,9 @@ jobs:
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug
+
+      - name: Compile Macrobenchmark Module
+        run: ./gradlew :benchmark:assembleNonMinifiedRelease
 
       - name: Upload Test Reports
         if: always()
