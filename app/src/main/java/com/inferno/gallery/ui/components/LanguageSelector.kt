@@ -62,6 +62,7 @@ val APP_SUPPORTED_LANGUAGES = listOf(
     SupportedLanguage("pt-BR", "Português (Brasil)", "🇧🇷"),
     SupportedLanguage("fr", "Français", "🇫🇷"),
     SupportedLanguage("de", "Deutsch", "🇩🇪"),
+    SupportedLanguage("it", "Italiano", "🇮🇹"),
     SupportedLanguage("zh-CN", "简体中文", "🇨🇳"),
     SupportedLanguage("zh-TW", "繁體中文", "🇹🇼")
 )
