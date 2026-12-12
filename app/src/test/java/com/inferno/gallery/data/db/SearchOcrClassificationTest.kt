@@ -97,12 +97,11 @@ class SearchOcrClassificationTest {
         assertTrue("Old logic was overly permissive with any()", oldBuggyMatchesOne)
 
         val newStrictMatchesOne = textWithOneTokenOnly.contains(cleanQuery, ignoreCase = true) ||
-                (tokens.size > 1 && tokens.all { t -> textWithOneTokenOnly.contains(t, ignoreCase = true) })
+            (tokens.size > 1 && tokens.all { t -> textWithOneTokenOnly.contains(t, ignoreCase = true) })
         assertTrue("New logic correctly rejects text containing only one token when query has multiple tokens", !newStrictMatchesOne)
 
         val newStrictMatchesAll = textWithAllTokens.contains(cleanQuery, ignoreCase = true) ||
-                (tokens.size > 1 && tokens.all { t -> textWithAllTokens.contains(t, ignoreCase = true) })
+            (tokens.size > 1 && tokens.all { t -> textWithAllTokens.contains(t, ignoreCase = true) })
         assertTrue("New logic accepts text containing all tokens even if separated", newStrictMatchesAll)
     }
 }
-

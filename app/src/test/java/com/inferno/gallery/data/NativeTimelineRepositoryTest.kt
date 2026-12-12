@@ -3,11 +3,11 @@ package com.inferno.gallery.data
 import android.net.FakeUri
 import com.inferno.gallery.ui.GalleryViewModel
 import com.inferno.gallery.ui.SortOrder
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.TimeUnit
 
 class NativeTimelineRepositoryTest {
 

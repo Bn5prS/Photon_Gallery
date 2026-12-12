@@ -1,12 +1,12 @@
 package com.inferno.gallery.data.ai
 
+import java.io.FileNotFoundException
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.FileNotFoundException
-import java.io.IOException
 
 class FaceScanHelperTest {
 
@@ -41,8 +41,8 @@ class FaceScanHelperTest {
         assertTrue("Expected overlapping tiles for high-res frame", tiles.size in 4..6)
 
         val sampleFaces = listOf(
-            FaceBox2D(960f, 700f, 1080f, 840f),   // Dead center straddling X=1024, Y=768
-            FaceBox2D(80f, 120f, 180f, 240f),     // Top-left corner
+            FaceBox2D(960f, 700f, 1080f, 840f), // Dead center straddling X=1024, Y=768
+            FaceBox2D(80f, 120f, 180f, 240f), // Top-left corner
             FaceBox2D(1820f, 1280f, 1940f, 1420f) // Bottom-right corner
         )
 

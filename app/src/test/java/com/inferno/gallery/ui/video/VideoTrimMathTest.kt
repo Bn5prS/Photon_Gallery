@@ -1,5 +1,6 @@
 package com.inferno.gallery.ui.video
 
+import com.inferno.gallery.ui.utils.formatTrimTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -145,10 +146,10 @@ class VideoTrimMathTest {
 
     @Test
     fun formatTrimTime_formatsSubMinuteAndHoursCleanly() {
-        assertEquals("00:00.0", VideoTrimMath.formatTrimTime(0L))
-        assertEquals("00:08.4", VideoTrimMath.formatTrimTime(8_450L))
-        assertEquals("01:05.2", VideoTrimMath.formatTrimTime(65_200L))
-        assertEquals("1:01:02.9", VideoTrimMath.formatTrimTime(3_662_900L))
+        assertEquals("00:00.0", formatTrimTime(0L))
+        assertEquals("00:08.4", formatTrimTime(8_450L))
+        assertEquals("01:05.2", formatTrimTime(65_200L))
+        assertEquals("1:01:02.9", formatTrimTime(3_662_900L))
     }
 
     @Test
@@ -224,9 +225,9 @@ class VideoTrimMathTest {
     fun toMedia3CropNdc_mapsTopDownNormalizedRectToOpenGlNdc() {
         val ndc = VideoTrimMath.toMedia3CropNdc(VideoCropRect(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f))
         assertEquals(-0.5f, ndc[0], 0.001f) // left
-        assertEquals(0.5f, ndc[1], 0.001f)  // right
+        assertEquals(0.5f, ndc[1], 0.001f) // right
         assertEquals(-0.5f, ndc[2], 0.001f) // bottom
-        assertEquals(0.5f, ndc[3], 0.001f)  // top
+        assertEquals(0.5f, ndc[3], 0.001f) // top
     }
 
     @Test

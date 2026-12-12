@@ -1,8 +1,8 @@
 package com.inferno.gallery.data.ai
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.io.File
 
 class BPETokenizerTest {
 
@@ -22,7 +22,7 @@ class BPETokenizerTest {
 
         assertEquals(77, tokens.size)
         assertEquals(49406L, tokens[0]) // <|startoftext|>
-        assertEquals(1929L, tokens[1])  // dog</w>
+        assertEquals(1929L, tokens[1]) // dog</w>
         assertEquals(49407L, tokens[2]) // <|endoftext|>
 
         // All remaining positions must be padded with 0L for MobileCLIP bidirectional encoder
@@ -51,10 +51,10 @@ class BPETokenizerTest {
 
         assertEquals(77, tokens.size)
         assertEquals(49406L, tokens[0]) // <|startoftext|>
-        assertEquals(3424L, tokens[1])  // sunset
-        assertEquals(536L, tokens[2])   // at
-        assertEquals(518L, tokens[3])   // the
-        assertEquals(2117L, tokens[4])  // beach
+        assertEquals(3424L, tokens[1]) // sunset
+        assertEquals(536L, tokens[2]) // at
+        assertEquals(518L, tokens[3]) // the
+        assertEquals(2117L, tokens[4]) // beach
         assertEquals(49407L, tokens[5]) // <|endoftext|>
 
         for (i in 6 until 77) {

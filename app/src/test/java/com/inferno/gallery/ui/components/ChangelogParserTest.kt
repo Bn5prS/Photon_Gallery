@@ -1,5 +1,6 @@
 package com.inferno.gallery.ui.components
 
+import com.inferno.gallery.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -105,26 +106,26 @@ class ChangelogParserTest {
 
         // 1. People section
         assertEquals("People & Face Grouping (New Feature!)", sections[0].title)
-        assertEquals(com.inferno.gallery.R.drawable.ic_ms_person, sections[0].iconRes)
+        assertEquals(R.drawable.ic_ms_person, sections[0].iconRes)
         assertEquals(2, sections[0].items.size)
         assertEquals("Photon Gallery can now automatically group faces", sections[0].items[0])
         assertEquals("People Section: Dedicated tab with clean portrait cards", sections[0].items[1])
 
         // 2. Editor section
         assertEquals("Markup & Paint Tools in Editor (#20)", sections[1].title)
-        assertEquals(com.inferno.gallery.R.drawable.ic_ms_edit, sections[1].iconRes)
+        assertEquals(R.drawable.ic_ms_edit, sections[1].iconRes)
         assertEquals(1, sections[1].items.size)
         assertEquals("Drawing & Annotation: Complete markup toolset inside editor", sections[1].items[0])
 
         // 3. Notifications section
         assertEquals("Instant Update Notifications", sections[2].title)
-        assertEquals(com.inferno.gallery.R.drawable.ic_ms_schedule, sections[2].iconRes)
+        assertEquals(R.drawable.ic_ms_schedule, sections[2].iconRes)
         assertEquals(1, sections[2].items.size)
         assertEquals("Prompt on Launch: Checks on launch with cooldown", sections[2].items[0])
 
         // 4. Bug fixes section
         assertEquals("Bug Fixes & Stability", sections[3].title)
-        assertEquals(com.inferno.gallery.R.drawable.ic_ms_bug_report, sections[3].iconRes)
+        assertEquals(R.drawable.ic_ms_bug_report, sections[3].iconRes)
         assertEquals(1, sections[3].items.size)
         assertEquals("Direct Share (#17): Fixed attachments", sections[3].items[0])
 
@@ -142,4 +143,3 @@ class ChangelogParserTest {
         assertEquals("100% locally with privacy", stripEmojis("100% locally with privacy 🔒"))
     }
 }
-

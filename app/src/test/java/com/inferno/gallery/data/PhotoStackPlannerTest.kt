@@ -166,7 +166,7 @@ class PhotoStackPlannerTest {
             cand(id = 2L, dateSec = 1015L, pHash = null),
             cand(id = 3L, dateSec = 5000L, pHash = null), // isolated — skip!
             cand(id = 4L, dateSec = 9000L, pHash = 123L), // already hashed
-            cand(id = 5L, dateSec = 9005L, pHash = null)  // neighbor of #4 — include!
+            cand(id = 5L, dateSec = 9005L, pHash = null) // neighbor of #4 — include!
         )
 
         val toHash = PhotoStackPlanner.findBurstHashCandidates(candidates)

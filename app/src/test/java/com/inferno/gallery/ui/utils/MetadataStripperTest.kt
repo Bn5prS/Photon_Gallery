@@ -1,14 +1,13 @@
 package com.inferno.gallery.ui.utils
 
+import java.io.ByteArrayOutputStream
+import java.io.RandomAccessFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.RandomAccessFile
 
 class MetadataStripperTest {
 

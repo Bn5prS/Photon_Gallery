@@ -105,4 +105,3 @@ class SimilarPhotoAnalyzerTest {
         assertEquals(listOf(3L, 2L), blurryIds)
     }
 }
-

@@ -1,12 +1,12 @@
 package com.inferno.gallery.data.ai
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class YuNetFaceDetectorTest {
 
@@ -104,10 +104,10 @@ class YuNetFaceDetectorTest {
         // Landmarks relative to (c=2, r=2) * 16 = (32, 32)
         val kOff16 = idx16 * 10
         kps16[kOff16 + 0] = -0.35f; kps16[kOff16 + 1] = -0.30f // leftEye  (26.4, 27.2)
-        kps16[kOff16 + 2] = 0.35f;  kps16[kOff16 + 3] = -0.30f // rightEye (37.6, 27.2)
-        kps16[kOff16 + 4] = 0.00f;  kps16[kOff16 + 5] = 0.05f  // nose     (32.0, 32.8)
-        kps16[kOff16 + 6] = -0.25f; kps16[kOff16 + 7] = 0.40f  // mouthL   (28.0, 38.4)
-        kps16[kOff16 + 8] = 0.25f;  kps16[kOff16 + 9] = 0.40f  // mouthR   (36.0, 38.4)
+        kps16[kOff16 + 2] = 0.35f; kps16[kOff16 + 3] = -0.30f // rightEye (37.6, 27.2)
+        kps16[kOff16 + 4] = 0.00f; kps16[kOff16 + 5] = 0.05f // nose     (32.0, 32.8)
+        kps16[kOff16 + 6] = -0.25f; kps16[kOff16 + 7] = 0.40f // mouthL   (28.0, 38.4)
+        kps16[kOff16 + 8] = 0.25f; kps16[kOff16 + 9] = 0.40f // mouthR   (36.0, 38.4)
 
         // Lower-confidence duplicate at stride 8, cell (r=4, c=4) -> same center (32, 32), should be suppressed by NMS
         val idx8 = 4 * 8 + 4

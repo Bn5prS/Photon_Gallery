@@ -1,10 +1,10 @@
 package com.inferno.gallery.data.ai
 
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 class SmartSearchEngineTest {
 

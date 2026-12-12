@@ -1,11 +1,11 @@
 package com.inferno.gallery.data.ai
 
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
 
 class OcrResultCodecTest {
 

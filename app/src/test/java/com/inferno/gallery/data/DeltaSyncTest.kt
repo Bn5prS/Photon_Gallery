@@ -27,6 +27,7 @@ class DeltaSyncTest {
         /** Runs right after the changed-rows query has been answered: a photo saved mid-sync. */
         var afterQuery: (() -> Unit)? = null
         var failAllIds = false
+
         /** Called when the deletion check starts (phase 2). */
         var onAllIds: (() -> Unit)? = null
         override fun currentGeneration() = ms.generation
@@ -36,8 +37,8 @@ class DeltaSyncTest {
             return result
         }
         override suspend fun allIds(): Set<Long> =
-            onAllIds?.invoke().let { if (failAllIds) emptySet() else null } ?:
-            if (failAllIds) emptySet() else ms.entries.values.filter { !it.trashedTypeZero }.map { it.row.id }.toSet()
+            onAllIds?.invoke().let { if (failAllIds) emptySet() else null }
+                ?: if (failAllIds) emptySet() else ms.entries.values.filter { !it.trashedTypeZero }.map { it.row.id }.toSet()
         override suspend fun trashedIds(): Set<Long> =
             ms.entries.values.filter { it.row.bucketName == "Trash" }.map { it.row.id }.toSet()
     }
@@ -73,11 +74,15 @@ class DeltaSyncTest {
     }
 
     private fun row(id: Long, name: String = "IMG_$id.jpg", bucket: String = "Camera", size: Long = 100, modified: Long = 1000) =
-        DeltaRow(id, "content://media/external/images/media/$id", "/sdcard/DCIM/$bucket/$name",
-            bucket, 5000 + id, modified, size, name, false, null)
+        DeltaRow(
+            id, "content://media/external/images/media/$id", "/sdcard/DCIM/$bucket/$name",
+            bucket, 5000 + id, modified, size, name, false, null
+        )
 
-    private fun entity(r: DeltaRow) = CoreMediaEntity(r.id, r.uriString, r.path, r.bucketName, r.dateAdded,
-        r.dateModified, r.size, r.name, null, r.isVideo, r.durationMs)
+    private fun entity(r: DeltaRow) = CoreMediaEntity(
+        r.id, r.uriString, r.path, r.bucketName, r.dateAdded,
+        r.dateModified, r.size, r.name, null, r.isVideo, r.durationMs
+    )
 
     private fun syncer(src: FakeSource, room: FakeRoom, gen: Gen, files: FakeFiles = FakeFiles(), showHidden: Boolean = false) =
         DeltaSyncer(src, room, files, gen) { showHidden }
@@ -263,12 +268,12 @@ class DeltaSyncTest {
     @Test
     fun catchUpPass_fixesARowAFullSyncOverwroteWithOldData() = runBlocking {
         val (ms, room, gen) = synced(1)
-        val fullSyncStartGen = ms.generation           // full sync reads MediaStore here
+        val fullSyncStartGen = ms.generation // full sync reads MediaStore here
         val oldRow1 = entity(row(1))
-        ms.put(row(1, size = 999, modified = 5000))    // photo edited while the full sync is busy
-        syncer(FakeSource(ms), room, gen).run()        // fast lane applies the edit
+        ms.put(row(1, size = 999, modified = 5000)) // photo edited while the full sync is busy
+        syncer(FakeSource(ms), room, gen).run() // fast lane applies the edit
         assertEquals(999L, room.rows[1L]!!.size)
-        room.rows[1L] = oldRow1                        // full sync then writes its older copy
+        room.rows[1L] = oldRow1 // full sync then writes its older copy
         val savedBefore = gen.value
 
         syncer(FakeSource(ms), room, gen).run(sinceOverride = fullSyncStartGen)

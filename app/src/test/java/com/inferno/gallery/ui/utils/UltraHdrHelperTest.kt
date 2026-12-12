@@ -40,6 +40,3 @@ class UltraHdrHelperTest {
         assertEquals(activity, UltraHdrHelper.findActivity(wrapper2))
     }
 }
-
-
-
