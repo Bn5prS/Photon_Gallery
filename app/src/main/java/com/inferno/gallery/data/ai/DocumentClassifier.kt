@@ -163,8 +163,8 @@ object DocumentClassifier {
         fun hasPathHint(hints: List<String>): Boolean {
             return hints.any { hint ->
                 bucketLower == hint ||
-                Regex("\\b${Regex.escape(hint)}\\b").containsMatchIn(bucketLower) ||
-                pathSegments.any { seg -> seg == hint }
+                    Regex("\\b${Regex.escape(hint)}\\b").containsMatchIn(bucketLower) ||
+                    pathSegments.any { seg -> seg == hint }
             }
         }
 

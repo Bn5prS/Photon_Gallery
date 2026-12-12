@@ -2,6 +2,8 @@ package com.inferno.gallery.data.ai
 
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.inferno.gallery.data.ExcludedFolderMatcher
+import com.inferno.gallery.data.ExcludedPathRule
 import com.inferno.gallery.data.db.MediaEmbeddingEntity
 
 /**
@@ -73,6 +75,7 @@ data class AiFeatureFolderRule(
             AiFolderScopeMode.EXCLUDE_SELECTED -> copy(
                 excludedFolders = if (included) excludedFolders - bucketName else excludedFolders + bucketName
             )
+
             AiFolderScopeMode.ONLY_SELECTED -> copy(
                 includedFolders = if (included) includedFolders + bucketName else includedFolders - bucketName
             )
@@ -94,6 +97,7 @@ data class AiFeatureFolderRule(
                 mode = AiFolderScopeMode.ONLY_SELECTED,
                 includedFolders = normalizedBuckets.filter { it !in excludedFolders }.toSet()
             )
+
             AiFolderScopeMode.EXCLUDE_SELECTED -> copy(
                 mode = AiFolderScopeMode.EXCLUDE_SELECTED,
                 excludedFolders = normalizedBuckets.filter { it !in includedFolders }.toSet()
@@ -109,7 +113,7 @@ data class AiIndexingFolderConfig(
     val respectGalleryExcluded: Boolean = true,
     val rules: Map<AiIndexingFeature, AiFeatureFolderRule> = emptyMap(),
     val scanFaceVideos: Boolean = false,
-    val galleryExcludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
+    val galleryExcludedPaths: List<ExcludedPathRule> = emptyList()
 ) {
     fun ruleFor(feature: AiIndexingFeature): AiFeatureFolderRule {
         return rules[feature] ?: AiFeatureFolderRule()
@@ -196,7 +200,7 @@ object AiIndexingQueryBuilder {
         rule: AiFeatureFolderRule,
         galleryExcluded: Set<String>,
         respectGalleryExcluded: Boolean,
-        galleryExcludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = emptyList()
+        galleryExcludedPaths: List<ExcludedPathRule> = emptyList()
     ): SqlQuerySpec {
         val clauses = mutableListOf<String>()
         val args = mutableListOf<Any>()
@@ -213,7 +217,7 @@ object AiIndexingQueryBuilder {
             }
         }
         if (respectGalleryExcluded && galleryExcludedPaths.isNotEmpty()) {
-            com.inferno.gallery.data.ExcludedFolderMatcher.appendExcludedPathSql(
+            ExcludedFolderMatcher.appendExcludedPathSql(
                 clauses = clauses,
                 args = args,
                 columnName = "$alias.filePath",
@@ -230,6 +234,7 @@ object AiIndexingQueryBuilder {
                     args.addAll(chunk)
                 }
             }
+
             AiFolderScopeMode.ONLY_SELECTED -> {
                 val cleanIncluded = rule.includedFolders.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
                 val effectiveIncluded = if (respectGalleryExcluded && galleryExcluded.isNotEmpty()) {
@@ -439,8 +444,10 @@ object AiIndexingQueryBuilder {
         val indexedPredicate = when (feature) {
             AiIndexingFeature.SMART_SEARCH ->
                 "(cm.id IN (SELECT mediaId FROM media_embeddings) OR cm.id IN (SELECT mediaId FROM media_embedding_status))"
+
             AiIndexingFeature.FACE_RECOGNITION ->
                 "(cm.id IN (SELECT mediaId FROM media_face_status) OR cm.id IN (SELECT mediaId FROM faces))"
+
             AiIndexingFeature.OCR_TEXT ->
                 "(cm.is_indexed_ocr = 1 OR cm.id IN (SELECT mediaId FROM document_classifications) OR CAST(cm.id AS TEXT) IN (SELECT mediaId FROM image_fts))"
         }

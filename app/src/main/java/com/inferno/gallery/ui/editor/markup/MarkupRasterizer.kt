@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.style.TextAlign
 import kotlin.math.sqrt
@@ -89,9 +90,11 @@ object MarkupRasterizer {
                                 }
                                 drawStrokePath(canvas, stroke.points, bitmapWidth, bitmapHeight, strokePx, paint)
                             }
+
                             RedactMode.BLUR -> {
                                 drawBlurStroke(canvas, stroke.points, bitmapWidth, bitmapHeight, strokePx, sourceBitmap, precomputedBlurred)
                             }
+
                             RedactMode.MOSAIC -> {
                                 val tileSizePx = (strokePx * 0.45f).coerceIn(10f, 60f)
                                 val tiles = calculateMosaicTiles(stroke.points, bitmapWidth, bitmapHeight, strokePx, tileSizePx)
@@ -566,7 +569,7 @@ object MarkupRasterizer {
         }
     }
 
-    internal fun isColorDark(color: androidx.compose.ui.graphics.Color): Boolean {
+    internal fun isColorDark(color: Color): Boolean {
         val luminance = 0.299 * color.red + 0.587 * color.green + 0.114 * color.blue
         return luminance < 0.5
     }

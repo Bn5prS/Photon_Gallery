@@ -18,13 +18,14 @@ import com.inferno.gallery.ui.editor.markup.MarkupState
 import com.inferno.gallery.ui.editor.model.CropState
 import com.inferno.gallery.ui.editor.model.FilterPreset
 import com.inferno.gallery.ui.editor.model.TuneValues
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.inferno.gallery.ui.utils.ImageCacheEvictor
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Lossless high-resolution background image export engine for photo editor export.
@@ -150,7 +151,7 @@ object ImageExportWorker {
             // 5. Apply crop rect
             val cropRect = cropState.cropRect
             val isCropped = cropRect.left > 0.001f || cropRect.top > 0.001f ||
-                    cropRect.right < 0.999f || cropRect.bottom < 0.999f
+                cropRect.right < 0.999f || cropRect.bottom < 0.999f
             if (isCropped) {
                 val x = (cropRect.left * workBitmap.width).toInt().coerceIn(0, workBitmap.width - 1)
                 val y = (cropRect.top * workBitmap.height).toInt().coerceIn(0, workBitmap.height - 1)
@@ -243,7 +244,7 @@ object ImageExportWorker {
                 }
 
                 // Evict memory and disk caches across Coil and notify MediaScanner
-                com.inferno.gallery.ui.utils.ImageCacheEvictor.evictMedia(context, sourceUri)
+                ImageCacheEvictor.evictMedia(context, sourceUri)
 
                 if (!workBitmap.isRecycled) {
                     workBitmap.recycle()
@@ -312,18 +313,25 @@ object ImageExportWorker {
         val matrix = android.graphics.Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+
             ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+
             ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+
             ExifInterface.ORIENTATION_TRANSPOSE -> {
                 matrix.preRotate(90f)
                 matrix.preScale(-1f, 1f)
             }
+
             ExifInterface.ORIENTATION_TRANSVERSE -> {
                 matrix.preRotate(270f)
                 matrix.preScale(-1f, 1f)
             }
+
             else -> return bitmap
         }
         val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)

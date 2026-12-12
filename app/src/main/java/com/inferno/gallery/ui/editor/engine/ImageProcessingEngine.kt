@@ -1,15 +1,15 @@
 package com.inferno.gallery.ui.editor.engine
 
+import android.graphics.ColorMatrix as AndroidColorMatrix
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorMatrix as ComposeColorMatrix
 import com.inferno.gallery.ui.editor.model.TuneValues
 import kotlin.math.max
-import android.graphics.ColorMatrix as AndroidColorMatrix
-import androidx.compose.ui.graphics.ColorMatrix as ComposeColorMatrix
 
 /**
  * Universal GPU ColorMatrix and shader generation engine for real-time photo editing.
@@ -126,10 +126,10 @@ object ImageProcessingEngine {
             val gWeight = invS * 0.7152f
             val bWeight = invS * 0.0722f
             val sMatrix = floatArrayOf(
-                rWeight + s, gWeight,     bWeight,     0f, 0f,
-                rWeight,     gWeight + s, bWeight,     0f, 0f,
-                rWeight,     gWeight,     bWeight + s, 0f, 0f,
-                0f,          0f,          0f,          1f, 0f
+                rWeight + s, gWeight, bWeight, 0f, 0f,
+                rWeight, gWeight + s, bWeight, 0f, 0f,
+                rWeight, gWeight, bWeight + s, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
             )
             current = multiply4x5(sMatrix, current)
         }
@@ -293,16 +293,16 @@ object ImageProcessingEngine {
             val r5 = r * 5
             for (c in 0 until 4) {
                 result[r5 + c] = b[r5 + 0] * a[0 * 5 + c] +
-                                 b[r5 + 1] * a[1 * 5 + c] +
-                                 b[r5 + 2] * a[2 * 5 + c] +
-                                 b[r5 + 3] * a[3 * 5 + c]
+                    b[r5 + 1] * a[1 * 5 + c] +
+                    b[r5 + 2] * a[2 * 5 + c] +
+                    b[r5 + 3] * a[3 * 5 + c]
             }
             // Translation column: (B * [A_04, A_14, A_24, A_34]^T) + B_r4
             result[r5 + 4] = b[r5 + 0] * a[0 * 5 + 4] +
-                             b[r5 + 1] * a[1 * 5 + 4] +
-                             b[r5 + 2] * a[2 * 5 + 4] +
-                             b[r5 + 3] * a[3 * 5 + 4] +
-                             b[r5 + 4]
+                b[r5 + 1] * a[1 * 5 + 4] +
+                b[r5 + 2] * a[2 * 5 + 4] +
+                b[r5 + 3] * a[3 * 5 + 4] +
+                b[r5 + 4]
         }
         return result
     }

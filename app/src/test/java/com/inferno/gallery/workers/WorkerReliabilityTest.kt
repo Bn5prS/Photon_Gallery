@@ -1,12 +1,12 @@
 package com.inferno.gallery.workers
 
 import com.inferno.gallery.data.db.MediaEmbeddingEntity
+import java.io.FileNotFoundException
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.FileNotFoundException
-import java.io.IOException
 
 class WorkerReliabilityTest {
 

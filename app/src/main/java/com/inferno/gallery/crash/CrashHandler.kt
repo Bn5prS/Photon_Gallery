@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.Process
+import android.util.Log
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -37,33 +38,31 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         val causeName = throwable.cause?.javaClass?.name ?: ""
         if (exName.contains("ForegroundServiceStartNotAllowedException") ||
             causeName.contains("ForegroundServiceStartNotAllowedException") ||
-            throwable.message?.contains("ForegroundServiceStartNotAllowedException") == true) {
+            throwable.message?.contains("ForegroundServiceStartNotAllowedException") == true
+        ) {
             android.util.Log.w("CrashHandler", "Ignoring ForegroundServiceStartNotAllowedException: ${throwable.message}")
             return
         }
 
         try {
-            // ── Build crash report ──
             val report = buildCrashReport(thread, throwable)
             android.util.Log.e("PHOTON_CRASH", report, throwable)
 
-            // ── Write to file ──
             val logFile = writeCrashLog(report)
 
-            // ── Launch CrashActivity in a new process-clean task ──
             val intent = Intent(application, CrashActivity::class.java).apply {
                 putExtra(CrashActivity.EXTRA_CRASH_REPORT, report)
                 putExtra(CrashActivity.EXTRA_CRASH_LOG_PATH, logFile?.absolutePath ?: "")
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TASK or
-                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION
                 )
             }
             application.startActivity(intent)
         } catch (e: Exception) {
             // If our handler itself fails, fall back to the default handler
-            e.printStackTrace()
+            Log.e("CrashHandler", "Crash handler itself failed", e)
             defaultHandler?.uncaughtException(thread, throwable)
         } finally {
             // Kill the current process so the old Activity stack is gone
@@ -71,8 +70,6 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             exitProcess(1)
         }
     }
-
-    // ── Report Builder ──
 
     private fun buildCrashReport(thread: Thread, throwable: Throwable): String {
         val sw = StringWriter()
@@ -129,8 +126,6 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         }
     }
 
-    // ── File Writer ──
-
     private fun writeCrashLog(report: String): File? {
         return try {
             val crashDir = File(application.filesDir, "crash_logs")
@@ -145,7 +140,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             logFile.writeText(report)
             logFile
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("CrashHandler", "Failed to write the crash log", e)
             null
         }
     }

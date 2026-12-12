@@ -34,13 +34,16 @@ object YearScrubberHelper {
                     val match = YEAR_REGEX.find(entry.title)?.value
                     when {
                         match != null -> match
+
                         entry.title == "Today" || entry.title == "Yesterday" -> currentYear
+
                         else -> {
                             // Month-only headers ("December", "March") belong to the current year
                             if (lastYear == null) currentYear else null
                         }
                     }
                 }
+
                 is NativeTimelineItem.Media -> {
                     val ms = if (entry.dateAdded > 100_000_000_000L) entry.dateAdded else entry.dateAdded * 1000L
                     cal.timeInMillis = ms

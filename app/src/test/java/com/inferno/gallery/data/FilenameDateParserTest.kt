@@ -1,10 +1,10 @@
 package com.inferno.gallery.data
 
+import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.util.Calendar
 
 class FilenameDateParserTest {
 
@@ -84,4 +84,3 @@ class FilenameDateParserTest {
         assertNull(FilenameDateParser.parseDateFromFilename(""))
     }
 }
-

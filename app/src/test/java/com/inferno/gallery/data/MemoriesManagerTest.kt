@@ -1,18 +1,28 @@
 package com.inferno.gallery.data
 
 import android.net.FakeUri
-import android.net.Uri
+import androidx.paging.PagingSource
+import androidx.sqlite.db.SupportSQLiteQuery
+import com.inferno.gallery.data.db.BucketImageCount
+import com.inferno.gallery.data.db.BucketInfo
+import com.inferno.gallery.data.db.BucketMetadata
 import com.inferno.gallery.data.db.CoreMediaEntity
+import com.inferno.gallery.data.db.CoreMediaProjection
+import com.inferno.gallery.data.db.DocumentClassificationEntity
+import com.inferno.gallery.data.db.MediaAggregateStats
 import com.inferno.gallery.data.db.MediaDao
+import com.inferno.gallery.data.db.PhotoSphereEntity
+import com.inferno.gallery.data.db.PhotoStackCandidateRow
+import com.inferno.gallery.data.db.SphereCandidate
+import java.util.Calendar
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Calendar
 
 class MemoriesManagerTest {
 
@@ -69,17 +79,17 @@ class MemoriesManagerTest {
         }
 
         override fun observeAllMedia(): Flow<List<CoreMediaEntity>> = emptyFlow()
-        override fun observeMediaPaging(bucketName: String?): androidx.paging.PagingSource<Int, CoreMediaEntity> = throw NotImplementedError()
-        override fun observeMediaPagingRaw(query: androidx.sqlite.db.SupportSQLiteQuery): androidx.paging.PagingSource<Int, com.inferno.gallery.data.db.CoreMediaProjection> = throw NotImplementedError()
-        override suspend fun getMediaRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<com.inferno.gallery.data.db.CoreMediaProjection> = emptyList()
-        override fun observeMediaEntitiesRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<List<CoreMediaEntity>> = emptyFlow()
-        override fun observeCountRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
-        override suspend fun getUrisRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<String> = emptyList()
+        override fun observeMediaPaging(bucketName: String?): PagingSource<Int, CoreMediaEntity> = throw NotImplementedError()
+        override fun observeMediaPagingRaw(query: SupportSQLiteQuery): PagingSource<Int, CoreMediaProjection> = throw NotImplementedError()
+        override suspend fun getMediaRaw(query: SupportSQLiteQuery): List<CoreMediaProjection> = emptyList()
+        override fun observeMediaEntitiesRaw(query: SupportSQLiteQuery): Flow<List<CoreMediaEntity>> = emptyFlow()
+        override fun observeCountRaw(query: SupportSQLiteQuery): Flow<Int> = flowOf(0)
+        override suspend fun getUrisRaw(query: SupportSQLiteQuery): List<String> = emptyList()
         override fun observeAllBucketNames(): Flow<List<String>> = emptyFlow()
-        override fun observeBucketInfo(): Flow<List<com.inferno.gallery.data.db.BucketInfo>> = emptyFlow()
+        override fun observeBucketInfo(): Flow<List<BucketInfo>> = emptyFlow()
         override fun observeMediaByIds(ids: List<Long>): Flow<List<CoreMediaEntity>> = emptyFlow()
         override suspend fun getMediaByIdsList(ids: List<Long>): List<CoreMediaEntity> = emptyList()
-        override fun observeBuckets(): Flow<List<com.inferno.gallery.data.db.BucketMetadata>> = emptyFlow()
+        override fun observeBuckets(): Flow<List<BucketMetadata>> = emptyFlow()
         override suspend fun getAllMedia(): List<CoreMediaEntity> = emptyList()
         override suspend fun getAllMediaCount(): Int = 0
         override suspend fun getMediaById(id: Long): CoreMediaEntity? = null
@@ -112,33 +122,33 @@ class MemoriesManagerTest {
         override fun observeTrashCount(): Flow<Int> = emptyFlow()
         override suspend fun updateMediaName(id: Long, newName: String) {}
         override suspend fun updateFileHash(id: Long, hash: String) {}
-        override fun observeAllMediaStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observeVideoStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observeRawStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observePanoramaStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observeSlowMoStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observeAnimationStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observeNightStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observePhotoSphereStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observePortraitStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observeMacroStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override fun observeTimelapseStats(): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
+        override fun observeAllMediaStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observeVideoStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observeRawStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observePanoramaStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observeSlowMoStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observeAnimationStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observeNightStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observePhotoSphereStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observePortraitStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observeMacroStats(): Flow<MediaAggregateStats> = emptyFlow()
+        override fun observeTimelapseStats(): Flow<MediaAggregateStats> = emptyFlow()
         override fun observeTopCoverUris(): Flow<List<String>> = emptyFlow()
         override suspend fun getMediaSharingSameSize(): List<CoreMediaEntity> = emptyList()
         override fun observeExactDuplicates(): Flow<List<CoreMediaEntity>> = emptyFlow()
         override suspend fun getImagesNeedingPHash(limit: Int): List<CoreMediaEntity> = emptyList()
         override suspend fun updatePHash(id: Long, pHash: Long) {}
         override fun observeImagesWithPHash(): Flow<List<CoreMediaEntity>> = emptyFlow()
-        override suspend fun getPhotoStackCandidates(): List<com.inferno.gallery.data.db.PhotoStackCandidateRow> = emptyList()
+        override suspend fun getPhotoStackCandidates(): List<PhotoStackCandidateRow> = emptyList()
         override suspend fun getGeotaggedMedia(): List<CoreMediaEntity> = emptyList()
         override suspend fun getMediaNeedingGps(): List<CoreMediaEntity> = emptyList()
         override suspend fun getRecentHighlightMedia(limit: Int): List<CoreMediaEntity> = mediaList.filter { it.bucketName != "Screenshots" }.take(limit)
         override suspend fun getAnyRecentMedia(limit: Int): List<CoreMediaEntity> = mediaList.take(limit)
         override suspend fun getGeotaggedCount(): Int = 0
-        override suspend fun insertPhotoSpheres(entities: List<com.inferno.gallery.data.db.PhotoSphereEntity>) {}
-        override suspend fun getUncheckedSphereCandidates(): List<com.inferno.gallery.data.db.SphereCandidate> = emptyList()
-        override fun observeDocumentCategoryStats(category: String): Flow<com.inferno.gallery.data.db.MediaAggregateStats> = emptyFlow()
-        override suspend fun insertDocumentClassifications(items: List<com.inferno.gallery.data.db.DocumentClassificationEntity>) {}
+        override suspend fun insertPhotoSpheres(entities: List<PhotoSphereEntity>) {}
+        override suspend fun getUncheckedSphereCandidates(): List<SphereCandidate> = emptyList()
+        override fun observeDocumentCategoryStats(category: String): Flow<MediaAggregateStats> = emptyFlow()
+        override suspend fun insertDocumentClassifications(items: List<DocumentClassificationEntity>) {}
         override suspend fun deleteDocumentClassificationsForMedia(mediaId: Long) {}
         override suspend fun clearDocumentClassifications() {}
         override suspend fun getDocumentClassificationsCount(): Int = 0
@@ -157,11 +167,11 @@ class MemoriesManagerTest {
         }
         override suspend fun getPastYearsMonthMedia(month: String, excludeYear: String, limit: Int): List<CoreMediaEntity> = pastMonthList.take(limit)
         override suspend fun getHistoricalMedia(beforeTimestampSec: Long, limit: Int): List<CoreMediaEntity> = historicalList.take(limit)
-        override fun observeIntRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
-        override suspend fun getIntRaw(query: androidx.sqlite.db.SupportSQLiteQuery): Int = 0
-        override suspend fun getLongListRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<Long> = emptyList()
-        override suspend fun getMediaEntitiesRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<CoreMediaEntity> = emptyList()
-        override fun observeImageBucketCounts(): Flow<List<com.inferno.gallery.data.db.BucketImageCount>> = emptyFlow()
+        override fun observeIntRaw(query: SupportSQLiteQuery): Flow<Int> = flowOf(0)
+        override suspend fun getIntRaw(query: SupportSQLiteQuery): Int = 0
+        override suspend fun getLongListRaw(query: SupportSQLiteQuery): List<Long> = emptyList()
+        override suspend fun getMediaEntitiesRaw(query: SupportSQLiteQuery): List<CoreMediaEntity> = emptyList()
+        override fun observeImageBucketCounts(): Flow<List<BucketImageCount>> = emptyFlow()
         override suspend fun resetOcrIndexStatusByIds(ids: List<Long>) {}
         override suspend fun deleteDocumentClassificationsByMediaIds(mediaIds: List<Long>) {}
     }

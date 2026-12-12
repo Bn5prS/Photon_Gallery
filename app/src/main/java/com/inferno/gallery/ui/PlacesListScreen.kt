@@ -62,16 +62,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
-import coil3.request.CachePolicy
-import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.inferno.gallery.R
 import com.inferno.gallery.data.db.BucketInfo
 import com.inferno.gallery.ui.components.ExpressiveFilledIconButton
+import com.inferno.gallery.ui.components.ExpressiveScrollBar
+import com.inferno.gallery.ui.components.PhotonAsyncImage
 import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.utils.pressScale
+import com.inferno.gallery.ui.utils.rememberScreenWidthDp
 import java.text.NumberFormat
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -305,7 +305,7 @@ fun PlacesListScreen(
             val placesGridState = rememberLazyGridState()
             val showProgressBanner = isScanning && scanState != null && scanState.total > 0
             val headerItemCount = if (showProgressBanner) 3 else 2
-            val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+            val screenWidthDp = rememberScreenWidthDp()
             val placeColumns = when {
                 screenWidthDp >= 840 -> 4
                 screenWidthDp >= 600 -> 3
@@ -373,7 +373,6 @@ fun PlacesListScreen(
                         }
                     }
 
-                    // ── Tonal Vector Cartography Map View Card ──
                     item(span = { GridItemSpan(2) }) {
                         val placesCountText = stringResource(
                             if (sortedPlaces.size == 1) R.string.collections_places_count_one
@@ -397,7 +396,6 @@ fun PlacesListScreen(
                         )
                     }
 
-                    // ── Places Count + Sort Toggle Row ──
                     item(span = { GridItemSpan(2) }) {
                         Row(
                             modifier = Modifier
@@ -450,7 +448,6 @@ fun PlacesListScreen(
                         }
                     }
 
-                    // ── Scrim-Free Frame-and-Caption Place Cards ──
                     items(sortedPlaces, key = { it.bucketName }) { place ->
                         PlaceGridCard(
                             place = place,
@@ -460,7 +457,7 @@ fun PlacesListScreen(
                     }
                 }
 
-                com.inferno.gallery.ui.components.ExpressiveScrollBar(
+                ExpressiveScrollBar(
                     gridState = placesGridState,
                     totalItemsCount = sortedPlaces.size + headerItemCount,
                     labelProvider = { index ->
@@ -650,16 +647,13 @@ private fun PlaceGridCard(
                     .fillMaxWidth()
                     .aspectRatio(1f)
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(Uri.parse(place.representativeUri))
-                        .size(420)
-                        .memoryCachePolicy(CachePolicy.ENABLED)
-                        .crossfade(true)
-                        .build(),
+                PhotonAsyncImage(
+                    data = Uri.parse(place.representativeUri),
                     contentDescription = place.bucketName,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    size = 420,
+                    crossfade = true
                 )
             }
 

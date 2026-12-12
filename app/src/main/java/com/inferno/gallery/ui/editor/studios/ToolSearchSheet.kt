@@ -5,8 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +73,6 @@ data class EditorToolItem(
  */
 object ToolSearchCatalog {
     val ALL_TOOLS: List<EditorToolItem> = listOf(
-        // ── Auto Suggestions ──
         EditorToolItem(
             id = "auto_enhance",
             name = "Enhance",
@@ -93,7 +90,6 @@ object ToolSearchCatalog {
             keywords = listOf("dynamic", "hdr", "vibrance", "shadow boost", "punch")
         ),
 
-        // ── Crop Studio Tools ──
         EditorToolItem(
             id = "crop_aspect",
             name = "Crop & Aspect Ratio",
@@ -143,7 +139,6 @@ object ToolSearchCatalog {
             keywords = listOf("reset", "clear", "revert", "original", "undo crop")
         ),
 
-        // ── Adjust Studio Tools (13) ──
         EditorToolItem(
             id = "brightness",
             name = "Brightness",
@@ -249,7 +244,6 @@ object ToolSearchCatalog {
             keywords = listOf("vignette", "edges", "border", "radial", "fade", "corner darkening")
         ),
 
-        // ── Filter Presets ──
         EditorToolItem(
             id = "filters_overview",
             name = "Filters",
@@ -371,7 +365,6 @@ object ToolSearchCatalog {
             keywords = listOf("onyx", "black and white", "cinematic", "bw", "dark", "grayscale")
         ),
 
-        // ── Markup Tools ──
         EditorToolItem(
             id = "markup_pen",
             name = "Pen",
@@ -443,9 +436,9 @@ object ToolSearchCatalog {
 
             tokens.all { token ->
                 nameLower.contains(token) ||
-                descLower.contains(token) ||
-                tabLower.contains(token) ||
-                keywordsLower.any { it.contains(token) }
+                    descLower.contains(token) ||
+                    tabLower.contains(token) ||
+                    keywordsLower.any { it.contains(token) }
             }
         }.sortedByDescending { tool ->
             var score = 0
@@ -538,7 +531,6 @@ fun ToolSearchSheet(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // ── Top Header Search Bar ──
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -613,7 +605,6 @@ fun ToolSearchSheet(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // ── Tool List or Empty State ──
             if (filteredTools.isEmpty()) {
                 Box(
                     modifier = Modifier

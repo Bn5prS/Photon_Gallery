@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -176,8 +177,8 @@ fun CropStudio(
                             val old = cropState.cropRect
                             val newRect = if (cropState.aspectOption != AspectRatioOption.FREEFORM) {
                                 CropGeometryHelper.calculateInitialAspectRect(cropState.aspectOption, newEffectiveAspect)
-                            } else if (old != androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 1f)) {
-                                androidx.compose.ui.geometry.Rect(
+                            } else if (old != Rect(0f, 0f, 1f, 1f)) {
+                                Rect(
                                     left = old.top,
                                     top = (1f - old.right).coerceIn(0f, 1f),
                                     right = old.bottom,
@@ -316,7 +317,7 @@ private fun CropCarouselView(
         ) {
             // 1. Crop / Aspect ratio
             val hasCustomAspect = cropState.aspectOption != AspectRatioOption.FREEFORM ||
-                    cropState.cropRect != androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 1f)
+                cropState.cropRect != Rect(0f, 0f, 1f, 1f)
             val aspectLabel = when (cropState.aspectOption) {
                 AspectRatioOption.FREEFORM -> stringResource(R.string.editor_crop_freeform)
                 AspectRatioOption.ORIGINAL -> stringResource(R.string.editor_action_original)
@@ -725,7 +726,7 @@ private fun PerspectiveAxisToggle(
                             fontWeight = if (isVert) FontWeight.Bold else FontWeight.Medium
                         ),
                         color = if (isVert) MaterialTheme.colorScheme.onPrimaryContainer
-                               else MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (verticalTilt != 0f) {
                         Spacer(modifier = Modifier.width(4.dp))
@@ -758,7 +759,7 @@ private fun PerspectiveAxisToggle(
                             fontWeight = if (isHoriz) FontWeight.Bold else FontWeight.Medium
                         ),
                         color = if (isHoriz) MaterialTheme.colorScheme.onPrimaryContainer
-                               else MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (horizontalTilt != 0f) {
                         Spacer(modifier = Modifier.width(4.dp))
@@ -930,7 +931,7 @@ fun AspectRatioPickerSheet(
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 ),
                                 color = if (isSelected) MaterialTheme.colorScheme.primary
-                                       else MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurface
                             )
                             val subtitle = when (option) {
                                 AspectRatioOption.FREEFORM -> stringResource(R.string.editor_aspect_desc_freeform)
@@ -971,7 +972,7 @@ private fun AspectRatioGlyph(
     modifier: Modifier = Modifier
 ) {
     val glyphColor = if (isSelected) MaterialTheme.colorScheme.primary
-                     else MaterialTheme.colorScheme.onSurfaceVariant
+    else MaterialTheme.colorScheme.onSurfaceVariant
 
     val boxWidth: Float
     val boxHeight: Float
@@ -981,42 +982,52 @@ private fun AspectRatioGlyph(
             boxWidth = 22f
             boxHeight = 16f
         }
+
         AspectRatioOption.ORIGINAL -> {
             boxWidth = 20f
             boxHeight = 16f
         }
+
         AspectRatioOption.SQUARE -> {
             boxWidth = 18f
             boxHeight = 18f
         }
+
         AspectRatioOption.RATIO_16_9 -> {
             boxWidth = 24f
             boxHeight = 13.5f
         }
+
         AspectRatioOption.RATIO_9_16 -> {
             boxWidth = 13.5f
             boxHeight = 24f
         }
+
         AspectRatioOption.RATIO_4_3 -> {
             boxWidth = 22f
             boxHeight = 16.5f
         }
+
         AspectRatioOption.RATIO_3_4 -> {
             boxWidth = 16.5f
             boxHeight = 22f
         }
+
         AspectRatioOption.RATIO_3_2 -> {
             boxWidth = 22f
             boxHeight = 14.6f
         }
+
         AspectRatioOption.RATIO_2_3 -> {
             boxWidth = 14.6f
             boxHeight = 22f
         }
+
         AspectRatioOption.RATIO_5_4 -> {
             boxWidth = 20f
             boxHeight = 16f
         }
+
         AspectRatioOption.RATIO_4_5 -> {
             boxWidth = 16f
             boxHeight = 20f

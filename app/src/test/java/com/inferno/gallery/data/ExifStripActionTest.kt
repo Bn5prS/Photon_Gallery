@@ -14,4 +14,3 @@ class ExifStripActionTest {
         assertEquals(ExifStripAction.ASK_EVERY_TIME, ExifStripAction.fromId(""))
     }
 }
-

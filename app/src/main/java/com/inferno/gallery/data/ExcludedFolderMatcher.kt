@@ -185,7 +185,7 @@ object ExcludedFolderMatcher {
             val rootPath = if (childrenEntries.first().fullPath.startsWith("$PRIMARY_STORAGE_PREFIX/")) {
                 "$PRIMARY_STORAGE_PREFIX/$groupRel"
             } else {
-                "/${groupRel}"
+                "/$groupRel"
             }
             val totalCount = childrenEntries.sumOf { it.count }
             val subChildren = childrenEntries

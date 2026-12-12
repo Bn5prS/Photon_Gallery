@@ -1,61 +1,77 @@
 package com.inferno.gallery
 
+import android.content.Intent
 import android.os.Bundle
-import androidx.fragment.app.FragmentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
-import com.inferno.gallery.ui.NavigationGraph
-import com.inferno.gallery.ui.theme.PhotonGalleryTheme
+import androidx.activity.viewModels
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.activity.viewModels
-import com.inferno.gallery.ui.SettingsViewModel
-import com.inferno.gallery.ui.GalleryViewModel
-import com.inferno.gallery.ui.ThemeMode
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.Surface
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
-
-import androidx.compose.ui.graphics.toArgb
-import android.content.Intent
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.work.WorkInfo
+import com.inferno.gallery.data.AppLockAuthManager
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.autoCheckUpdatesFlow
+import com.inferno.gallery.data.lastUpdateCheckTimestampFlow
+import com.inferno.gallery.data.network.UpdateInfo
+import com.inferno.gallery.data.updateLastUpdateCheckTimestamp
+import com.inferno.gallery.ui.GalleryViewModel
+import com.inferno.gallery.ui.NavigationGraph
+import com.inferno.gallery.ui.SettingsViewModel
+import com.inferno.gallery.ui.ThemeMode
+import com.inferno.gallery.ui.components.AppLockOverlay
+import com.inferno.gallery.ui.components.UpdateDialog
+import com.inferno.gallery.ui.runFastInitialSync
+import com.inferno.gallery.ui.theme.PhotonGalleryTheme
+import com.inferno.gallery.ui.utils.PremiumHapticsManager
+import com.inferno.gallery.update.UpdateManager
+import com.inferno.gallery.update.UpdateNotificationHelper
+import com.inferno.gallery.update.UpdateState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import com.inferno.gallery.data.AppLockAuthManager
-import com.inferno.gallery.data.SettingsRepository
-import com.inferno.gallery.data.network.UpdateInfo
-import com.inferno.gallery.update.UpdateManager
-import com.inferno.gallery.update.UpdateNotificationHelper
-import com.inferno.gallery.ui.components.AppLockOverlay
-import com.inferno.gallery.ui.components.UpdateDialog
 
 class MainActivity : FragmentActivity() {
     private val settingsViewModel: SettingsViewModel by viewModels()
     private val galleryViewModel: GalleryViewModel by viewModels()
     private val appLockAuthManager = AppLockAuthManager()
 
-    private val _viewIntentUri = kotlinx.coroutines.flow.MutableStateFlow<android.net.Uri?>(null)
-    val viewIntentUri: kotlinx.coroutines.flow.StateFlow<android.net.Uri?> = _viewIntentUri.asStateFlow()
+    private val _viewIntentUri = MutableStateFlow<android.net.Uri?>(null)
+    val viewIntentUri: StateFlow<android.net.Uri?> = _viewIntentUri.asStateFlow()
 
-    private val _isEditIntent = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val isEditIntent: kotlinx.coroutines.flow.StateFlow<Boolean> = _isEditIntent.asStateFlow()
+    private val _isEditIntent = MutableStateFlow(false)
+    val isEditIntent: StateFlow<Boolean> = _isEditIntent.asStateFlow()
 
     fun consumeViewIntentUri() {
         _viewIntentUri.value = null
@@ -73,7 +89,7 @@ class MainActivity : FragmentActivity() {
                 (!galleryViewModel.isNativeTimelineLoaded.value && (android.os.SystemClock.uptimeMillis() - startTime < 800L))
         }
         super.onCreate(savedInstanceState)
-        
+
         forcePeakDisplayRefreshRate()
 
         enableEdgeToEdge()
@@ -99,7 +115,7 @@ class MainActivity : FragmentActivity() {
             val isTimelineLoaded by galleryViewModel.isNativeTimelineLoaded.collectAsState()
             val isWaitingForTimeline = !isTimelineLoaded && (android.os.SystemClock.uptimeMillis() - startTime < 800L)
             if (isLoading || isWaitingForTimeline) return@setContent
-            
+
             val useFullScreen by settingsViewModel.useFullScreen.collectAsState()
 
             val themeMode by settingsViewModel.themeMode.collectAsState()
@@ -137,6 +153,7 @@ class MainActivity : FragmentActivity() {
                                 lastBackgroundedAtMs = android.os.SystemClock.elapsedRealtime()
                             }
                         }
+
                         Lifecycle.Event.ON_START -> {
                             if (appLockEnabled && appLockTimeoutSeconds > 0 && isAppLockAuthenticated && lastBackgroundedAtMs > 0L) {
                                 val elapsedMs = android.os.SystemClock.elapsedRealtime() - lastBackgroundedAtMs
@@ -146,6 +163,7 @@ class MainActivity : FragmentActivity() {
                             }
                             lastBackgroundedAtMs = 0L
                         }
+
                         else -> Unit
                     }
                 }
@@ -165,9 +183,9 @@ class MainActivity : FragmentActivity() {
             val motionStyle by settingsViewModel.motionStyle.collectAsState()
             val themePaletteStyle by settingsViewModel.themePaletteStyle.collectAsState()
             val appSeedColor by settingsViewModel.appSeedColor.collectAsState()
-            
-            com.inferno.gallery.ui.utils.PremiumHapticsManager.enabled = hapticsEnabled
-            com.inferno.gallery.ui.utils.PremiumHapticsManager.strength = hapticsStrength
+
+            PremiumHapticsManager.enabled = hapticsEnabled
+            PremiumHapticsManager.strength = hapticsStrength
 
             val isSystemDark = isSystemInDarkTheme()
             val isDark = when (themeMode) {
@@ -218,8 +236,8 @@ class MainActivity : FragmentActivity() {
                 animateTransitions = animateThemeTransitions,
                 motionStyle = motionStyle
             ) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.foundation.LocalOverscrollFactory provides null
+                CompositionLocalProvider(
+                    LocalOverscrollFactory provides null
                 ) {
                     val backgroundColor = MaterialTheme.colorScheme.surface
                     var hasSyncedTaskDescription by rememberSaveable { mutableStateOf(false) }
@@ -228,7 +246,7 @@ class MainActivity : FragmentActivity() {
                         val opaqueSurfaceArgb = backgroundColor.toArgb() or 0xFF000000.toInt()
                         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(opaqueSurfaceArgb))
                         if (hasSyncedTaskDescription) {
-                            kotlinx.coroutines.delay(120L)
+                            delay(120L)
                         }
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                             setTaskDescription(
@@ -246,33 +264,33 @@ class MainActivity : FragmentActivity() {
                         hasSyncedTaskDescription = true
                     }
 
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = backgroundColor
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (hasUnlockedOnce || !isAppLocked) {
-                            NavigationGraph(
-                                isLoading = isLoading,
-                                settingsViewModel = settingsViewModel
-                            )
-                        }
-                        if (!isAppLocked) {
-                            UpdateDialog()
-                            OcrMigrationPromptHost(settingsViewModel = settingsViewModel)
-                        }
-                        if (isAppLocked) {
-                            AppLockOverlay(
-                                authManager = appLockAuthManager,
-                                biometricEnabled = appLockBiometricEnabled,
-                                onUnlocked = {
-                                    hasUnlockedOnce = true
-                                    isAppLockAuthenticated = true
-                                }
-                            )
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = backgroundColor
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (hasUnlockedOnce || !isAppLocked) {
+                                NavigationGraph(
+                                    isLoading = isLoading,
+                                    settingsViewModel = settingsViewModel
+                                )
+                            }
+                            if (!isAppLocked) {
+                                UpdateDialog()
+                                OcrMigrationPromptHost(settingsViewModel = settingsViewModel)
+                            }
+                            if (isAppLocked) {
+                                AppLockOverlay(
+                                    authManager = appLockAuthManager,
+                                    biometricEnabled = appLockBiometricEnabled,
+                                    onUnlocked = {
+                                        hasUnlockedOnce = true
+                                        isAppLockAuthenticated = true
+                                    }
+                                )
+                            }
                         }
                     }
-                }
                 }
             }
         }
@@ -295,8 +313,19 @@ class MainActivity : FragmentActivity() {
 
     private fun forcePeakDisplayRefreshRate() {
         try {
-            val peakMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
-            if (peakMode != null && peakMode.refreshRate > 60f) {
+            val currentMode = display?.mode ?: return
+            val modes = display?.supportedModes ?: return
+            // Keep the resolution the user/system picked (e.g. FHD+ instead of QHD+).
+            // Switching resolution here causes a display configuration change and an
+            // activity recreation mid-startup, which costs a full recomposition.
+            val sameResolution = modes.filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            val peakMode = (sameResolution.ifEmpty { modes.toList() })
+                .filter { it.refreshRate > 60f }
+                .maxByOrNull { it.refreshRate }
+            if (peakMode != null && peakMode.modeId != currentMode.modeId) {
                 val layoutParams = window.attributes
                 layoutParams.preferredDisplayModeId = peakMode.modeId
                 layoutParams.preferredRefreshRate = peakMode.refreshRate
@@ -333,7 +362,7 @@ class MainActivity : FragmentActivity() {
         }
 
         // If intent is opening a media collection directory (e.g. from camera app tapping gallery shortcut,
-        // or system gallery directory intent), we stay on the gallery overview grid (Photos tab).
+        // or a system gallery directory intent), keep the gallery overview grid (Photos tab).
         if (type?.startsWith("vnd.android.cursor.dir") == true ||
             uri == android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI ||
             uri == android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI ||
@@ -386,50 +415,50 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@androidx.compose.runtime.Composable
+@Composable
 private fun OcrMigrationPromptHost(settingsViewModel: SettingsViewModel) {
-    val updateState by com.inferno.gallery.update.UpdateManager.state.collectAsState()
+    val updateState by UpdateManager.state.collectAsState()
     val onboardingCompleted by settingsViewModel.onboardingV210Completed.collectAsState()
     val ocrEnabled by settingsViewModel.ocrIndexingEnabled.collectAsState()
     val ocrModelDownloaded by settingsViewModel.ocrModelDownloaded.collectAsState()
     val promptShown by settingsViewModel.ocrMigrationPromptShown.collectAsState()
     val downloadWorkInfo by settingsViewModel.ocrModelDownloadWorkInfo.collectAsState(initial = null)
-    val isDownloading = downloadWorkInfo?.state == androidx.work.WorkInfo.State.RUNNING ||
-        downloadWorkInfo?.state == androidx.work.WorkInfo.State.ENQUEUED
+    val isDownloading = downloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+        downloadWorkInfo?.state == WorkInfo.State.ENQUEUED
 
     // Avoid stacking two simultaneous modal dialogs when the update prompt is active or checking.
-    val canShowOverUpdate = updateState is com.inferno.gallery.update.UpdateState.Idle
+    val canShowOverUpdate = updateState is UpdateState.Idle
 
     // Only prompt existing users who already completed onboarding, have OCR enabled,
     // haven't downloaded PP-OCRv5 yet, and haven't dismissed this one-time notice.
     if (canShowOverUpdate && onboardingCompleted && ocrEnabled && !ocrModelDownloaded && !promptShown && !isDownloading) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { settingsViewModel.dismissOcrMigrationPrompt() },
             title = {
-                androidx.compose.material3.Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_title)
+                Text(
+                    text = stringResource(R.string.dialog_ocr_migration_title)
                 )
             },
             text = {
-                androidx.compose.material3.Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_msg)
+                Text(
+                    text = stringResource(R.string.dialog_ocr_migration_msg)
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { settingsViewModel.acceptOcrMigrationDownload() }
                 ) {
-                    androidx.compose.material3.Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_download)
+                    Text(
+                        text = stringResource(R.string.dialog_ocr_migration_download)
                     )
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { settingsViewModel.dismissOcrMigrationPrompt() }
                 ) {
-                    androidx.compose.material3.Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_later)
+                    Text(
+                        text = stringResource(R.string.dialog_ocr_migration_later)
                     )
                 }
             }

@@ -216,7 +216,7 @@ object MarkupPalette {
         Color(0xFF00ACC1), // Cyan
         Color(0xFF1E88E5), // Blue
         Color(0xFF8E24AA), // Purple
-        Color(0xFFD81B60)  // Pink
+        Color(0xFFD81B60) // Pink
     )
 
     const val DEFAULT_PEN_WIDTH = 0.010f

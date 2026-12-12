@@ -236,15 +236,18 @@ object PhotoStackPlanner {
                         a.pHash != null && b.pHash != null -> {
                             PerceptualHash.hammingDistance(a.pHash, b.pHash) <= burstMaxHamming
                         }
+
                         a.bucketName == b.bucketName && dt <= RAPID_UNHASHED_WINDOW_SEC -> {
                             true
                         }
+
                         a.bucketName == b.bucketName &&
                             dt <= NAMED_BURST_UNHASHED_WINDOW_SEC &&
                             aIsBurstName &&
                             isBurstFilename(b.name) -> {
                             true
                         }
+
                         else -> false
                     }
                     if (shouldLink) {
@@ -320,6 +323,7 @@ object PhotoStackPlanner {
                 is NativeTimelineItem.Header -> {
                     pendingHeader = item
                 }
+
                 is NativeTimelineItem.Media -> {
                     val idLong = item.id.toLongOrNull()
                     if (idLong != null && idLong in stackIndex.hiddenMemberIds) {

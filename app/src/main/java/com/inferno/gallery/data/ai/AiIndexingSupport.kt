@@ -137,9 +137,11 @@ object AiIndexingSupport {
                 AiIndexingFeature.SMART_SEARCH -> db.embeddingDao().observeEmbeddingIntRaw(
                     AiIndexingQueryBuilder.buildUnindexedSmartSearchQuery(true, cfg, exc).toSupportQuery()
                 )
+
                 AiIndexingFeature.FACE_RECOGNITION -> db.faceDao().observeFaceIntRaw(
                     AiIndexingQueryBuilder.buildUnindexedFaceQuery(true, cfg, exc).toSupportQuery()
                 )
+
                 AiIndexingFeature.OCR_TEXT -> db.mediaDao().observeIntRaw(
                     AiIndexingQueryBuilder.buildUnindexedOcrQuery(true, cfg, exc).toSupportQuery()
                 )

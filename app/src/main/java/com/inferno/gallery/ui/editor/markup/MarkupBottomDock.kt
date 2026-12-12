@@ -1,5 +1,6 @@
 package com.inferno.gallery.ui.editor.markup
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -96,7 +97,6 @@ fun MarkupBottomDock(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
         ) {
-            // ── Expandable Stroke Thickness Row for Pen, Highlighter, Arrow ──
             val isDrawingTool = activeTool == MarkupTool.PEN || activeTool == MarkupTool.HIGHLIGHTER || activeTool == MarkupTool.ARROW
             AnimatedVisibility(
                 visible = showThicknessSlider && isDrawingTool,
@@ -115,6 +115,7 @@ fun MarkupBottomDock(
                             stringResource(R.string.markup_size_heavy) to 0.026f
                         )
                     )
+
                     MarkupTool.HIGHLIGHTER -> Quadruple(
                         highlighterStrokeWidth,
                         onHighlighterStrokeWidthChanged,
@@ -126,6 +127,7 @@ fun MarkupBottomDock(
                             stringResource(R.string.markup_size_max) to 0.080f
                         )
                     )
+
                     MarkupTool.ARROW -> Quadruple(
                         arrowStrokeWidth,
                         onArrowStrokeWidthChanged,
@@ -137,6 +139,7 @@ fun MarkupBottomDock(
                             stringResource(R.string.markup_size_heavy) to 0.030f
                         )
                     )
+
                     else -> Quadruple(penStrokeWidth, onPenStrokeWidthChanged, 0.004f..0.030f, emptyList())
                 }
 
@@ -218,7 +221,6 @@ fun MarkupBottomDock(
                 }
             }
 
-            // ── Expandable Text Size Slider (Text Tool) ──
             AnimatedVisibility(
                 visible = showSizeSlider && activeTool == MarkupTool.TEXT && selectedText != null,
                 enter = fadeIn(),
@@ -251,7 +253,6 @@ fun MarkupBottomDock(
                 }
             }
 
-            // ── Eraser Dedicated Control Row ──
             if (activeTool == MarkupTool.ERASER) {
                 Row(
                     modifier = Modifier
@@ -307,7 +308,6 @@ fun MarkupBottomDock(
                 }
             }
 
-            // ── Contextual Text Actions Row (When in TEXT mode) ──
             if (activeTool == MarkupTool.TEXT) {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -373,7 +373,6 @@ fun MarkupBottomDock(
                 }
             }
 
-            // ── Primary Tool Mode Row ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -430,7 +429,6 @@ fun MarkupBottomDock(
                 )
             }
 
-            // ── Color Palette Row (Only shown when drawing or adding/editing text) ──
             if (activeTool != MarkupTool.ERASER) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -541,7 +539,7 @@ private data class Quadruple<A, B, C, D>(
 @Composable
 private fun MarkupActionChip(
     label: String,
-    @androidx.annotation.DrawableRes iconRes: Int,
+    @DrawableRes iconRes: Int,
     isSelected: Boolean = false,
     isDestructive: Boolean = false,
     onClick: () -> Unit,
@@ -593,7 +591,7 @@ private fun MarkupActionChip(
 @Composable
 private fun MarkupToolItem(
     label: String,
-    @androidx.annotation.DrawableRes iconRes: Int,
+    @DrawableRes iconRes: Int,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier

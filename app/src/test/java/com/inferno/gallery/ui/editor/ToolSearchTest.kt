@@ -1,8 +1,6 @@
 package com.inferno.gallery.ui.editor
 
-import com.inferno.gallery.ui.editor.model.AdjustTool
 import com.inferno.gallery.ui.editor.model.EditorTab
-import com.inferno.gallery.ui.editor.model.FilterPreset
 import com.inferno.gallery.ui.editor.studios.ToolSearchCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

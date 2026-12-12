@@ -9,7 +9,6 @@ import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -23,16 +22,13 @@ import androidx.compose.ui.platform.LocalView
  * (API 31+ down to legacy) with fail-soft guarantees.
  */
 
-// ── Haptic Configuration Manager ────────────────────────────────────
-
 object PremiumHapticsManager {
     @Volatile
     var enabled: Boolean = true
+
     @Volatile
     var strength: Float = 0.5f // 0.0f to 1.0f
 }
-
-// ── View-level haptic helpers ───────────────────────────────────────
 
 /** Light tick — perceptible click for regular taps, toggles, small actions. */
 fun View.tick() {
@@ -183,8 +179,6 @@ fun View.thud() {
     }
 }
 
-// ── Compose-level wrappers (crash-proof) ──
-
 /**
  * Light tick via Compose [HapticFeedback].
  */
@@ -206,8 +200,6 @@ fun HapticFeedback.thud() {
         // Complete fail-soft
     }
 }
-
-// ── Haptic click modifiers ──────────────────────────────────────────
 
 /**
  * Drop-in replacement for [Modifier.clickable] that triggers a light

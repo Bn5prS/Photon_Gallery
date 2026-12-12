@@ -13,11 +13,11 @@ import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.TrashRetentionTracker
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.io.File
 
 class AutoCleanTrashWorker(
     appContext: Context,
@@ -90,14 +90,17 @@ class AutoCleanTrashWorker(
                     )
                 ) {
                     TrashRetentionTracker.TrashEvaluationOutcome.KEEP_NOT_EXPIRED -> Unit
+
                     TrashRetentionTracker.TrashEvaluationOutcome.SKIP_RESTORED_EXTERNALLY -> {
                         Log.d(TAG, "Item ${item.id} (${item.name}) was restored in MediaStore; skipping deletion.")
                         TrashRetentionTracker.removeTrashed(applicationContext, listOf(item.id))
                     }
+
                     TrashRetentionTracker.TrashEvaluationOutcome.PRUNE_MISSING_ORPHAN -> {
                         Log.d(TAG, "Pruning missing trash orphan ${item.id} (${item.name}) from Room.")
                         deletedIds.add(item.id)
                     }
+
                     TrashRetentionTracker.TrashEvaluationOutcome.DELETE_EXPIRED -> {
                         if (deleteExpiredTrashItem(item)) {
                             deletedIds.add(item.id)
@@ -206,7 +209,7 @@ class AutoCleanTrashWorker(
                 if (file.delete()) {
                     try {
                         applicationContext.contentResolver.delete(targetUri, null, null)
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) { android.util.Log.w("AutoCleanTrashWorker", "Non-fatal failure", e) }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Direct file delete failed for trash item ${item.id}: ${e.message}")

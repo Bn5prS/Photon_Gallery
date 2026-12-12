@@ -1,6 +1,5 @@
 package com.inferno.gallery.data
 
-import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.biometric.BiometricManager

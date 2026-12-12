@@ -1,16 +1,13 @@
 package com.inferno.gallery.ui.components
 
-import android.graphics.Bitmap
 import com.inferno.gallery.ui.computeDoubleTapTargetScale
 import com.inferno.gallery.ui.computeMinimapViewportRect
 import com.inferno.gallery.ui.computeZoomMinimapBoxDp
+import kotlin.math.min
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.min
 
 class DeepZoomTest {
 
@@ -82,8 +79,8 @@ class DeepZoomTest {
         val visibleBottom = 3500
 
         val startCol = visibleLeft / rawTileSize // 3
-        val endCol = visibleRight / rawTileSize   // 4
-        val startRow = visibleTop / rawTileSize  // 2
+        val endCol = visibleRight / rawTileSize // 4
+        val startRow = visibleTop / rawTileSize // 2
         val endRow = visibleBottom / rawTileSize // 3
 
         assertEquals(3, startCol)

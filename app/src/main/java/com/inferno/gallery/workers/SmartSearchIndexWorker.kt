@@ -8,19 +8,28 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
-import androidx.exifinterface.media.ExifInterface
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.exifinterface.media.ExifInterface
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.inferno.gallery.R
+import com.inferno.gallery.data.IndexingProgressManager
+import com.inferno.gallery.data.ai.AiIndexingFeature
+import com.inferno.gallery.data.ai.AiIndexingSupport
 import com.inferno.gallery.data.ai.SmartSearchEngine
+import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.db.EmbeddingConverter
 import com.inferno.gallery.data.db.MediaEmbeddingEntity
 import com.inferno.gallery.data.db.MediaEmbeddingStatusEntity
+import com.inferno.gallery.workers.utils.ScanThermalPacer
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,9 +39,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.FileNotFoundException
-import java.io.IOException
-import java.io.InputStream
 
 class SmartSearchIndexWorker(
     appContext: Context,
@@ -113,9 +119,9 @@ class SmartSearchIndexWorker(
             Log.d(TAG, "ContentResolver failed to open Uri $uriString: ${e.message}")
         }
 
-        val file = java.io.File(filePath)
+        val file = File(filePath)
         if (!file.exists() || !file.canRead()) {
-            throw java.io.FileNotFoundException("File does not exist or cannot be read: $filePath")
+            throw FileNotFoundException("File does not exist or cannot be read: $filePath")
         }
         return file.inputStream()
     }
@@ -138,18 +144,25 @@ class SmartSearchIndexWorker(
         val matrix = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+
             ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+
             ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+
             ExifInterface.ORIENTATION_TRANSPOSE -> {
                 matrix.postRotate(90f)
                 matrix.postScale(-1f, 1f)
             }
+
             ExifInterface.ORIENTATION_TRANSVERSE -> {
                 matrix.postRotate(270f)
                 matrix.postScale(-1f, 1f)
             }
+
             else -> return bitmap
         }
 
@@ -157,7 +170,7 @@ class SmartSearchIndexWorker(
             val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
             if (rotated != bitmap) bitmap.recycle()
             rotated
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             Log.w(TAG, "Failed to apply EXIF orientation: ${e.message}")
@@ -199,9 +212,9 @@ class SmartSearchIndexWorker(
     override suspend fun doWork(): Result {
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-        } catch (_: Throwable) {}
+        } catch (e: Throwable) { android.util.Log.w("SmartSearchIndexWorker", "Non-fatal failure", e) }
         (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
-        com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+        IndexingProgressManager.updateClipProgress(
             isIndexing = true,
             progress = 0,
             total = 0,
@@ -224,7 +237,7 @@ class SmartSearchIndexWorker(
             // Clean up any zero-vector embeddings in paged cursor chunks so large libraries don't OOM
             withContext(Dispatchers.IO) {
                 val zeroIds = mutableListOf<Long>()
-                val converter = com.inferno.gallery.data.db.EmbeddingConverter()
+                val converter = EmbeddingConverter()
                 val rawDb = db.openHelper.readableDatabase
                 var lastMediaId = Long.MIN_VALUE
                 while (true) {
@@ -252,9 +265,9 @@ class SmartSearchIndexWorker(
                 }
             }
 
-            val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+            val (aiConfig, galleryExcluded) = AiIndexingSupport.loadScope(applicationContext)
             val unindexedIds = withContext(Dispatchers.IO) {
-                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartIds(db, aiConfig, galleryExcluded)
+                AiIndexingSupport.getEligibleUnindexedSmartIds(db, aiConfig, galleryExcluded)
             }
 
             if (unindexedIds.isEmpty()) {
@@ -263,9 +276,9 @@ class SmartSearchIndexWorker(
             }
 
             val totalCount = withContext(Dispatchers.IO) {
-                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
+                AiIndexingSupport.getEligibleTotalCount(
                     db,
-                    com.inferno.gallery.data.ai.AiIndexingFeature.SMART_SEARCH,
+                    AiIndexingFeature.SMART_SEARCH,
                     aiConfig,
                     galleryExcluded
                 ).coerceAtLeast(unindexedIds.size)
@@ -275,18 +288,20 @@ class SmartSearchIndexWorker(
 
             Log.d(TAG, "Smart Search indexing started. Unindexed: ${unindexedIds.size}, total: $totalCount")
 
-            com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+            IndexingProgressManager.updateClipProgress(
                 isIndexing = true,
                 progress = alreadyIndexed,
                 total = totalCount,
                 currentImageName = applicationContext.getString(R.string.worker_ocr_starting)
             )
 
-            setProgress(workDataOf(
-                "progress" to alreadyIndexed,
-                "total" to totalCount,
-                "current_image" to ""
-            ))
+            setProgress(
+                workDataOf(
+                    "progress" to alreadyIndexed,
+                    "total" to totalCount,
+                    "current_image" to ""
+                )
+            )
 
             val loadChannel = Channel<LoadedImage>(LOAD_CHANNEL_CAPACITY)
             val embedChannel = Channel<EmbeddedImage>(EMBED_CHANNEL_CAPACITY)
@@ -299,11 +314,11 @@ class SmartSearchIndexWorker(
                 launch(Dispatchers.IO) {
                     for (mediaId in unindexedIds) {
                         if (isStopped) break
-                        var entity: com.inferno.gallery.data.db.CoreMediaEntity? = null
+                        var entity: CoreMediaEntity? = null
                         try {
                             entity = db.mediaDao().getMediaById(mediaId)
                             if (entity == null || !aiConfig.isBucketEligible(
-                                    com.inferno.gallery.data.ai.AiIndexingFeature.SMART_SEARCH,
+                                    AiIndexingFeature.SMART_SEARCH,
                                     entity.bucketName,
                                     galleryExcluded
                                 )
@@ -359,7 +374,7 @@ class SmartSearchIndexWorker(
 
                 // 2. Inference Stage (Isolated CPU/GPU thread)
                 launch(aiDispatcher) {
-                    val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(applicationContext, "SmartSearch")
+                    val pacer = ScanThermalPacer(applicationContext, "SmartSearch")
                     try {
                         for (loaded in loadChannel) {
                             if (isStopped) {
@@ -377,7 +392,7 @@ class SmartSearchIndexWorker(
                                         size = loaded.size
                                     )
                                 )
-                            } catch (e: kotlinx.coroutines.CancellationException) {
+                            } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Throwable) {
                                 Log.e(TAG, "Stage2 embedding failed for ${loaded.name}: ${e.message}")
@@ -418,17 +433,19 @@ class SmartSearchIndexWorker(
                             Log.d(TAG, "Inserted embedding for ${embedded.name} (ID: ${embedded.mediaId}). Size: ${embedded.embedding.size}, Non-Zero count: $nonZero, Sample: [$sample]")
 
                             val current = alreadyIndexed + processedCount
-                            com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+                            IndexingProgressManager.updateClipProgress(
                                 isIndexing = true,
                                 progress = current,
                                 total = totalCount,
                                 currentImageName = embedded.name
                             )
-                            setProgress(workDataOf(
-                                "progress" to current,
-                                "total" to totalCount,
-                                "current_image" to embedded.name
-                            ))
+                            setProgress(
+                                workDataOf(
+                                    "progress" to current,
+                                    "total" to totalCount,
+                                    "current_image" to embedded.name
+                                )
+                            )
                             safeSetForeground(
                                 applicationContext.getString(
                                     R.string.worker_smart_images_scanned,
@@ -445,7 +462,6 @@ class SmartSearchIndexWorker(
 
             Log.d(TAG, "Smart Search indexing complete. Indexed $processedCount images.")
             return if (isStopped) Result.retry() else Result.success()
-
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
@@ -458,13 +474,13 @@ class SmartSearchIndexWorker(
                 }
                 val db = DatabaseProvider.getDatabase(applicationContext)
                 val scope = runCatching {
-                    com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+                    AiIndexingSupport.loadScope(applicationContext)
                 }.getOrNull()
                 val total = if (scope != null) {
                     runCatching {
-                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleTotalCount(
+                        AiIndexingSupport.getEligibleTotalCount(
                             db,
-                            com.inferno.gallery.data.ai.AiIndexingFeature.SMART_SEARCH,
+                            AiIndexingFeature.SMART_SEARCH,
                             scope.first,
                             scope.second
                         )
@@ -472,14 +488,14 @@ class SmartSearchIndexWorker(
                 } else 0
                 val unindexed = if (scope != null) {
                     runCatching {
-                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(
+                        AiIndexingSupport.getEligibleUnindexedSmartCount(
                             db,
                             scope.first,
                             scope.second
                         )
                     }.getOrDefault(0)
                 } else 0
-                com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+                IndexingProgressManager.updateClipProgress(
                     isIndexing = false,
                     progress = (total - unindexed).coerceAtLeast(0),
                     total = total,

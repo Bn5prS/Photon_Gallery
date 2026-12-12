@@ -43,4 +43,3 @@ class MediaSyncEngineTest {
         assertFalse(MediaSyncEngine.isMediaFile("empty_extension."))
     }
 }
-

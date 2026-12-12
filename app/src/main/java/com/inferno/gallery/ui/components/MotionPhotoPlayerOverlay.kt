@@ -3,7 +3,6 @@ package com.inferno.gallery.ui.components
 import android.net.Uri
 import android.util.Log
 import android.view.LayoutInflater
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,7 +26,7 @@ import com.inferno.gallery.R
 import com.inferno.gallery.ui.theme.MotionTokens
 import java.io.File
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun MotionPhotoPlayerOverlay(
     videoFile: File?,

@@ -70,13 +70,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.inferno.gallery.R
+import com.inferno.gallery.data.ai.FaceClusteringManager
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.MergeSuggestionWithPersons
 import com.inferno.gallery.data.db.PersonEntity
 import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeMedium
-import com.inferno.gallery.ui.theme.SpacingTokens
 import com.inferno.gallery.ui.utils.pressScale
 import java.io.File
 
@@ -228,7 +227,7 @@ fun MergePersonPickerSheet(
         if (searchQuery.isNotBlank() || similarityScores.isEmpty()) {
             emptyList<PersonEntity>() to candidatePeople
         } else {
-            com.inferno.gallery.data.ai.FaceClusteringManager.partitionCandidatesBySimilarity(
+            FaceClusteringManager.partitionCandidatesBySimilarity(
                 candidates = candidatePeople,
                 idSelector = { it.id },
                 similarityScores = similarityScores
@@ -1061,4 +1060,3 @@ fun FeaturePhotoPickerSheet(
         }
     }
 }
-

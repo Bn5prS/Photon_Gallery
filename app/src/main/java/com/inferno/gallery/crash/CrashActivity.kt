@@ -3,6 +3,7 @@ package com.inferno.gallery.crash
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.FileProvider
@@ -80,7 +81,7 @@ class CrashActivity : FragmentActivity() {
                 startActivity(Intent.createChooser(shareIntent, "Share Crash Log"))
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("CrashActivity", "Failed to share the crash log", e)
         }
     }
 
@@ -127,7 +128,7 @@ class CrashActivity : FragmentActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("CrashActivity", "Failed to open the issue tracker", e)
         }
     }
 

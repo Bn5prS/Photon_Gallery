@@ -27,9 +27,9 @@ class FaceClusteringManager(private val context: Context) {
         private const val TAG = "FaceClusteringManager"
 
         // Similarity thresholds on LFW/WebFace600k 512-D MobileFaceNet embeddings
-        const val MATCH_THRESHOLD = 0.51f          // Direct match threshold
+        const val MATCH_THRESHOLD = 0.51f // Direct match threshold
         const val CONSOLIDATION_THRESHOLD = 0.525f // Direct consolidation threshold
-        const val MIN_CENTROID_SANITY = 0.38f      // Blocks single-outlier exemplar chaining against strangers
+        const val MIN_CENTROID_SANITY = 0.38f // Blocks single-outlier exemplar chaining against strangers
         const val POSE_BRIDGE_EXEMPLAR_MIN = 0.475f
         const val POSE_BRIDGE_SECOND_MIN = 0.445f
         const val POSE_BRIDGE_CENTROID_MIN = 0.42f
@@ -40,8 +40,10 @@ class FaceClusteringManager(private val context: Context) {
         // Ambiguous candidate similarity window for proactive merge suggestions
         const val SUGGESTION_MIN_THRESHOLD = 0.48f
         const val SUGGESTION_MAX_THRESHOLD = 0.54f
+
         // Broader one-shot pass triggered explicitly via "Find more matches"
         const val BROAD_SUGGESTION_MIN_THRESHOLD = 0.40f
+
         // Minimum similarity to highlight a person under "Closest matches" in the Merge picker
         const val CLOSEST_MATCH_HIGHLIGHT_THRESHOLD = 0.36f
 
@@ -308,11 +310,11 @@ class FaceClusteringManager(private val context: Context) {
         }
 
         @Volatile
-        private var INSTANCE: FaceClusteringManager? = null
+        private var instance: FaceClusteringManager? = null
 
         fun getInstance(context: Context): FaceClusteringManager {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: FaceClusteringManager(context.applicationContext).also { INSTANCE = it }
+            return instance ?: synchronized(this) {
+                instance ?: FaceClusteringManager(context.applicationContext).also { instance = it }
             }
         }
     }
@@ -439,7 +441,7 @@ class FaceClusteringManager(private val context: Context) {
                 if (cropCachePath != null && (
                         cluster.coverCropPath == null ||
                             (!hasManualCover && cluster.bestQualityScore < 0.62f && qualityScore >= 0.80f)
-                    )
+                        )
                 ) {
                     cluster.coverCropPath = cropCachePath
                 }
@@ -1128,16 +1130,17 @@ class FaceClusteringManager(private val context: Context) {
                 val maxSim = computeClusterPairSimilarity(c1, c2)
 
                 if (shouldSuggestMerge(
-                    faceCountA = c1.faceCount,
-                    nameA = c1.name,
-                    isHiddenA = c1.isHidden,
-                    faceCountB = c2.faceCount,
-                    nameB = c2.name,
-                    isHiddenB = c2.isHidden,
-                    similarity = maxSim,
-                    minThreshold = minThreshold,
-                    includeSinglePhotoPairs = includeSinglePhotoPairs
-                )) {
+                        faceCountA = c1.faceCount,
+                        nameA = c1.name,
+                        isHiddenA = c1.isHidden,
+                        faceCountB = c2.faceCount,
+                        nameB = c2.name,
+                        isHiddenB = c2.isHidden,
+                        similarity = maxSim,
+                        minThreshold = minThreshold,
+                        includeSinglePhotoPairs = includeSinglePhotoPairs
+                    )
+                ) {
                     val (pA, pB) = toCanonicalPair(c1.personId, c2.personId)
                     val existing = faceDao.getExistingSuggestionStatus(pA, pB)
                     if (existing == null) {

@@ -1,6 +1,6 @@
 @file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class
 )
 
 package com.inferno.gallery.ui.components
@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,10 +38,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,8 +76,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import com.inferno.gallery.R
 import com.inferno.gallery.data.SearchDatePreset
 import com.inferno.gallery.data.SearchDocumentTypeOption
@@ -605,7 +607,7 @@ fun SearchFiltersSheet(
                                                 ) {
                                                     items(availablePeople, key = { it.id }) { person ->
                                                         val isPicked = person.id in filters.personIds
-                                                        val avatarShape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                                                        val avatarShape = RoundedCornerShape(14.dp)
                                                         Column(
                                                             horizontalAlignment = Alignment.CenterHorizontally,
                                                             modifier = Modifier
@@ -640,14 +642,12 @@ fun SearchFiltersSheet(
                                                             ) {
                                                                 val cropPath = person.coverCropPath
                                                                 if (!cropPath.isNullOrBlank()) {
-                                                                    AsyncImage(
-                                                                        model = ImageRequest.Builder(context)
-                                                                            .data(File(cropPath))
-                                                                            .size(160)
-                                                                            .build(),
+                                                                    PhotonAsyncImage(
+                                                                        data = File(cropPath),
                                                                         contentDescription = person.name,
                                                                         contentScale = ContentScale.Crop,
-                                                                        modifier = Modifier.fillMaxSize()
+                                                                        modifier = Modifier.fillMaxSize(),
+                                                                        size = 160,
                                                                     )
                                                                 } else {
                                                                     Icon(
@@ -762,10 +762,10 @@ fun SearchFiltersSheet(
                                 )
                             }
                         } else {
-                            androidx.compose.material3.FilledTonalButton(
+                            FilledTonalButton(
                                 onClick = onDismiss,
                                 shape = ShapeFull,
-                                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                                colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface
                                 ),

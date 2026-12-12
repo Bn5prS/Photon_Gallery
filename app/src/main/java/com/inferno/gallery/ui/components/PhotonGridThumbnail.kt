@@ -1,28 +1,25 @@
 package com.inferno.gallery.ui.components
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -31,19 +28,21 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.inferno.gallery.ui.GalleryItem
-import com.inferno.gallery.ui.formatDuration
-import com.inferno.gallery.ui.theme.ShapeExtraSmall
-
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
+import com.inferno.gallery.R
+import com.inferno.gallery.data.MotionPhotoHelper
+import com.inferno.gallery.ui.GalleryItem
+import com.inferno.gallery.ui.theme.ShapeExtraSmall
+import com.inferno.gallery.ui.utils.FirstImageReporter
+import com.inferno.gallery.ui.utils.formatMediaDuration
 
-private val VideoTextShadow = androidx.compose.ui.graphics.Shadow(
-    color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.85f),
-    offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+private val VideoTextShadow = Shadow(
+    color = Color.Black.copy(alpha = 0.85f),
+    offset = Offset(0f, 1f),
     blurRadius = 4f
 )
 
@@ -98,13 +97,14 @@ fun BoxScope.PhotonGridThumbnail(
         model = imageRequest,
         contentDescription = null,
         contentScale = contentScale,
+        onSuccess = { FirstImageReporter.report(context) },
         modifier = Modifier.matchParentSize()
     )
 
     // Outlined video icon + duration text without black overlay box (always Bottom-End; Favorite is on Bottom-Start)
     if (item.isVideo && videoIconVector != null) {
         val durationText = remember(item.durationMs) {
-            item.durationMs?.let { formatDuration(it) } ?: "0:00"
+            item.durationMs?.let { formatMediaDuration(it) } ?: "0:00"
         }
         val videoAlignment = Alignment.BottomEnd
 
@@ -120,7 +120,7 @@ fun BoxScope.PhotonGridThumbnail(
                     imageVector = videoIconVector,
                     contentDescription = null,
                     modifier = Modifier.size(8.dp),
-                    tint = androidx.compose.ui.graphics.Color.White
+                    tint = Color.White
                 )
             }
         } else if (gridCellsCount == 6) {
@@ -132,7 +132,7 @@ fun BoxScope.PhotonGridThumbnail(
             ) {
                 Text(
                     text = durationText,
-                    color = androidx.compose.ui.graphics.Color.White,
+                    color = Color.White,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 8.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -173,11 +173,11 @@ fun BoxScope.PhotonGridThumbnail(
                     imageVector = videoIconVector,
                     contentDescription = null,
                     modifier = Modifier.size(iconSize),
-                    tint = androidx.compose.ui.graphics.Color.White
+                    tint = Color.White
                 )
                 Text(
                     text = durationText,
-                    color = androidx.compose.ui.graphics.Color.White,
+                    color = Color.White,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = fontSize,
                         fontWeight = FontWeight.SemiBold,
@@ -219,16 +219,16 @@ fun BoxScope.PhotonGridThumbnail(
                     .padding(outerPad)
                     .size(circleSize)
                     .background(
-                        color = androidx.compose.ui.graphics.Color(0x7A0F0F14),
-                        shape = androidx.compose.foundation.shape.CircleShape
+                        color = Color(0x7A0F0F14),
+                        shape = CircleShape
                     )
             ) {
                 Icon(
-                    imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(
-                        com.inferno.gallery.R.drawable.ic_ms_motion_photos_on
+                    imageVector = ImageVector.vectorResource(
+                        R.drawable.ic_ms_motion_photos_on
                     ),
-                    contentDescription = stringResource(com.inferno.gallery.R.string.cd_motion_photo),
-                    tint = androidx.compose.ui.graphics.Color.White,
+                    contentDescription = stringResource(R.string.cd_motion_photo),
+                    tint = Color.White,
                     modifier = Modifier.size(iconSize)
                 )
             }
@@ -259,14 +259,14 @@ fun BoxScope.PhotonGridThumbnail(
                     .align(Alignment.BottomEnd)
                     .padding(badgeOuterPad)
                     .background(
-                        androidx.compose.ui.graphics.Color(0xB00F0F14),
+                        Color(0xB00F0F14),
                         ShapeExtraSmall
                     )
                     .padding(horizontal = badgeHPad, vertical = badgeVPad)
             ) {
                 Text(
                     text = mediaBadge.name,
-                    color = androidx.compose.ui.graphics.Color.White,
+                    color = Color.White,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = badgeFontSize,
                         fontWeight = FontWeight.Bold,
@@ -290,15 +290,19 @@ internal fun detectThumbnailMediaBadge(
     val fileName = nameOrPath.substringAfterLast('/').substringAfterLast('\\')
     return when {
         fileName.endsWith(".dng", true) || fileName.endsWith(".raw", true) ||
-        fileName.endsWith(".cr2", true) || fileName.endsWith(".nef", true) ||
-        fileName.endsWith(".arw", true) || fileName.endsWith(".orf", true) ||
-        fileName.endsWith(".rw2", true) -> ThumbnailMediaBadge.RAW
+            fileName.endsWith(".cr2", true) || fileName.endsWith(".nef", true) ||
+            fileName.endsWith(".arw", true) || fileName.endsWith(".orf", true) ||
+            fileName.endsWith(".rw2", true) -> ThumbnailMediaBadge.RAW
+
         fileName.endsWith(".gif", true) -> ThumbnailMediaBadge.GIF
+
         fileName.contains("PANO", true) || fileName.contains("PANORAMA", true) -> ThumbnailMediaBadge.PANO
-        com.inferno.gallery.data.MotionPhotoHelper.getCachedFastCheck(id) == true ||
-        fileName.startsWith("MVIMG_", true) ||
-        fileName.contains(".MP.", true) ||
-        fileName.contains("_MP.", true) -> ThumbnailMediaBadge.MOTION
+
+        MotionPhotoHelper.getCachedFastCheck(id) == true ||
+            fileName.startsWith("MVIMG_", true) ||
+            fileName.contains(".MP.", true) ||
+            fileName.contains("_MP.", true) -> ThumbnailMediaBadge.MOTION
+
         else -> null
     }
 }

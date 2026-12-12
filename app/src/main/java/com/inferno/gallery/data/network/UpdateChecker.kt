@@ -2,13 +2,13 @@ package com.inferno.gallery.data.network
 
 import android.os.Build
 import android.util.Log
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 
 data class UpdateInfo(
     val isAvailable: Boolean,

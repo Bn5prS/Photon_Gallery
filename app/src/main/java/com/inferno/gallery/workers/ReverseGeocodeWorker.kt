@@ -4,17 +4,18 @@ import android.content.Context
 import android.location.Geocoder
 import android.os.Build
 import android.util.Log
+import androidx.exifinterface.media.ExifInterface
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.data.db.GeocodedLocation
+import java.io.File
+import java.util.Locale
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
-import java.util.Locale
-import kotlin.coroutines.resume
 
 class ReverseGeocodeWorker(
     appContext: Context,
@@ -41,7 +42,7 @@ class ReverseGeocodeWorker(
                         try {
                             val file = if (entity.filePath.isNotEmpty()) File(entity.filePath) else null
                             if (file != null && file.exists()) {
-                                val exif = androidx.exifinterface.media.ExifInterface(entity.filePath)
+                                val exif = ExifInterface(entity.filePath)
                                 val latLong = exif.latLong
                                 if (latLong != null && latLong.size >= 2 && (latLong[0] != 0.0 || latLong[1] != 0.0)) {
                                     entity.copy(latitude = latLong[0], longitude = latLong[1])

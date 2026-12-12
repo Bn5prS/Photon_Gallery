@@ -2,49 +2,88 @@ package com.inferno.gallery.ui
 
 import android.app.Application
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.inferno.gallery.data.SettingsRepository
-import com.inferno.gallery.data.model.ExifStripAction
-import com.inferno.gallery.data.DockStyle
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.inferno.gallery.data.DockPosition
+import com.inferno.gallery.data.DockStyle
+import com.inferno.gallery.data.ExcludedPathRule
+import com.inferno.gallery.data.IndexingProgressManager
 import com.inferno.gallery.data.MemoriesCarouselStyle
+import com.inferno.gallery.data.PillLabelMode
 import com.inferno.gallery.data.PinnedAlbumsStyle
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import com.inferno.gallery.workers.OcrIndexWorker
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.TimelineLayoutMode
 import com.inferno.gallery.data.ai.AiIndexCleanupManager
 import com.inferno.gallery.data.ai.AiIndexingFeature
 import com.inferno.gallery.data.ai.AiIndexingFolderConfig
 import com.inferno.gallery.data.ai.AiIndexingSupport
 import com.inferno.gallery.data.ai.ExcludedAiDataSummary
+import com.inferno.gallery.data.ai.FaceClusteringManager
+import com.inferno.gallery.data.ai.FaceRecognitionEngine
+import com.inferno.gallery.data.ai.OcrEngine
+import com.inferno.gallery.data.ai.SmartSearchEngine
+import com.inferno.gallery.data.autoCheckUpdatesFlow
 import com.inferno.gallery.data.db.DatabaseProvider
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
+import com.inferno.gallery.data.hdrDisplayEnabledFlow
+import com.inferno.gallery.data.model.ExifStripAction
+import com.inferno.gallery.data.motionStyleFlow
+import com.inferno.gallery.data.showAlbumSizeFlow
+import com.inferno.gallery.data.updateAutoCheckUpdates
+import com.inferno.gallery.data.updateHdrDisplayEnabled
+import com.inferno.gallery.data.updateMotionStyle
+import com.inferno.gallery.data.updateShowAlbumSize
+import com.inferno.gallery.data.updateViewerBlurEffect
+import com.inferno.gallery.data.updateViewerFilmstripEnabled
+import com.inferno.gallery.data.updateViewerTextSelectionEnabled
+import com.inferno.gallery.data.updateViewerZoomMinimapEnabled
+import com.inferno.gallery.data.viewerBlurEffectFlow
+import com.inferno.gallery.data.viewerFilmstripEnabledFlow
+import com.inferno.gallery.data.viewerTextSelectionEnabledFlow
+import com.inferno.gallery.data.viewerZoomMinimapEnabledFlow
+import com.inferno.gallery.ui.model.SelectionDockAction
+import com.inferno.gallery.ui.model.ViewerToolbarAction
 import com.inferno.gallery.update.UpdateManager
 import com.inferno.gallery.update.UpdateState
+import com.inferno.gallery.workers.AutoCleanTrashWorker
+import com.inferno.gallery.workers.FaceIndexWorker
+import com.inferno.gallery.workers.FaceModelDownloadWorker
+import com.inferno.gallery.workers.ModelDownloadWorker
+import com.inferno.gallery.workers.OcrIndexWorker
+import com.inferno.gallery.workers.OcrModelDownloadWorker
+import com.inferno.gallery.workers.SmartSearchIndexWorker
 import com.inferno.gallery.workers.UpdateCheckWorker
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository.getInstance(application)
     private val db = DatabaseProvider.getDatabase(application)
-
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -128,8 +167,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-
-
     val themeMode: StateFlow<ThemeMode> = repository.themeModeFlow.map { modeString ->
         try {
             ThemeMode.valueOf(modeString)
@@ -148,13 +185,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    val timelineLayoutMode: StateFlow<com.inferno.gallery.data.TimelineLayoutMode> = repository.timelineLayoutModeFlow.stateIn(
+    val timelineLayoutMode: StateFlow<TimelineLayoutMode> = repository.timelineLayoutModeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID
+        initialValue = TimelineLayoutMode.STANDARD_GRID
     )
 
-    fun setTimelineLayoutMode(mode: com.inferno.gallery.data.TimelineLayoutMode) {
+    fun setTimelineLayoutMode(mode: TimelineLayoutMode) {
         viewModelScope.launch {
             repository.updateTimelineLayoutMode(mode)
         }
@@ -247,13 +284,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val viewerToolbarActions: StateFlow<List<String>> = repository.viewerToolbarActionsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.ui.model.ViewerToolbarAction.DEFAULTS
+        initialValue = ViewerToolbarAction.DEFAULTS
     )
 
     val selectionDockActions: StateFlow<List<String>> = repository.selectionDockActionsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.ui.model.SelectionDockAction.DEFAULTS
+        initialValue = SelectionDockAction.DEFAULTS
     )
 
     fun updateViewerToolbarActions(actions: List<String>) {
@@ -371,7 +408,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-
     val animateThemeTransitions: StateFlow<Boolean> = repository.animateThemeTransitionsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -466,8 +502,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-
-
     val dockStyle: StateFlow<DockStyle> = repository.dockStyleFlow.map { modeString ->
         try {
             DockStyle.valueOf(modeString)
@@ -526,10 +560,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = false
     )
 
-    val pillLabelMode: StateFlow<com.inferno.gallery.data.PillLabelMode> = repository.pillLabelModeFlow.stateIn(
+    val pillLabelMode: StateFlow<PillLabelMode> = repository.pillLabelModeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.data.PillLabelMode.ICONS_ONLY
+        initialValue = PillLabelMode.ICONS_ONLY
     )
 
     fun setShowPillLabels(show: Boolean) {
@@ -538,7 +572,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setPillLabelMode(mode: com.inferno.gallery.data.PillLabelMode) {
+    fun setPillLabelMode(mode: PillLabelMode) {
         viewModelScope.launch {
             repository.updatePillLabelMode(mode)
         }
@@ -568,7 +602,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = emptySet()
     )
 
-    val galleryExcludedPathRules: StateFlow<List<com.inferno.gallery.data.ExcludedPathRule>> = repository.excludedPathRulesFlow.stateIn(
+    val galleryExcludedPathRules: StateFlow<List<ExcludedPathRule>> = repository.excludedPathRulesFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
@@ -677,7 +711,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = 0
     )
 
-    val ocrProgress = com.inferno.gallery.data.IndexingProgressManager.ocrProgress
+    val ocrProgress = IndexingProgressManager.ocrProgress
 
     val ocrIndexingEnabled: StateFlow<Boolean> = repository.ocrIndexingEnabledFlow.stateIn(
         scope = viewModelScope,
@@ -685,8 +719,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = true
     )
 
-    val ocrModelDownloaded: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
-        val engine = com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication())
+    val ocrModelDownloaded: StateFlow<Boolean> = flow {
+        val engine = OcrEngine.getInstance(getApplication())
         while (true) {
             emit(engine.isModelDownloaded())
             delay(5000)
@@ -698,7 +732,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     )
 
     val ocrModelDownloadWorkInfo: Flow<WorkInfo?> = WorkManager.getInstance(application)
-        .getWorkInfosForUniqueWorkFlow(com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME)
+        .getWorkInfosForUniqueWorkFlow(OcrModelDownloadWorker.UNIQUE_WORK_NAME)
         .map { it.firstOrNull() }
 
     val ocrMigrationPromptShown: StateFlow<Boolean> = repository.ocrMigrationPromptShownFlow.stateIn(
@@ -721,15 +755,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun startOcrModelDownload() {
-        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrModelDownloadWorker>()
+        val request = OneTimeWorkRequestBuilder<OcrModelDownloadWorker>()
             .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
             )
             .build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-            com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME,
+            OcrModelDownloadWorker.UNIQUE_WORK_NAME,
             ExistingWorkPolicy.REPLACE,
             request
         )
@@ -737,7 +771,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun cancelOcrModelDownload() {
         WorkManager.getInstance(getApplication()).cancelUniqueWork(
-            com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME
+            OcrModelDownloadWorker.UNIQUE_WORK_NAME
         )
     }
 
@@ -745,7 +779,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             stopOcrIndexing()
             cancelOcrModelDownload()
-            com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication()).deleteModels()
+            OcrEngine.getInstance(getApplication()).deleteModels()
         }
     }
 
@@ -753,7 +787,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.updateOcrIndexingEnabled(enabled)
             if (enabled) {
-                val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication())
+                val ocrEngine = OcrEngine.getInstance(getApplication())
                 if (!ocrEngine.isModelDownloaded()) {
                     startOcrModelDownload()
                     return@launch
@@ -777,13 +811,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun startOcrIndexing() {
         viewModelScope.launch(Dispatchers.IO) {
-            val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication())
+            val ocrEngine = OcrEngine.getInstance(getApplication())
             if (!ocrEngine.isModelDownloaded()) {
                 startOcrModelDownload()
                 return@launch
             }
-            val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrIndexWorker>()
-                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            val request = OneTimeWorkRequestBuilder<OcrIndexWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             WorkManager.getInstance(getApplication()).enqueueUniqueWork("OcrIndexWorker", ExistingWorkPolicy.REPLACE, request)
         }
@@ -797,9 +831,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun rebuildOcrIndex() {
         viewModelScope.launch {
-            val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(getApplication())
+            val ocrEngine = OcrEngine.getInstance(getApplication())
             db.mediaDao().resetOcrIndexStatus()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 db.openHelper.writableDatabase.execSQL("DELETE FROM image_fts")
                 db.mediaDao().clearDocumentClassifications()
                 db.ocrLayoutDao().clearAll()
@@ -808,8 +842,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 startOcrModelDownload()
                 return@launch
             }
-            val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrIndexWorker>()
-                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            val request = OneTimeWorkRequestBuilder<OcrIndexWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             WorkManager.getInstance(getApplication()).enqueueUniqueWork("OcrIndexWorker", ExistingWorkPolicy.REPLACE, request)
         }
@@ -852,7 +886,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             repository.updateSmartSearchAutoIndex(enabled)
             if (enabled) {
                 val shouldIndex = withContext(Dispatchers.IO) {
-                    val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication())
+                    val searchEngine = SmartSearchEngine.getInstance(getApplication())
                     val (cfg, exc) = AiIndexingSupport.loadScope(getApplication())
                     searchEngine.isModelDownloaded() &&
                         AiIndexingSupport.getEligibleUnindexedSmartCount(db, cfg, exc) > 0
@@ -886,8 +920,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = 0
     )
 
-    val smartSearchModelDownloaded: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
-        val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication())
+    val smartSearchModelDownloaded: StateFlow<Boolean> = flow {
+        val searchEngine = SmartSearchEngine.getInstance(getApplication())
         while (true) {
             emit(searchEngine.isModelDownloaded())
             delay(10000)
@@ -898,7 +932,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = false
     )
 
-    val clipProgress = com.inferno.gallery.data.IndexingProgressManager.clipProgress
+    val clipProgress = IndexingProgressManager.clipProgress
 
     val smartSearchIndexWorkInfo: Flow<WorkInfo?> = WorkManager.getInstance(application)
         .getWorkInfosForUniqueWorkFlow("SmartSearchIndexWorker")
@@ -909,7 +943,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         .map { it.firstOrNull() }
 
     fun startModelDownload() {
-        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.ModelDownloadWorker>()
+        val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
             .build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(
             "ModelDownloadWorker",
@@ -923,9 +957,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun startSmartSearchIndexing() {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             db.embeddingStatusDao().clearAllStatuses()
-            val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.SmartSearchIndexWorker>()
+            val request = OneTimeWorkRequestBuilder<SmartSearchIndexWorker>()
                 .build()
             WorkManager.getInstance(getApplication()).enqueueUniqueWork(
                 "SmartSearchIndexWorker",
@@ -940,7 +974,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun clearSmartSearchEmbeddings() {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
             db.embeddingDao().clearAllEmbeddings()
             db.embeddingStatusDao().clearAllStatuses()
@@ -948,9 +982,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun deleteSmartSearchModel() {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
-            val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication())
+            val searchEngine = SmartSearchEngine.getInstance(getApplication())
             searchEngine.close()
             val dir = searchEngine.getModelDir()
             if (dir.exists()) {
@@ -971,7 +1005,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.updateFaceRecognitionEnabled(enabled)
             if (enabled) {
-                val engine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
+                val engine = FaceRecognitionEngine.getInstance(getApplication())
                 if (engine.isModelDownloaded()) {
                     startFaceIndexing()
                 } else {
@@ -1005,8 +1039,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = 0
     )
 
-    val faceModelDownloaded: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
-        val engine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
+    val faceModelDownloaded: StateFlow<Boolean> = flow {
+        val engine = FaceRecognitionEngine.getInstance(getApplication())
         while (true) {
             emit(engine.isModelDownloaded())
             delay(5000)
@@ -1017,7 +1051,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = false
     )
 
-    val faceProgress = com.inferno.gallery.data.IndexingProgressManager.faceProgress
+    val faceProgress = IndexingProgressManager.faceProgress
 
     val faceAutoIndex: StateFlow<Boolean> = repository.faceAutoIndexFlow.stateIn(
         scope = viewModelScope,
@@ -1040,7 +1074,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             val shouldIndex = withContext(Dispatchers.IO) {
                 val faceEnabled = repository.faceRecognitionEnabledFlow.first()
                 val autoIndex = repository.faceAutoIndexFlow.first()
-                val faceEngine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
+                val faceEngine = FaceRecognitionEngine.getInstance(getApplication())
                 val (cfg, exc) = AiIndexingSupport.loadScope(getApplication())
                 faceEnabled && autoIndex && faceEngine.isModelDownloaded() &&
                     AiIndexingSupport.getEligibleUnindexedFaceCount(db, cfg.copy(scanFaceVideos = enabled), exc) > 0
@@ -1056,7 +1090,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             repository.updateFaceAutoIndex(enabled)
             if (enabled) {
                 val shouldIndex = withContext(Dispatchers.IO) {
-                    val faceEngine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
+                    val faceEngine = FaceRecognitionEngine.getInstance(getApplication())
                     val (cfg, exc) = AiIndexingSupport.loadScope(getApplication())
                     faceEngine.isModelDownloaded() &&
                         AiIndexingSupport.getEligibleUnindexedFaceCount(db, cfg, exc) > 0
@@ -1077,10 +1111,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         .map { it.firstOrNull() }
 
     fun startFaceModelDownload() {
-        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.FaceModelDownloadWorker>()
+        val request = OneTimeWorkRequestBuilder<FaceModelDownloadWorker>()
             .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
             )
             .build()
@@ -1097,7 +1131,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun startFaceIndexing(forceRescan: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
-            val engine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
+            val engine = FaceRecognitionEngine.getInstance(getApplication())
             if (!engine.isModelDownloaded()) {
                 startFaceModelDownload()
                 return@launch
@@ -1105,7 +1139,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             if (forceRescan) {
                 db.faceDao().clearAllFaceStatuses()
             }
-            val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.FaceIndexWorker>()
+            val request = OneTimeWorkRequestBuilder<FaceIndexWorker>()
                 .build()
             WorkManager.getInstance(getApplication()).enqueueUniqueWork(
                 "FaceIndexWorker",
@@ -1117,13 +1151,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun consolidateFaceClusters() {
         viewModelScope.launch(Dispatchers.IO) {
-            com.inferno.gallery.data.ai.FaceClusteringManager.getInstance(getApplication()).consolidateClusters()
+            FaceClusteringManager.getInstance(getApplication()).consolidateClusters()
         }
     }
 
     fun stopFaceIndexing() {
         WorkManager.getInstance(getApplication()).cancelUniqueWork("FaceIndexWorker")
-        com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
+        IndexingProgressManager.updateFaceProgress(
             isIndexing = false,
             progress = 0,
             total = 0
@@ -1142,8 +1176,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 .edit()
                 .putInt("scan_version", 3)
                 .apply()
-            com.inferno.gallery.data.ai.FaceClusteringManager.getInstance(getApplication()).invalidateCache()
-            val cropDir = java.io.File(getApplication<Application>().filesDir, "face_crops")
+            FaceClusteringManager.getInstance(getApplication()).invalidateCache()
+            val cropDir = File(getApplication<Application>().filesDir, "face_crops")
             if (cropDir.exists()) {
                 cropDir.deleteRecursively()
             }
@@ -1153,7 +1187,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun deleteFaceModel() {
         viewModelScope.launch(Dispatchers.IO) {
             stopFaceIndexing()
-            val engine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
+            val engine = FaceRecognitionEngine.getInstance(getApplication())
             engine.close()
             val modelFile = engine.getModelFile()
             if (modelFile.exists()) {
@@ -1186,8 +1220,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-
-
     val autoCleanTrashEnabled: StateFlow<Boolean> = repository.autoCleanTrashEnabledFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -1219,26 +1251,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private fun setupAutoCleanTrashWorker(enabled: Boolean, days: Int) {
         val workManager = WorkManager.getInstance(getApplication())
         if (enabled) {
-            val constraints = androidx.work.Constraints.Builder()
+            val constraints = Constraints.Builder()
                 .setRequiresBatteryNotLow(false)
                 .build()
 
-            val workRequest = androidx.work.PeriodicWorkRequestBuilder<com.inferno.gallery.workers.AutoCleanTrashWorker>(
-                24, java.util.concurrent.TimeUnit.HOURS
+            val workRequest = PeriodicWorkRequestBuilder<AutoCleanTrashWorker>(
+                24, TimeUnit.HOURS
             )
                 .setConstraints(constraints)
                 .build()
 
             workManager.enqueueUniquePeriodicWork(
                 "AutoCleanTrashWorker",
-                androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 workRequest
             )
         } else {
             workManager.cancelUniqueWork("AutoCleanTrashWorker")
         }
     }
-
 
     val maxBrightnessEnabled: StateFlow<Boolean> = repository.maxBrightnessEnabledFlow.stateIn(
         scope = viewModelScope,
@@ -1263,7 +1294,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             repository.updateViewerBlurEffect(enabled)
         }
     }
-
 
     val viewerFilmstripEnabled: StateFlow<Boolean> = repository.viewerFilmstripEnabledFlow.stateIn(
         scope = viewModelScope,
@@ -1312,8 +1342,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             repository.updateHdrDisplayEnabled(enabled)
         }
     }
-
-
 
     val showAlbumSize: StateFlow<Boolean> = repository.showAlbumSizeFlow.stateIn(
         scope = viewModelScope,
@@ -1414,5 +1442,3 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         repository.importSettingsFromJson(jsonString)
     }
 }
-
-

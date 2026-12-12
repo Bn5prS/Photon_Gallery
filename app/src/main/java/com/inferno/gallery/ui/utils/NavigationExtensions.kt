@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
-
 import java.util.Base64
 
 private const val TAG = "NavExtensions"

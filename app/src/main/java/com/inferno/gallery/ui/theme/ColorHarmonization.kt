@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
@@ -19,8 +20,6 @@ import androidx.core.graphics.ColorUtils
  * Uses [ColorUtils.blendARGB] from AndroidX core for perceptual blending.
  */
 
-// ── Core harmonize function ─────────────────────────────────────────
-
 /**
  * Blends this color toward [target] by [fraction] (0.0–1.0).
  * At 0.0 the original color is returned unchanged.
@@ -32,8 +31,6 @@ fun Color.harmonizeWith(target: Color, fraction: Float = 0.18f): Color {
     val blended = ColorUtils.blendARGB(this.toArgb(), target.toArgb(), fraction)
     return Color(blended)
 }
-
-// ── Harmonized palette ──────────────────────────────────────────────
 
 /**
  * A set of accent colors harmonized with the current theme's primary.
@@ -89,7 +86,7 @@ fun harmonizedColors(): HarmonizedColors {
     val themeErrorContainer = MaterialTheme.colorScheme.errorContainer
     val themeOnErrorContainer = MaterialTheme.colorScheme.onErrorContainer
 
-    return androidx.compose.runtime.remember(primary, isDark, themeError, themeErrorContainer, themeOnErrorContainer) {
+    return remember(primary, isDark, themeError, themeErrorContainer, themeOnErrorContainer) {
         val successColor = if (isDark) Color(0xFF81C784) else Color(0xFF2E7D32)
         val successContainerColor = if (isDark) Color(0xFF1B3B22) else Color(0xFFC8E6C9)
         val infoColor = if (isDark) Color(0xFF64B5F6) else Color(0xFF1565C0)

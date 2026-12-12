@@ -1,0 +1,38 @@
+[*.{kt,kts}]
+end_of_line = lf
+indent_size = 4
+indent_style = space
+insert_final_newline = true
+max_line_length = off
+ktlint_code_style = android_studio
+ktlint_function_naming_ignore_when_annotated_with = Composable
+
+# Structural rules stay off for now. The codebase predates a formatter and
+# turning them on in one pass rewrites ~60k lines. They can be enabled one at
+# a time once the surrounding files are cleaned up.
+ktlint_standard_class-signature = disabled
+ktlint_standard_function-signature = disabled
+ktlint_standard_parameter-list-wrapping = disabled
+ktlint_standard_argument-list-wrapping = disabled
+ktlint_standard_multiline-expression-wrapping = disabled
+ktlint_standard_function-expression-body = disabled
+ktlint_standard_chain-method-continuation = disabled
+ktlint_standard_property-wrapping = disabled
+ktlint_standard_enum-wrapping = disabled
+ktlint_standard_when-entry-bracing = disabled
+ktlint_standard_multiline-if-else = disabled
+ktlint_standard_if-else-wrapping = disabled
+ktlint_standard_statement-wrapping = disabled
+ktlint_standard_trailing-comma-on-call-site = disabled
+ktlint_standard_trailing-comma-on-declaration-site = disabled
+ktlint_standard_kdoc = disabled
+ktlint_standard_value-parameter-comment = disabled
+ktlint_standard_filename = disabled
+ktlint_standard_mixed-condition-operators = disabled
+ktlint_standard_no-consecutive-comments = disabled
+ktlint_standard_no-wildcard-imports = disabled
+
+# Re-enable after the Phase 1 rename pass.
+ktlint_standard_backing-property-naming = disabled
+
+ktlint_standard_no-unused-imports = enabled

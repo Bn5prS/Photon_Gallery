@@ -8,28 +8,29 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.inferno.gallery.R
-import com.inferno.gallery.data.ai.FaceModelRegistry
 import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.ai.AiIndexingSupport
+import com.inferno.gallery.data.ai.FaceModelRegistry
 import com.inferno.gallery.data.db.DatabaseProvider
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import com.inferno.gallery.workers.utils.ModelChecksum
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 class FaceModelDownloadWorker(
     appContext: Context,
@@ -87,7 +88,7 @@ class FaceModelDownloadWorker(
 
         // 1. Check if model already exists and is valid
         if (targetFile.exists() && targetFile.length() > 5 * 1024 * 1024L) {
-            val valid = verifyChecksum(targetFile, FaceModelRegistry.MODEL_SHA256)
+            val valid = ModelChecksum.verify(targetFile, FaceModelRegistry.MODEL_SHA256)
             if (valid) {
                 Log.d(TAG, "Face model already downloaded and verified.")
                 setProgress(workDataOf("progress" to 100))
@@ -107,7 +108,7 @@ class FaceModelDownloadWorker(
                         input.copyTo(output)
                     }
                 }
-                if (verifyChecksum(targetFile, FaceModelRegistry.MODEL_SHA256)) {
+                if (ModelChecksum.verify(targetFile, FaceModelRegistry.MODEL_SHA256)) {
                     Log.d(TAG, "Copied face model from assets.")
                     setProgress(workDataOf("progress" to 100))
                     triggerAutoFaceIndexing(context)
@@ -205,7 +206,7 @@ class FaceModelDownloadWorker(
                 return@withContext Result.retry()
             }
 
-            if (!verifyChecksum(tempFile, FaceModelRegistry.MODEL_SHA256)) {
+            if (!ModelChecksum.verify(tempFile, FaceModelRegistry.MODEL_SHA256)) {
                 Log.e(TAG, "SHA-256 verification failed for downloaded face model.")
                 tempFile.delete()
                 return@withContext Result.retry()
@@ -229,23 +230,6 @@ class FaceModelDownloadWorker(
         }
     }
 
-    private fun verifyChecksum(file: File, expectedSha256: String): Boolean {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                var read: Int
-                while (input.read(buffer).also { read = it } != -1) {
-                    digest.update(buffer, 0, read)
-                }
-            }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            hash.equals(expectedSha256, ignoreCase = true)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     private suspend fun triggerAutoFaceIndexing(context: Context) {
         try {
             val db = DatabaseProvider.getDatabase(context)
@@ -253,8 +237,8 @@ class FaceModelDownloadWorker(
                 val settingsRepo = SettingsRepository.getInstance(context)
                 val faceEnabled = settingsRepo.faceRecognitionEnabledFlow.first()
                 val autoIndex = settingsRepo.faceAutoIndexFlow.first()
-                val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(context)
-                faceEnabled && autoIndex && com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(
+                val (aiConfig, galleryExcluded) = AiIndexingSupport.loadScope(context)
+                faceEnabled && autoIndex && AiIndexingSupport.getEligibleUnindexedFaceCount(
                     db,
                     aiConfig,
                     galleryExcluded
@@ -268,7 +252,6 @@ class FaceModelDownloadWorker(
                     indexRequest
                 )
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("FaceModelDownloadWorker", "Non-fatal failure", e) }
     }
-
 }

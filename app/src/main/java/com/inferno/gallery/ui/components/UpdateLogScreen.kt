@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.inferno.gallery.BuildConfig
 import com.inferno.gallery.R
@@ -46,8 +47,6 @@ import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeLarge
 import kotlinx.coroutines.delay
-
-// ── Update Log Data (newest first; keep in sync with each release) ─────────────
 
 data class UpdateLogEntry(
     val versionName: String,
@@ -232,8 +231,6 @@ val UpdateLogEntries = listOf(
     )
 )
 
-// ── Update Log Timeline Screen ─────────────────────────────────────────────────
-
 /**
  * Material 3 Expressive update timeline: gradient hero header with the installed
  * build, then a release timeline (version, build code, date, changelog bullets)
@@ -254,7 +251,6 @@ fun UpdateLogContent(
             .padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── Hero Header ────────────────────────────────────────────────────────
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -326,7 +322,6 @@ fun UpdateLogContent(
             }
         }
 
-        // ── Release Timeline ───────────────────────────────────────────────────
         // Show only releases up to the installed build; anything newer appears
         // as a single pending-update card fed by the GitHub update checker.
         val installedEntries = remember {
@@ -352,7 +347,7 @@ fun UpdateLogContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 4.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -372,10 +367,10 @@ private fun UpdateLogTimelineItem(
     AnimatedVisibility(
         visible = appeared,
         enter = fadeIn(animationSpec = MotionTokens.snappySpring()) +
-                slideInVertically(
-                    animationSpec = MotionTokens.snappySpring(),
-                    initialOffsetY = { it / 6 }
-                )
+            slideInVertically(
+                animationSpec = MotionTokens.snappySpring(),
+                initialOffsetY = { it / 6 }
+            )
     ) {
         Row(
             modifier = Modifier
@@ -522,8 +517,6 @@ private fun UpdateLogTimelineItem(
     }
 }
 
-// ── Pending Update Card (newer than the installed build) ───────────────────────
-
 @Composable
 private fun PendingUpdateTimelineItem(
     info: UpdateInfo,
@@ -546,10 +539,10 @@ private fun PendingUpdateTimelineItem(
     AnimatedVisibility(
         visible = appeared,
         enter = fadeIn(animationSpec = MotionTokens.snappySpring()) +
-                slideInVertically(
-                    animationSpec = MotionTokens.snappySpring(),
-                    initialOffsetY = { it / 6 }
-                )
+            slideInVertically(
+                animationSpec = MotionTokens.snappySpring(),
+                initialOffsetY = { it / 6 }
+            )
     ) {
         Row(
             modifier = Modifier

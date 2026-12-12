@@ -1,21 +1,20 @@
 package com.inferno.gallery.data.ai
 
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Rect
+import android.os.Build
 import android.util.Log
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import java.io.File
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import android.os.Build
 
 /**
  * Thread-safe lifecycle gate for native resources (such as ONNX Runtime [OrtSession]s) that must
@@ -98,7 +97,7 @@ class SmartSearchEngine(private val context: Context) {
         const val EMBEDDING_DIM = 512
 
         @Volatile
-        private var INSTANCE: SmartSearchEngine? = null
+        private var instance: SmartSearchEngine? = null
 
         /**
          * ONNX Runtime's libonnxruntime.so uses arm64-v8a SIMD instructions and
@@ -111,8 +110,8 @@ class SmartSearchEngine(private val context: Context) {
         }
 
         fun getInstance(context: Context): SmartSearchEngine {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: SmartSearchEngine(context.applicationContext).also { INSTANCE = it }
+            return instance ?: synchronized(this) {
+                instance ?: SmartSearchEngine(context.applicationContext).also { instance = it }
             }
         }
 
@@ -221,11 +220,13 @@ class SmartSearchEngine(private val context: Context) {
     }
 
     private val modelDirFile = File(context.filesDir, MODEL_DIR)
+
     @Volatile
     private var env: OrtEnvironment? = null
     private val textSessionGate = RefCountedResourceGate<OrtSession>()
     private val visionSessionGate = RefCountedResourceGate<OrtSession>()
     private val tokenizerLock = Any()
+
     @Volatile
     private var tokenizer: BPETokenizer? = null
     private val queryVectorCache = android.util.LruCache<String, FloatArray>(64)
@@ -236,6 +237,7 @@ class SmartSearchEngine(private val context: Context) {
 
     @Volatile
     private var hasCheckedBundledAssets = false
+
     @Volatile
     private var bundledAssetsAvailable = false
 
@@ -248,13 +250,13 @@ class SmartSearchEngine(private val context: Context) {
         val tokenizerFile = File(modelDirFile, TOKENIZER_NAME)
 
         val filesExist = textFile.exists() && textFile.length() > 500 * 1024L &&
-               textDataFile.exists() && textDataFile.length() > 100 * 1024 * 1024L &&
-               visionFile.exists() && visionFile.length() > 500 * 1024L &&
-               visionDataFile.exists() && visionDataFile.length() > 50 * 1024 * 1024L &&
-               tokenizerFile.exists() && tokenizerFile.length() > 100 * 1024L
-               
+            textDataFile.exists() && textDataFile.length() > 100 * 1024 * 1024L &&
+            visionFile.exists() && visionFile.length() > 500 * 1024L &&
+            visionDataFile.exists() && visionDataFile.length() > 50 * 1024 * 1024L &&
+            tokenizerFile.exists() && tokenizerFile.length() > 100 * 1024L
+
         if (filesExist) return true
-        
+
         // Check once if models are bundled in assets. If not, never attempt asset copying again.
         if (!hasCheckedBundledAssets) {
             hasCheckedBundledAssets = true
@@ -271,7 +273,7 @@ class SmartSearchEngine(private val context: Context) {
         // Fallback to bundled assets only if they exist in APK
         try {
             if (!modelDirFile.exists()) modelDirFile.mkdirs()
-            
+
             val filesToCopy = listOf(TEXT_MODEL_NAME, VISION_MODEL_NAME, TOKENIZER_NAME)
             for (fileName in filesToCopy) {
                 val targetFile = File(modelDirFile, fileName)
@@ -287,7 +289,7 @@ class SmartSearchEngine(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to copy models from assets", e)
         }
-        
+
         return false
     }
 
@@ -512,7 +514,9 @@ class SmartSearchEngine(private val context: Context) {
                     else -> throw IllegalStateException("Unexpected element type: ${firstElem?.javaClass}")
                 }
             }
+
             is FloatArray -> value
+
             else -> throw IllegalStateException("Unexpected embedding output type: ${value?.javaClass}")
         }
     }
@@ -679,13 +683,13 @@ class SmartSearchEngine(private val context: Context) {
         var i = 0
         while (i < limit) {
             sum += a[i] * b[i] +
-                   a[i + 1] * b[i + 1] +
-                   a[i + 2] * b[i + 2] +
-                   a[i + 3] * b[i + 3] +
-                   a[i + 4] * b[i + 4] +
-                   a[i + 5] * b[i + 5] +
-                   a[i + 6] * b[i + 6] +
-                   a[i + 7] * b[i + 7]
+                a[i + 1] * b[i + 1] +
+                a[i + 2] * b[i + 2] +
+                a[i + 3] * b[i + 3] +
+                a[i + 4] * b[i + 4] +
+                a[i + 5] * b[i + 5] +
+                a[i + 6] * b[i + 6] +
+                a[i + 7] * b[i + 7]
             i += 8
         }
         while (i < size) {

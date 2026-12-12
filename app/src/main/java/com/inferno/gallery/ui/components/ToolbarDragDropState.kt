@@ -145,8 +145,11 @@ class ToolbarDragDropState(
                 val dividingY = (toolbarBounds.bottom + shelfBounds.top) / 2f
                 if (pointer.y < dividingY) DragDropTargetZone.TOOLBAR else DragDropTargetZone.SHELF
             }
+
             toolbarBounds != null && toolbarBounds.contains(pointer) -> DragDropTargetZone.TOOLBAR
+
             shelfBounds != null && shelfBounds.contains(pointer) -> DragDropTargetZone.SHELF
+
             else -> DragDropTargetZone.NONE
         }
 
@@ -195,4 +198,3 @@ fun rememberToolbarDragDropState(
 ): ToolbarDragDropState {
     return remember { ToolbarDragDropState(minSlots = minSlots, maxSlots = maxSlots) }
 }
-

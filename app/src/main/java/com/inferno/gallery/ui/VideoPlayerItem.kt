@@ -1,30 +1,23 @@
 package com.inferno.gallery.ui
 
-import com.inferno.gallery.ui.components.VideoControlsBottomSheet
-import androidx.compose.material3.FilledTonalIconButton
 import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.scale
-import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeFull
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -32,19 +25,22 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -55,38 +51,64 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
-import java.io.File
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.compose.ui.res.vectorResource
-import com.inferno.gallery.R
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.inferno.gallery.R
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.ui.components.VideoControlsBottomSheet
+import com.inferno.gallery.ui.theme.MotionTokens
+import com.inferno.gallery.ui.theme.ShapeFull
+import com.inferno.gallery.ui.utils.formatPlayerTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Pooled single-instance ExoPlayer holder for full-screen pager swiping in [DetailScreen].
@@ -96,7 +118,7 @@ import coil3.request.crossfade
  * instances. Reusing one player across all swipes makes transitions instant and eliminates
  * mid-swipe frame drops.
  */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 class SharedVideoPlayerHolder(private val appContext: android.content.Context) {
     private var player: ExoPlayer? = null
     private var currentUri: Uri? = null
@@ -105,8 +127,8 @@ class SharedVideoPlayerHolder(private val appContext: android.content.Context) {
     fun getOrCreate(): ExoPlayer {
         val existing = player
         if (existing != null) return existing
-        val renderersFactory = androidx.media3.exoplayer.DefaultRenderersFactory(appContext)
-            .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val renderersFactory = DefaultRenderersFactory(appContext)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         return ExoPlayer.Builder(appContext)
             .setRenderersFactory(renderersFactory)
@@ -120,7 +142,7 @@ class SharedVideoPlayerHolder(private val appContext: android.content.Context) {
     fun prepareUri(uri: Uri, autoPlay: Boolean = true): ExoPlayer {
         val exo = getOrCreate()
         val uriKey = uri.toString()
-        if (currentUri != uri || exo.playbackState == androidx.media3.common.Player.STATE_IDLE) {
+        if (currentUri != uri || exo.playbackState == Player.STATE_IDLE) {
             currentUri = uri
             wasPlayingBeforeScroll = false
             exo.playWhenReady = false
@@ -135,7 +157,7 @@ class SharedVideoPlayerHolder(private val appContext: android.content.Context) {
             exo.prepare()
             exo.playWhenReady = autoPlay
         } else if (autoPlay) {
-            if (exo.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+            if (exo.playbackState == Player.STATE_ENDED) {
                 exo.seekTo(0)
             }
             if (!exo.isPlaying && wasPlayingBeforeScroll) {
@@ -223,7 +245,6 @@ private object ActiveVideoPlayerCoordinator {
     }
 }
 
-
 @Composable
 fun VideoPlayerItem(
     uri: Uri,
@@ -268,8 +289,8 @@ private fun VideoPosterFallback(
             .data(uri)
             .size(720, 720)
             .precision(coil3.size.Precision.INEXACT)
-            .memoryCacheKey("video_poster_${uri}@720")
-            .diskCacheKey("video_poster_${uri}@720")
+            .memoryCacheKey("video_poster_$uri@720")
+            .diskCacheKey("video_poster_$uri@720")
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .apply {
@@ -311,7 +332,7 @@ private fun VideoPosterFallback(
     }
 }
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerItemWithResolvedUri(
     uri: Uri,
@@ -346,8 +367,8 @@ fun VideoPlayerItemWithResolvedUri(
         if (sharedPlayerHolder != null) {
             sharedPlayerHolder.prepareUri(uri, autoPlay = true)
         } else {
-            val renderersFactory = androidx.media3.exoplayer.DefaultRenderersFactory(context)
-                .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            val renderersFactory = DefaultRenderersFactory(context)
+                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true)
 
             ExoPlayer.Builder(context)
@@ -377,7 +398,7 @@ fun VideoPlayerItemWithResolvedUri(
     val scale = remember(uri) { mutableFloatStateOf(1f) }
     val offsetX = remember(uri) { mutableFloatStateOf(0f) }
     val offsetY = remember(uri) { mutableFloatStateOf(0f) }
-    val animJob = remember(uri) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val animJob = remember(uri) { mutableStateOf<Job?>(null) }
     val coroutineScope = rememberCoroutineScope()
     val currentIsOverview by rememberUpdatedState(isFilmstripOverview)
     val currentOnPinchOverview by rememberUpdatedState(onPinchOverview)
@@ -431,14 +452,14 @@ fun VideoPlayerItemWithResolvedUri(
         }
     }
 
-    val settings = remember { com.inferno.gallery.data.SettingsRepository.getInstance(context) }
+    val settings = remember { SettingsRepository.getInstance(context) }
     val autoplayWithSound by settings.autoplayWithSoundEnabledFlow.collectAsState(initial = false)
     val viewerFilmstripEnabled = false // Feature backed up: re-bind to settings.viewerFilmstripEnabledFlow when requested
     var isMuted by remember(autoplayWithSound) { mutableStateOf(!autoplayWithSound) }
     var playbackSpeed by remember(uri) { mutableFloatStateOf(1.0f) }
     var rotationDegrees by remember(uri) { mutableStateOf(0) }
     var isLooping by remember(uri) { mutableStateOf(false) }
-    var resizeMode by remember(uri) { mutableStateOf(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var resizeMode by remember(uri) { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var showControlsSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(playbackSpeed) {
@@ -447,13 +468,13 @@ fun VideoPlayerItemWithResolvedUri(
 
     LaunchedEffect(isLooping) {
         exoPlayer.repeatMode = if (isLooping) {
-            androidx.media3.common.Player.REPEAT_MODE_ONE
+            Player.REPEAT_MODE_ONE
         } else {
-            androidx.media3.common.Player.REPEAT_MODE_OFF
+            Player.REPEAT_MODE_OFF
         }
     }
 
-    val animatedRotation by androidx.compose.animation.core.animateFloatAsState(
+    val animatedRotation by animateFloatAsState(
         targetValue = rotationDegrees.toFloat(),
         animationSpec = MotionTokens.sharedElementSpring(),
         label = "videoRotation"
@@ -461,27 +482,27 @@ fun VideoPlayerItemWithResolvedUri(
 
     DisposableEffect(exoPlayer, uriKey, isPooledPlayer) {
         var retryAttempt = 0
-        var retryJob: kotlinx.coroutines.Job? = null
+        var retryJob: Job? = null
         fun matchesCurrentUri(): Boolean = exoPlayer.currentMediaItem?.mediaId == uriKey
-        val listener = object : androidx.media3.common.Player.Listener {
+        val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlayingState: Boolean) {
                 if (matchesCurrentUri()) {
                     isPlaying = isPlayingState
                 }
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == androidx.media3.common.Player.STATE_READY && matchesCurrentUri()) {
+                if (state == Player.STATE_READY && matchesCurrentUri()) {
                     retryAttempt = 0
                     videoDuration = exoPlayer.duration.coerceAtLeast(0L)
                 }
             }
             override fun onRenderedFirstFrame() {
-                if (matchesCurrentUri() && exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE) {
+                if (matchesCurrentUri() && exoPlayer.playbackState != Player.STATE_IDLE) {
                     retryAttempt = 0
                     hasRenderedFirstFrame = true
                 }
             }
-            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (!matchesCurrentUri()) return
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     val par = if (videoSize.pixelWidthHeightRatio > 0f) videoSize.pixelWidthHeightRatio else 1f
@@ -494,7 +515,7 @@ fun VideoPlayerItemWithResolvedUri(
                     }
                 }
             }
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            override fun onPlayerError(error: PlaybackException) {
                 // Recover from transient MediaCodec hardware-decoder release latency during rapid swipes.
                 if (retryAttempt < 3 && matchesCurrentUri() && ActiveVideoPlayerCoordinator.isActive(exoPlayer)) {
                     retryAttempt++
@@ -537,7 +558,7 @@ fun VideoPlayerItemWithResolvedUri(
                 val ratio = (rawW.toFloat() * par) / rawH.toFloat()
                 if (ratio > 0f && videoAspectRatio == null) videoAspectRatio = ratio
             }
-            if (exoPlayer.playbackState == androidx.media3.common.Player.STATE_READY) {
+            if (exoPlayer.playbackState == Player.STATE_READY) {
                 videoDuration = exoPlayer.duration.coerceAtLeast(0L)
             }
         }
@@ -552,10 +573,10 @@ fun VideoPlayerItemWithResolvedUri(
         }
     }
 
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, exoPlayer) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
                 exoPlayer.pause()
             }
         }
@@ -569,7 +590,7 @@ fun VideoPlayerItemWithResolvedUri(
         if (!isCurrentPage) {
             exoPlayer.pause()
         } else {
-            if (exoPlayer.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+            if (exoPlayer.playbackState == Player.STATE_ENDED) {
                 exoPlayer.seekTo(0)
             }
             exoPlayer.play()
@@ -587,19 +608,19 @@ fun VideoPlayerItemWithResolvedUri(
         exoPlayer.volume = if (isMuted) 0f else 1f
     }
 
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptic = LocalHapticFeedback.current
     val currentOnTap by rememberUpdatedState(onTap)
     val currentVideoDuration by rememberUpdatedState(videoDuration)
     val currentIsPlaying by rememberUpdatedState(isPlaying)
 
     // Double-tap seek feedback state (left = -1, right = +1, 0 = hidden)
-    var seekOverlayDirection by remember(uri) { androidx.compose.runtime.mutableIntStateOf(0) }
-    var seekOverlayTotalSec by remember(uri) { androidx.compose.runtime.mutableIntStateOf(0) }
-    var seekOverlayHideJob by remember(uri) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var seekOverlayDirection by remember(uri) { mutableIntStateOf(0) }
+    var seekOverlayTotalSec by remember(uri) { mutableIntStateOf(0) }
+    var seekOverlayHideJob by remember(uri) { mutableStateOf<Job?>(null) }
 
     // Center double-tap play/pause feedback state (null = hidden, true = playing, false = paused)
     var centerToggleFeedback by remember(uri) { mutableStateOf<Boolean?>(null) }
-    var centerFeedbackHideJob by remember(uri) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var centerFeedbackHideJob by remember(uri) { mutableStateOf<Job?>(null) }
 
     Box(
         modifier = modifier
@@ -626,7 +647,7 @@ fun VideoPlayerItemWithResolvedUri(
                                 val nextPos = (basePos - stepMs).coerceAtLeast(0L)
                                 exoPlayer.seekTo(nextPos)
                                 currentPosition = nextPos
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 seekOverlayTotalSec = if (seekOverlayDirection == -1) seekOverlayTotalSec + stepSec else stepSec
                                 seekOverlayDirection = -1
                                 seekOverlayHideJob?.cancel()
@@ -636,6 +657,7 @@ fun VideoPlayerItemWithResolvedUri(
                                     seekOverlayTotalSec = 0
                                 }
                             }
+
                             relX > 0.65f -> {
                                 // Right zone: fast-forward (accumulates on consecutive rapid double-taps)
                                 val basePos = exoPlayer.currentPosition.coerceAtLeast(0L)
@@ -643,7 +665,7 @@ fun VideoPlayerItemWithResolvedUri(
                                 val nextPos = (basePos + stepMs).coerceAtMost(maxPos)
                                 exoPlayer.seekTo(nextPos)
                                 currentPosition = nextPos
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 seekOverlayTotalSec = if (seekOverlayDirection == 1) seekOverlayTotalSec + stepSec else stepSec
                                 seekOverlayDirection = 1
                                 seekOverlayHideJob?.cancel()
@@ -653,27 +675,28 @@ fun VideoPlayerItemWithResolvedUri(
                                     seekOverlayTotalSec = 0
                                 }
                             }
+
                             else -> {
                                 // Center zone: if currently pinch-zoomed, snap back to 1x; otherwise toggle Play/Pause
                                 if (scale.floatValue > 1.05f) {
                                     animJob.value?.cancel()
                                     animJob.value = coroutineScope.launch {
                                         launch {
-                                            androidx.compose.animation.core.animate(
+                                            animate(
                                                 initialValue = scale.floatValue,
                                                 targetValue = 1f,
                                                 animationSpec = MotionTokens.sharedElementSpring()
                                             ) { v, _ -> scale.floatValue = v.coerceAtLeast(1f) }
                                         }
                                         launch {
-                                            androidx.compose.animation.core.animate(
+                                            animate(
                                                 initialValue = offsetX.floatValue,
                                                 targetValue = 0f,
                                                 animationSpec = MotionTokens.sharedElementSpring()
                                             ) { v, _ -> offsetX.floatValue = v }
                                         }
                                         launch {
-                                            androidx.compose.animation.core.animate(
+                                            animate(
                                                 initialValue = offsetY.floatValue,
                                                 targetValue = 0f,
                                                 animationSpec = MotionTokens.sharedElementSpring()
@@ -681,10 +704,10 @@ fun VideoPlayerItemWithResolvedUri(
                                         }
                                     }
                                 } else {
-                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val willPlay = !currentIsPlaying
                                     if (willPlay) {
-                                        if (exoPlayer.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                                        if (exoPlayer.playbackState == Player.STATE_ENDED) {
                                             exoPlayer.seekTo(0L)
                                         }
                                         exoPlayer.play()
@@ -825,21 +848,21 @@ fun VideoPlayerItemWithResolvedUri(
                                 animJob.value?.cancel()
                                 animJob.value = coroutineScope.launch {
                                     launch {
-                                        androidx.compose.animation.core.animate(
+                                        animate(
                                             initialValue = scale.floatValue,
                                             targetValue = 1f,
                                             animationSpec = MotionTokens.gentleSpring()
                                         ) { v, _ -> scale.floatValue = v }
                                     }
                                     launch {
-                                        androidx.compose.animation.core.animate(
+                                        animate(
                                             initialValue = offsetX.floatValue,
                                             targetValue = 0f,
                                             animationSpec = MotionTokens.gentleSpring()
                                         ) { v, _ -> offsetX.floatValue = v }
                                     }
                                     launch {
-                                        androidx.compose.animation.core.animate(
+                                        animate(
                                             initialValue = offsetY.floatValue,
                                             targetValue = 0f,
                                             animationSpec = MotionTokens.gentleSpring()
@@ -859,24 +882,24 @@ fun VideoPlayerItemWithResolvedUri(
                                 animJob.value?.cancel()
                                 animJob.value = coroutineScope.launch {
                                     launch {
-                                        androidx.compose.animation.core.animate(
+                                        animate(
                                             initialValue = offsetX.floatValue,
                                             targetValue = targetFlingX,
                                             initialVelocity = velocity.x,
-                                            animationSpec = androidx.compose.animation.core.spring(
-                                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                                stiffness = androidx.compose.animation.core.Spring.StiffnessVeryLow
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessVeryLow
                                             )
                                         ) { v, _ -> offsetX.floatValue = v }
                                     }
                                     launch {
-                                        androidx.compose.animation.core.animate(
+                                        animate(
                                             initialValue = offsetY.floatValue,
                                             targetValue = targetFlingY,
                                             initialVelocity = velocity.y,
-                                            animationSpec = androidx.compose.animation.core.spring(
-                                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                                stiffness = androidx.compose.animation.core.Spring.StiffnessVeryLow
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessVeryLow
                                             )
                                         ) { v, _ -> offsetY.floatValue = v }
                                     }
@@ -898,7 +921,7 @@ fun VideoPlayerItemWithResolvedUri(
             val containerRatio = if (containerHeight.value > 0f) containerWidth.value / containerHeight.value else 1f
             val rawRatio = videoAspectRatio ?: containerRatio
 
-            val isFillMode = resizeMode == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            val isFillMode = resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM
 
             // Calculate target unrotated video dimensions based on Fit vs Fill
             val (targetWidth, targetHeight) = if (isFillMode) {
@@ -931,7 +954,7 @@ fun VideoPlayerItemWithResolvedUri(
                 if (resizeModeToggled) {
                     isAnimatingResize = true
                     try {
-                        kotlinx.coroutines.coroutineScope {
+                        coroutineScope {
                             launch { widthAnim.animateTo(targetWidth.value, MotionTokens.sharedElementSpring()) }
                             launch { heightAnim.animateTo(targetHeight.value, MotionTokens.sharedElementSpring()) }
                         }
@@ -974,7 +997,7 @@ fun VideoPlayerItemWithResolvedUri(
                 1f
             }
 
-            val animatedRotationScale by androidx.compose.animation.core.animateFloatAsState(
+            val animatedRotationScale by animateFloatAsState(
                 targetValue = targetRotationScale,
                 animationSpec = MotionTokens.sharedElementSpring(),
                 label = "videoRotationScale"
@@ -983,9 +1006,9 @@ fun VideoPlayerItemWithResolvedUri(
             // Keep PlayerView aspect-locked (FIT/ZOOM, never FILL) so even frames rendered before
             // videoAspectRatio resolves can never stretch or distort.
             val playerResizeMode = if (isFillMode) {
-                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             } else {
-                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                AspectRatioFrameLayout.RESIZE_MODE_FIT
             }
             val isVideoSurfaceReady = hasRenderedFirstFrame && videoAspectRatio != null
 
@@ -1026,15 +1049,15 @@ fun VideoPlayerItemWithResolvedUri(
                             hideController()
                             isClickable = false
                             isFocusable = false
-                            findViewById<android.view.View>(androidx.media3.ui.R.id.exo_controller)?.let { ctrl ->
-                                ctrl.visibility = android.view.View.GONE
-                                (ctrl.parent as? android.view.ViewGroup)?.removeView(ctrl)
+                            findViewById<View>(androidx.media3.ui.R.id.exo_controller)?.let { ctrl ->
+                                ctrl.visibility = View.GONE
+                                (ctrl.parent as? ViewGroup)?.removeView(ctrl)
                             }
                             player = exoPlayer
                             this.resizeMode = playerResizeMode
                             layoutParams = android.widget.FrameLayout.LayoutParams(
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
                             )
                         }
                     },
@@ -1042,9 +1065,9 @@ fun VideoPlayerItemWithResolvedUri(
                         playerView.useController = false
                         playerView.controllerAutoShow = false
                         playerView.hideController()
-                        playerView.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_controller)?.let { ctrl ->
-                            ctrl.visibility = android.view.View.GONE
-                            (ctrl.parent as? android.view.ViewGroup)?.removeView(ctrl)
+                        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_controller)?.let { ctrl ->
+                            ctrl.visibility = View.GONE
+                            (ctrl.parent as? ViewGroup)?.removeView(ctrl)
                         }
                         if (playerView.player != exoPlayer) {
                             playerView.player = exoPlayer
@@ -1102,7 +1125,7 @@ fun VideoPlayerItemWithResolvedUri(
                 shape = CircleShape,
                 color = Color(0xB8121216),
                 contentColor = Color.White,
-                border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
                 modifier = Modifier.size(58.dp)
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -1158,7 +1181,7 @@ fun VideoPlayerItemWithResolvedUri(
                             if (isPlaying) {
                                 exoPlayer.pause()
                             } else {
-                                if (exoPlayer.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                                if (exoPlayer.playbackState == Player.STATE_ENDED) {
                                     exoPlayer.seekTo(0)
                                 }
                                 exoPlayer.play()
@@ -1182,7 +1205,7 @@ fun VideoPlayerItemWithResolvedUri(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Text(
-                        text = formatTime(dragPosition ?: currentPosition),
+                        text = formatPlayerTime(dragPosition ?: currentPosition),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1215,7 +1238,7 @@ fun VideoPlayerItemWithResolvedUri(
                     )
 
                     Text(
-                        text = formatTime(videoDuration),
+                        text = formatPlayerTime(videoDuration),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1243,7 +1266,7 @@ fun VideoPlayerItemWithResolvedUri(
                     Spacer(modifier = Modifier.width(6.dp))
 
                     // Video controls / tune button: opens M3 Expressive Quick Sheet
-                    val hasCustomSettings = playbackSpeed != 1.0f || rotationDegrees != 0 || isLooping || resizeMode != androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    val hasCustomSettings = playbackSpeed != 1.0f || rotationDegrees != 0 || isLooping || resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT
                     FilledTonalIconButton(
                         onClick = { showControlsSheet = true },
                         shape = CircleShape,
@@ -1289,7 +1312,7 @@ private fun DoubleTapSeekFeedbackPill(
         shape = ShapeFull,
         color = Color(0xBD121216),
         contentColor = Color.White,
-        border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f))
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -1341,11 +1364,4 @@ private fun DoubleTapSeekFeedbackPill(
             }
         }
     }
-}
-
-private fun formatTime(ms: Long): String {
-    val totalSeconds = (ms / 1000).toInt()
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format("%02d:%02d", minutes, seconds)
 }

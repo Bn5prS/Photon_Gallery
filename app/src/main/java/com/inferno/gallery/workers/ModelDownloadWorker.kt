@@ -4,15 +4,25 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.inferno.gallery.R
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.ai.AiIndexingSupport
 import com.inferno.gallery.data.db.DatabaseProvider
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -20,12 +30,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.BufferedOutputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 
 class ModelDownloadWorker(
     appContext: Context,
@@ -127,7 +131,7 @@ class ModelDownloadWorker(
             listOf("smart_search_model_v1", "smart_search_model_v2", "smart_search_model_v3", "smart_search_model_v4", "smart_search_model_v5", "smart_search_model_v6").forEach { legacyDirName ->
                 val legacyDir = File(applicationContext.filesDir, legacyDirName)
                 if (legacyDir.exists()) {
-                    try { legacyDir.deleteRecursively() } catch (_: Exception) {}
+                    try { legacyDir.deleteRecursively() } catch (e: Exception) { android.util.Log.w("ModelDownloadWorker", "Non-fatal failure", e) }
                 }
             }
 
@@ -188,10 +192,10 @@ class ModelDownloadWorker(
                 val response = client.newCall(request).execute()
                 response.use { res ->
                     if (!res.isSuccessful) {
-                        throw java.io.IOException("Failed to download $fileName: HTTP code ${res.code}")
+                        throw IOException("Failed to download $fileName: HTTP code ${res.code}")
                     }
 
-                    val body = res.body ?: throw java.io.IOException("Empty response body for $fileName")
+                    val body = res.body ?: throw IOException("Empty response body for $fileName")
                     val inputStream = body.byteStream()
                     val outputStream = BufferedOutputStream(FileOutputStream(tempFile), 131072) // 128KB buffer
                     val digest = MessageDigest.getInstance("SHA-256")
@@ -243,7 +247,7 @@ class ModelDownloadWorker(
                         val downloadedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                         if (target.expectedSha256.isNotBlank() && !downloadedSha256.equals(target.expectedSha256, ignoreCase = true)) {
                             tempFile.delete()
-                            throw java.io.IOException("Checksum verification failed for $fileName: expected ${target.expectedSha256} but got $downloadedSha256")
+                            throw IOException("Checksum verification failed for $fileName: expected ${target.expectedSha256} but got $downloadedSha256")
                         }
 
                         if (finalFile.exists()) finalFile.delete()
@@ -265,11 +269,11 @@ class ModelDownloadWorker(
             val shouldAutoIndex = run {
                 db.embeddingDao().clearAllEmbeddings()
                 db.embeddingStatusDao().clearAllStatuses()
-                val settingsRepo = com.inferno.gallery.data.SettingsRepository.getInstance(applicationContext)
+                val settingsRepo = SettingsRepository.getInstance(applicationContext)
                 settingsRepo.updateSmartSearchAutoIndex(true)
-                val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+                val (aiConfig, galleryExcluded) = AiIndexingSupport.loadScope(applicationContext)
                 settingsRepo.smartSearchAutoIndexFlow.first() &&
-                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(
+                    AiIndexingSupport.getEligibleUnindexedSmartCount(
                         db,
                         aiConfig,
                         galleryExcluded
@@ -277,17 +281,16 @@ class ModelDownloadWorker(
             }
 
             if (shouldAutoIndex) {
-                val indexRequest = androidx.work.OneTimeWorkRequestBuilder<SmartSearchIndexWorker>().build()
-                androidx.work.WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                val indexRequest = OneTimeWorkRequestBuilder<SmartSearchIndexWorker>().build()
+                WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                     "SmartSearchIndexWorker",
-                    androidx.work.ExistingWorkPolicy.KEEP,
+                    ExistingWorkPolicy.KEEP,
                     indexRequest
                 )
             }
 
             Log.d(TAG, "High-speed model download completed successfully. Cleared old database embeddings for re-indexing.")
             Result.success()
-
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {

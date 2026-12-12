@@ -8,28 +8,21 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import kotlin.random.Random
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,64 +40,47 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
-import com.inferno.gallery.ui.theme.WavyProgressTokens
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.delay
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.sin
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -113,32 +89,27 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.work.WorkInfo
-import com.inferno.gallery.BuildConfig
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.inferno.gallery.R
+import com.inferno.gallery.ui.components.BigOnboardingLanguagePill
 import com.inferno.gallery.ui.components.FloatingGalleryBackground
 import com.inferno.gallery.ui.components.LanguageSelectionDialog
-import com.inferno.gallery.ui.components.OnboardingLanguagePill
-import com.inferno.gallery.ui.components.BigOnboardingLanguagePill
 import com.inferno.gallery.ui.components.getCurrentAppLanguageTag
 import com.inferno.gallery.ui.components.setAppLanguage
-import com.inferno.gallery.ui.components.FourQuadrantColorSwatch
-import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.OfficialM3Shapes
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
 import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeLargeIncreased
-import com.inferno.gallery.ui.theme.ShapeMedium
 import com.inferno.gallery.ui.theme.SpacingTokens
-import com.inferno.gallery.ui.theme.ThemePalettes
 import com.inferno.gallery.ui.utils.pressScale
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
 
 /**
  * Checks whether storage/media permissions required by the current Android SDK level are granted.
@@ -176,7 +147,7 @@ fun hasStoragePermissions(context: Context): Boolean {
 /**
  * Utility to format byte counts into human-readable MB strings.
  */
-private fun formatBytes(bytes: Long): String {
+internal fun formatBytes(bytes: Long): String {
     if (bytes <= 0L) return "0 MB"
     val mb = bytes.toDouble() / (1024.0 * 1024.0)
     return String.format(Locale.US, "%.1f MB", mb)
@@ -185,7 +156,7 @@ private fun formatBytes(bytes: Long): String {
 /**
  * Utility to format network transfer speeds into human-readable strings.
  */
-private fun formatSpeed(bytesPerSec: Long, calculatingLabel: String): String {
+internal fun formatSpeed(bytesPerSec: Long, calculatingLabel: String): String {
     if (bytesPerSec <= 0L) return calculatingLabel
     val mbPerSec = bytesPerSec.toDouble() / (1024.0 * 1024.0)
     return if (mbPerSec >= 1.0) {
@@ -200,7 +171,7 @@ private fun formatSpeed(bytesPerSec: Long, calculatingLabel: String): String {
  * Expressive Material 3 four-step stadium indicator with spring morphing animation.
  */
 @Composable
-private fun OnboardingStepIndicator(
+internal fun OnboardingStepIndicator(
     currentStep: Int,
     totalSteps: Int = 4,
     modifier: Modifier = Modifier
@@ -272,8 +243,8 @@ fun PermissionOnboardingScreen(
 
     val resolvedSettingsViewModel: SettingsViewModel? = settingsViewModel ?: runCatching {
         val context = LocalContext.current
-        if (context is androidx.lifecycle.ViewModelStoreOwner) {
-            androidx.lifecycle.viewmodel.compose.viewModel<SettingsViewModel>(viewModelStoreOwner = context)
+        if (context is ViewModelStoreOwner) {
+            viewModel<SettingsViewModel>(viewModelStoreOwner = context)
         } else {
             null
         }
@@ -310,133 +281,140 @@ fun PermissionOnboardingScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             CompositionLocalProvider(LocalOnboardingWaveTime provides waveTimeState) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                OnboardingCornerWatermark(
-                    currentStep = currentStep,
-                    modifier = Modifier.align(Alignment.TopEnd)
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    OnboardingCornerWatermark(
+                        currentStep = currentStep,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                ) {
-                // Pinned 4-Step Stadium Progress Indicator + numeric counter
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SpacingTokens.XL, vertical = SpacingTokens.M),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OnboardingStepIndicator(currentStep = currentStep, totalSteps = 4)
-                    Text(
-                        text = stringResource(R.string.onboarding_step_counter, currentStep + 1, 4),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues)
+                    ) {
+                        // Pinned 4-Step Stadium Progress Indicator + numeric counter
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = SpacingTokens.XL, vertical = SpacingTokens.M),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OnboardingStepIndicator(currentStep = currentStep, totalSteps = 4)
+                            Text(
+                                text = stringResource(R.string.onboarding_step_counter, currentStep + 1, 4),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
 
-                AnimatedContent(
-                    targetState = currentStep,
-                    transitionSpec = {
-                        val forward = targetState > initialState
-                        val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
-                            durationMillis = MotionTokens.Durations.Long,
-                            easing = MotionTokens.EmphasizedEasing
-                        )
-                        val fadeInSpec = tween<Float>(
-                            durationMillis = MotionTokens.Durations.Medium,
-                            delayMillis = MotionTokens.Durations.Short,
-                            easing = MotionTokens.EmphasizedDecelerateEasing
-                        )
-                        val fadeOutSpec = tween<Float>(
-                            durationMillis = MotionTokens.Durations.Short,
-                            easing = MotionTokens.EmphasizedAccelerateEasing
-                        )
-                        if (forward) {
-                            (slideInHorizontally(
-                                animationSpec = slideSpec,
-                                initialOffsetX = { fullWidth -> (fullWidth * 0.28f).toInt() }
-                            ) + fadeIn(animationSpec = fadeInSpec)).togetherWith(
-                                slideOutHorizontally(
-                                    animationSpec = slideSpec,
-                                    targetOffsetX = { fullWidth -> -(fullWidth * 0.28f).toInt() }
-                                ) + fadeOut(animationSpec = fadeOutSpec)
-                            ).apply {
-                                targetContentZIndex = 1f
+                        AnimatedContent(
+                            targetState = currentStep,
+                            transitionSpec = {
+                                val forward = targetState > initialState
+                                val slideSpec = tween<IntOffset>(
+                                    durationMillis = MotionTokens.Durations.LONG,
+                                    easing = MotionTokens.EmphasizedEasing
+                                )
+                                val fadeInSpec = tween<Float>(
+                                    durationMillis = MotionTokens.Durations.MEDIUM,
+                                    delayMillis = MotionTokens.Durations.SHORT,
+                                    easing = MotionTokens.EmphasizedDecelerateEasing
+                                )
+                                val fadeOutSpec = tween<Float>(
+                                    durationMillis = MotionTokens.Durations.SHORT,
+                                    easing = MotionTokens.EmphasizedAccelerateEasing
+                                )
+                                if (forward) {
+                                    (
+                                        slideInHorizontally(
+                                            animationSpec = slideSpec,
+                                            initialOffsetX = { fullWidth -> (fullWidth * 0.28f).toInt() }
+                                        ) + fadeIn(animationSpec = fadeInSpec)
+                                        ).togetherWith(
+                                        slideOutHorizontally(
+                                            animationSpec = slideSpec,
+                                            targetOffsetX = { fullWidth -> -(fullWidth * 0.28f).toInt() }
+                                        ) + fadeOut(animationSpec = fadeOutSpec)
+                                    ).apply {
+                                        targetContentZIndex = 1f
+                                    }
+                                } else {
+                                    (
+                                        slideInHorizontally(
+                                            animationSpec = slideSpec,
+                                            initialOffsetX = { fullWidth -> -(fullWidth * 0.28f).toInt() }
+                                        ) + fadeIn(animationSpec = fadeInSpec)
+                                        ).togetherWith(
+                                        slideOutHorizontally(
+                                            animationSpec = slideSpec,
+                                            targetOffsetX = { fullWidth -> (fullWidth * 0.28f).toInt() }
+                                        ) + fadeOut(animationSpec = fadeOutSpec)
+                                    ).apply {
+                                        targetContentZIndex = 0f
+                                    }
+                                }
+                            },
+                            label = "OnboardingStepTransition",
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) { step ->
+                            when (step) {
+                                0 -> SetupIntroPage(
+                                    onContinue = {
+                                        previousStep = 0
+                                        currentStep = 1
+                                    }
+                                )
+
+                                1 -> SetupPermissionsPage(
+                                    photosGranted = photosGranted,
+                                    videosGranted = videosGranted,
+                                    allFilesGranted = allFilesGranted,
+                                    allGranted = allGranted,
+                                    onGrantMediaClick = onGrantMediaClick,
+                                    onGrantAllFilesClick = onGrantAllFilesClick,
+                                    onBack = {
+                                        previousStep = 1
+                                        currentStep = 0
+                                    },
+                                    onContinue = {
+                                        previousStep = 1
+                                        currentStep = 2
+                                    }
+                                )
+
+                                2 -> SetupLooksFeelPage(
+                                    settingsViewModel = resolvedSettingsViewModel,
+                                    onBack = {
+                                        previousStep = 2
+                                        currentStep = 1
+                                    },
+                                    onContinue = {
+                                        previousStep = 2
+                                        currentStep = 3
+                                    }
+                                )
+
+                                3 -> SetupAiPage(
+                                    settingsViewModel = resolvedSettingsViewModel,
+                                    onBack = {
+                                        previousStep = 3
+                                        currentStep = 2
+                                    },
+                                    onFinish = onContinueClick
+                                )
                             }
-                        } else {
-                            (slideInHorizontally(
-                                animationSpec = slideSpec,
-                                initialOffsetX = { fullWidth -> -(fullWidth * 0.28f).toInt() }
-                            ) + fadeIn(animationSpec = fadeInSpec)).togetherWith(
-                                slideOutHorizontally(
-                                    animationSpec = slideSpec,
-                                    targetOffsetX = { fullWidth -> (fullWidth * 0.28f).toInt() }
-                                ) + fadeOut(animationSpec = fadeOutSpec)
-                            ).apply {
-                                targetContentZIndex = 0f
-                            }
                         }
-                    },
-                    label = "OnboardingStepTransition",
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) { step ->
-                when (step) {
-                    0 -> SetupIntroPage(
-                        onContinue = {
-                            previousStep = 0
-                            currentStep = 1
-                        }
-                    )
-                    1 -> SetupPermissionsPage(
-                        photosGranted = photosGranted,
-                        videosGranted = videosGranted,
-                        allFilesGranted = allFilesGranted,
-                        allGranted = allGranted,
-                        onGrantMediaClick = onGrantMediaClick,
-                        onGrantAllFilesClick = onGrantAllFilesClick,
-                        onBack = {
-                            previousStep = 1
-                            currentStep = 0
-                        },
-                        onContinue = {
-                            previousStep = 1
-                            currentStep = 2
-                        }
-                    )
-                    2 -> SetupLooksFeelPage(
-                        settingsViewModel = resolvedSettingsViewModel,
-                        onBack = {
-                            previousStep = 2
-                            currentStep = 1
-                        },
-                        onContinue = {
-                            previousStep = 2
-                            currentStep = 3
-                        }
-                    )
-                    3 -> SetupAiPage(
-                        settingsViewModel = resolvedSettingsViewModel,
-                        onBack = {
-                            previousStep = 3
-                            currentStep = 2
-                        },
-                        onFinish = onContinueClick
-                    )
+                    }
                 }
             }
         }
     }
-    }
-    }
-}
 }
 
 /**
@@ -444,7 +422,7 @@ fun PermissionOnboardingScreen(
  * Step 0 stays clean so the centered app emblem owns the welcome screen.
  */
 @Composable
-private fun OnboardingCornerWatermark(
+internal fun OnboardingCornerWatermark(
     currentStep: Int,
     modifier: Modifier = Modifier
 ) {
@@ -473,17 +451,19 @@ private fun OnboardingCornerWatermark(
         targetState = currentStep,
         transitionSpec = {
             val forward = targetState > initialState
-            (slideInHorizontally(
-                animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedEasing),
-                initialOffsetX = { fullWidth -> (fullWidth * if (forward) 0.18f else -0.18f).toInt() }
-            ) + fadeIn(
-                animationSpec = tween(MotionTokens.Durations.Medium, delayMillis = MotionTokens.Durations.Short, easing = MotionTokens.EmphasizedDecelerateEasing)
-            )).togetherWith(
+            (
+                slideInHorizontally(
+                    animationSpec = tween(MotionTokens.Durations.LONG, easing = MotionTokens.EmphasizedEasing),
+                    initialOffsetX = { fullWidth -> (fullWidth * if (forward) 0.18f else -0.18f).toInt() }
+                ) + fadeIn(
+                    animationSpec = tween(MotionTokens.Durations.MEDIUM, delayMillis = MotionTokens.Durations.SHORT, easing = MotionTokens.EmphasizedDecelerateEasing)
+                )
+                ).togetherWith(
                 slideOutHorizontally(
-                    animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedEasing),
+                    animationSpec = tween(MotionTokens.Durations.MEDIUM, easing = MotionTokens.EmphasizedEasing),
                     targetOffsetX = { fullWidth -> (fullWidth * if (forward) -0.18f else 0.18f).toInt() }
                 ) + fadeOut(
-                    animationSpec = tween(MotionTokens.Durations.Short, easing = MotionTokens.EmphasizedAccelerateEasing)
+                    animationSpec = tween(MotionTokens.Durations.SHORT, easing = MotionTokens.EmphasizedAccelerateEasing)
                 )
             )
         },
@@ -513,7 +493,7 @@ private fun OnboardingCornerWatermark(
                         drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(Color.Black, Color.Transparent),
-                                center = androidx.compose.ui.geometry.Offset(
+                                center = Offset(
                                     size.width * 0.72f,
                                     size.height * 0.28f
                                 ),
@@ -533,36 +513,39 @@ private fun OnboardingCornerWatermark(
  * Segmented corner shape matching the full-screen viewer toolbar pill:
  * large outer corners (20.dp) on first/last items, tight 8.dp inner corners between adjacent tiles.
  */
-private fun onboardingSegmentedTileShape(
+internal fun onboardingSegmentedTileShape(
     index: Int,
     total: Int,
     outerRadius: Dp = 20.dp,
     innerRadius: Dp = 8.dp
 ): RoundedCornerShape = when {
     total <= 1 -> RoundedCornerShape(outerRadius)
+
     index == 0 -> RoundedCornerShape(
         topStart = outerRadius,
         topEnd = outerRadius,
         bottomStart = innerRadius,
         bottomEnd = innerRadius
     )
+
     index == total - 1 -> RoundedCornerShape(
         topStart = innerRadius,
         topEnd = innerRadius,
         bottomStart = outerRadius,
         bottomEnd = outerRadius
     )
+
     else -> RoundedCornerShape(innerRadius)
 }
 
-private val LocalOnboardingWaveTime = compositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
+internal val LocalOnboardingWaveTime = compositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
 /**
  * Translucent outer tray surface for two-layer onboarding cards so the animated
  * liquid background waves subtly shine through without muddying the inner tiles.
  */
 @Composable
-private fun onboardingOuterTrayColor(): Color {
+internal fun onboardingOuterTrayColor(): Color {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return if (isDark) {
         MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.54f)
@@ -580,7 +563,7 @@ private fun onboardingOuterTrayColor(): Color {
  * synced to the background wave clock, visible through the translucent tray & tile gaps.
  */
 @Composable
-private fun OnboardingCausticTray(
+internal fun OnboardingCausticTray(
     modifier: Modifier = Modifier,
     trayColor: Color = onboardingOuterTrayColor(),
     phaseOffset: Float = 0f,
@@ -608,7 +591,7 @@ private fun OnboardingCausticTray(
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(primaryTint, tertiaryTint, Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(cx, cy),
+                            center = Offset(cx, cy),
                             radius = radius
                         )
                     )
@@ -625,7 +608,7 @@ private fun OnboardingCausticTray(
  * Pairs lifted porcelain white in light mode with soft shadow so tile edges stay crisp without outlines.
  */
 @Composable
-private fun onboardingInnerTileColor(): Color {
+internal fun onboardingInnerTileColor(): Color {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return if (isDark) {
         MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
@@ -635,7 +618,7 @@ private fun onboardingInnerTileColor(): Color {
 }
 
 @Composable
-private fun onboardingInnerTileShadowElevation(): Dp {
+internal fun onboardingInnerTileShadowElevation(): Dp {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return if (isDark) 0.dp else 1.5.dp
 }
@@ -644,7 +627,7 @@ private fun onboardingInnerTileShadowElevation(): Dp {
  * Unified Back and Next navigation dock replacing legacy single full-width button.
  */
 @Composable
-private fun OnboardingNavigationDock(
+internal fun OnboardingNavigationDock(
     onNext: () -> Unit,
     nextText: String,
     onBack: (() -> Unit)? = null,
@@ -713,7 +696,7 @@ private fun OnboardingNavigationDock(
  * Dynamic Themed Circular App Icon, App Title & Tagline, and a Big Pill Language Selector.
  */
 @Composable
-private fun SetupIntroPage(
+internal fun SetupIntroPage(
     onContinue: () -> Unit
 ) {
     val context = LocalContext.current
@@ -867,7 +850,7 @@ private fun SetupIntroPage(
  * Step 1: Media & Storage Permissions Screen with Privacy Guarantee and Granular Permission Cards.
  */
 @Composable
-private fun SetupPermissionsPage(
+internal fun SetupPermissionsPage(
     photosGranted: Boolean,
     videosGranted: Boolean,
     allFilesGranted: Boolean,
@@ -936,34 +919,34 @@ private fun SetupPermissionsPage(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         PermissionBlockCard(
-                                title = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    stringResource(R.string.onboarding_perm_photos_videos_title)
-                                } else {
-                                    stringResource(R.string.onboarding_perm_storage_title)
-                                },
-                                subtitle = stringResource(R.string.onboarding_perm_photos_videos_desc),
-                                isGranted = mediaGranted,
-                                icon = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
+                            title = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                stringResource(R.string.onboarding_perm_photos_videos_title)
+                            } else {
+                                stringResource(R.string.onboarding_perm_storage_title)
+                            },
+                            subtitle = stringResource(R.string.onboarding_perm_photos_videos_desc),
+                            isGranted = mediaGranted,
+                            icon = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
+                            iconShape = RoundedCornerShape(14.dp),
+                            containerColor = permTileColor,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            cardShape = onboardingSegmentedTileShape(0, permTotal),
+                            onClick = onGrantMediaClick
+                        )
+
+                        if (showAllFilesCard) {
+                            PermissionBlockCard(
+                                title = stringResource(R.string.onboarding_perm_all_files_title),
+                                subtitle = stringResource(R.string.onboarding_perm_all_files_desc),
+                                isGranted = allFilesGranted,
+                                icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
                                 iconShape = RoundedCornerShape(14.dp),
                                 containerColor = permTileColor,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
-                                cardShape = onboardingSegmentedTileShape(0, permTotal),
-                                onClick = onGrantMediaClick
+                                cardShape = onboardingSegmentedTileShape(1, permTotal),
+                                onClick = onGrantAllFilesClick
                             )
-
-                            if (showAllFilesCard) {
-                                PermissionBlockCard(
-                                    title = stringResource(R.string.onboarding_perm_all_files_title),
-                                    subtitle = stringResource(R.string.onboarding_perm_all_files_desc),
-                                    isGranted = allFilesGranted,
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                    iconShape = RoundedCornerShape(14.dp),
-                                    containerColor = permTileColor,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    cardShape = onboardingSegmentedTileShape(1, permTotal),
-                                    onClick = onGrantAllFilesClick
-                                )
-                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(SpacingTokens.M))
@@ -996,7 +979,7 @@ private fun SetupPermissionsPage(
  * Features a circular dynamic themed app icon and refined typography.
  */
 @Composable
-private fun ExpressiveOnboardingHero(
+internal fun ExpressiveOnboardingHero(
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -1063,1712 +1046,5 @@ private fun ExpressiveOnboardingHero(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = SpacingTokens.M)
         )
-    }
-}
-
-
-private data class ShapeGridItem(
-    val shape: Shape,
-    @param:DrawableRes val iconRes: Int,
-    val isSpotlight: Boolean = false,
-    val iconOffset: androidx.compose.ui.unit.Dp = 0.dp
-)
-
-/**
- * Material 3 Expressive Gallery 3x3 Shape Grid.
- * Displays all 9 official shapes at uniform size, each hosting a gallery feature icon,
- * with the center Cookie12 shape spotlighting the Photos/Image icon.
- */
-@Composable
-private fun ExpressiveGallerySymbolsCollage(
-    modifier: Modifier = Modifier
-) {
-    val items = remember {
-        listOf(
-            // Row 0: Camera, Videos, Albums
-            listOf(
-                ShapeGridItem(OfficialM3Shapes.Arch, R.drawable.ic_ms_photo_camera),
-                ShapeGridItem(OfficialM3Shapes.Bun, R.drawable.ic_ms_movie),
-                ShapeGridItem(OfficialM3Shapes.Clover4Leaf, R.drawable.ic_ms_photo_album)
-            ),
-            // Row 1: Favorites, Spotlight Image, Magic AI Enhance
-            listOf(
-                ShapeGridItem(OfficialM3Shapes.Cookie7Sided, R.drawable.ic_ms_favorite),
-                ShapeGridItem(OfficialM3Shapes.Cookie12Sided, R.drawable.ic_ms_image, isSpotlight = true),
-                ShapeGridItem(OfficialM3Shapes.Fan, R.drawable.ic_ms_auto_fix_high)
-            ),
-            // Row 2: Highlights, Private Vault, Smart Search
-            listOf(
-                ShapeGridItem(OfficialM3Shapes.Cookie4Sided, R.drawable.ic_ms_star),
-                ShapeGridItem(OfficialM3Shapes.Ghostish, R.drawable.ic_ms_shield_lock),
-                ShapeGridItem(OfficialM3Shapes.Triangle, R.drawable.ic_ms_search, iconOffset = 3.dp)
-            )
-        )
-    }
-
-    val tileSize = 62.dp
-    val spacing = SpacingTokens.M
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = SpacingTokens.S),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(spacing)
-        ) {
-            items.forEach { rowItems ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    rowItems.forEach { item ->
-                        val containerColor = if (item.isSpotlight) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        }
-                        val contentColor = if (item.isSpotlight) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        val iconSize = if (item.isSpotlight) 32.dp else if (item.iconOffset > 0.dp) 22.dp else 26.dp
-
-                        Surface(
-                            shape = item.shape,
-                            color = containerColor,
-                            shadowElevation = 0.dp,
-                            modifier = Modifier.size(tileSize)
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(item.iconRes),
-                                    contentDescription = null,
-                                    tint = contentColor,
-                                    modifier = Modifier
-                                        .size(iconSize)
-                                        .then(
-                                            if (item.iconOffset > 0.dp) Modifier.offset(y = item.iconOffset) else Modifier
-                                        )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Step 1: Look & Feel Customization with Live Theme Preview Viewport,
- * Theme Mode Segmented Selector, Pure AMOLED Black switch, and Accent Palettes.
- */
-@Composable
-private fun SetupLooksFeelPage(
-    settingsViewModel: SettingsViewModel?,
-    onBack: () -> Unit,
-    onContinue: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-
-    val currentThemeMode = settingsViewModel?.themeMode?.collectAsState()?.value ?: ThemeMode.DARK
-    val useMaterialYou = settingsViewModel?.useMaterialYou?.collectAsState()?.value 
-        ?: (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-    val colorPresetName = settingsViewModel?.colorPresetName?.collectAsState()?.value 
-        ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "dynamic" else "default_blue"
-    val useAmoledBlack = settingsViewModel?.useAmoledBlack?.collectAsState()?.value ?: true
-    val isSystemDark = isSystemInDarkTheme()
-    val isCurrentlyDark = when (currentThemeMode) {
-        ThemeMode.SYSTEM -> isSystemDark
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = SpacingTokens.XL, vertical = SpacingTokens.M),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Spacer(modifier = Modifier.height(SpacingTokens.S))
-
-            Text(
-                text = stringResource(R.string.onboarding_look_title),
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(SpacingTokens.XS))
-
-            Text(
-                text = stringResource(R.string.onboarding_look_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(SpacingTokens.L))
-
-            // Interactive Live Theme Preview Card
-            OnboardingLiveThemePreview(
-                isCurrentlyDark = isCurrentlyDark,
-                useAmoledBlack = useAmoledBlack
-            )
-
-            Spacer(modifier = Modifier.height(SpacingTokens.L))
-
-            // Two-layer segmented tonal Look & Feel Tray (Theme Mode + AMOLED + Curated Palettes)
-            val lookTileColor = onboardingInnerTileColor()
-            val lookTileShadow = onboardingInnerTileShadowElevation()
-            val activeThemeLabel = when (currentThemeMode) {
-                ThemeMode.SYSTEM -> stringResource(R.string.onboarding_theme_follow_device)
-                ThemeMode.LIGHT -> stringResource(R.string.theme_mode_light)
-                ThemeMode.DARK -> stringResource(R.string.theme_mode_dark)
-            }
-            val activePaletteName = when {
-                useMaterialYou || colorPresetName == "dynamic" -> stringResource(R.string.material_you)
-                else -> stringResource(ThemePalettes.getById(colorPresetName).nameRes)
-            }
-            val curatedOnboardingPalettes = remember {
-                listOf(
-                    ThemePalettes.SageForest,
-                    ThemePalettes.DefaultPhotonBlue,
-                    ThemePalettes.AquaTurquoise,
-                    ThemePalettes.RoyalAmethyst,
-                    ThemePalettes.DesertPeach,
-                    ThemePalettes.SilverSlate
-                )
-            }
-
-            OnboardingCausticTray(phaseOffset = 2.7f) {
-                    // Segment 0: Theme Mode Selector (System, Light, Dark)
-                    Surface(
-                        shape = onboardingSegmentedTileShape(0, 3),
-                        color = lookTileColor,
-                        shadowElevation = lookTileShadow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.theme_mode),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = activeThemeLabel,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shadowElevation = 0.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val themeOptions = listOf(
-                                        Triple(ThemeMode.SYSTEM, R.drawable.ic_ms_wb_twilight, stringResource(R.string.theme_mode_system)),
-                                        Triple(ThemeMode.LIGHT, R.drawable.ic_ms_light_mode, stringResource(R.string.theme_mode_light)),
-                                        Triple(ThemeMode.DARK, R.drawable.ic_ms_dark_mode, stringResource(R.string.theme_mode_dark))
-                                    )
-                                    themeOptions.forEach { (mode, iconRes, label) ->
-                                        val selected = currentThemeMode == mode
-                                        Surface(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                settingsViewModel?.setThemeMode(mode)
-                                            },
-                                            shape = ShapeFull,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            shadowElevation = 0.dp,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(40.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxSize(),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    imageVector = ImageVector.vectorResource(iconRes),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Text(
-                                                    text = label,
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                                    ),
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Segment 1: Pure AMOLED Black Switch
-                    Surface(
-                        shape = onboardingSegmentedTileShape(1, 3),
-                        color = lookTileColor,
-                        shadowElevation = lookTileShadow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = isCurrentlyDark) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    settingsViewModel?.setUseAmoledBlack(!useAmoledBlack)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_contrast),
-                                contentDescription = null,
-                                tint = if (useAmoledBlack && isCurrentlyDark) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.onboarding_amoled_title),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = if (isCurrentlyDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(
-                                        if (isCurrentlyDark) R.string.onboarding_amoled_sub_dark
-                                        else R.string.onboarding_amoled_sub_light
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(SpacingTokens.S))
-
-                            Switch(
-                                checked = useAmoledBlack,
-                                onCheckedChange = { checked ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    settingsViewModel?.setUseAmoledBlack(checked)
-                                },
-                                enabled = isCurrentlyDark,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
-                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    uncheckedBorderColor = Color.Transparent,
-                                    disabledUncheckedBorderColor = Color.Transparent
-                                )
-                            )
-                        }
-                    }
-
-                    // Segment 2: Curated Color Palette Selector
-                    Surface(
-                        shape = onboardingSegmentedTileShape(2, 3),
-                        color = lookTileColor,
-                        shadowElevation = lookTileShadow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.onboarding_accent_palette),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.primary,
-                                    shadowElevation = 0.dp
-                                ) {
-                                    Text(
-                                        text = activePaletteName,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                // Dynamic Material You Swatch (Android 12+)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    item {
-                                        ColorSwatchItem(
-                                            title = stringResource(R.string.material_you),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            isSelected = useMaterialYou || colorPresetName == "dynamic",
-                                            isDynamic = true,
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                settingsViewModel?.setUseMaterialYou(true)
-                                                settingsViewModel?.setColorPresetName("dynamic")
-                                            }
-                                        )
-                                    }
-                                }
-
-                                // Curated 6 Onboarding Palettes (rest available in Settings)
-                                items(curatedOnboardingPalettes) { palette ->
-                                    FourQuadrantColorSwatch(
-                                        palette = palette,
-                                        isSelected = !useMaterialYou && colorPresetName != "dynamic" && (colorPresetName == palette.id),
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            settingsViewModel?.setUseMaterialYou(false)
-                                            settingsViewModel?.setColorPresetName(palette.id)
-                                        }
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = stringResource(R.string.onboarding_more_palettes_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-            }
-
-            Spacer(modifier = Modifier.height(SpacingTokens.XL))
-        }
-
-        // Bottom Action Dock: Back & Next Buttons
-        OnboardingNavigationDock(
-            onBack = onBack,
-            onNext = onContinue,
-            nextText = stringResource(R.string.onboarding_action_next),
-            nextIconRes = R.drawable.ic_ms_chevron_right
-        )
-    }
-}
-
-/**
- * Step 3: Semantic AI Smart Search Setup with Live Speed & Model Size Metrics.
- */
-@Composable
-private fun SetupAiPage(
-    settingsViewModel: SettingsViewModel?,
-    onBack: () -> Unit,
-    onFinish: () -> Unit
-) {
-    val isModelDownloaded = settingsViewModel?.smartSearchModelDownloaded?.collectAsState()?.value ?: false
-    val modelDownloadWorkInfo = settingsViewModel?.modelDownloadWorkInfo?.collectAsState(initial = null)?.value
-    val isDownloading = modelDownloadWorkInfo?.state == WorkInfo.State.RUNNING
-    val downloadProgress = modelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
-    val bytesDownloaded = modelDownloadWorkInfo?.progress?.getLong("bytesDownloaded", 0L) ?: 0L
-    val totalBytes = modelDownloadWorkInfo?.progress?.getLong("totalBytes", 404_814_260L) ?: 404_814_260L
-    val speedBytesPerSec = modelDownloadWorkInfo?.progress?.getLong("speedBytesPerSec", 0L) ?: 0L
-    val autoIndexEnabled = settingsViewModel?.smartSearchAutoIndex?.collectAsState()?.value ?: true
-    val ocrIndexingEnabled = settingsViewModel?.ocrIndexingEnabled?.collectAsState()?.value ?: true
-    val ocrModelDownloaded = settingsViewModel?.ocrModelDownloaded?.collectAsState()?.value ?: false
-    val ocrModelDownloadWorkInfo = settingsViewModel?.ocrModelDownloadWorkInfo?.collectAsState(initial = null)?.value
-    val isOcrDownloading = ocrModelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
-        ocrModelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
-    val ocrDownloadProgress = ocrModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
-    val ocrBytesDownloaded = ocrModelDownloadWorkInfo?.progress?.getLong("bytesDownloaded", 0L) ?: 0L
-    val ocrTotalBytes = ocrModelDownloadWorkInfo?.progress?.getLong("totalBytes", 21_361_300L) ?: 21_361_300L
-    val ocrSpeedBytesPerSec = ocrModelDownloadWorkInfo?.progress?.getLong("speedBytesPerSec", 0L) ?: 0L
-
-    // Face Recognition & Model Download state
-    val faceRecognitionEnabled = settingsViewModel?.faceRecognitionEnabled?.collectAsState()?.value ?: true
-    val faceModelDownloaded = settingsViewModel?.faceModelDownloaded?.collectAsState()?.value ?: false
-    val faceModelDownloadWorkInfo = settingsViewModel?.faceModelDownloadWorkInfo?.collectAsState(initial = null)?.value
-    val isFaceDownloading = faceModelDownloadWorkInfo?.state == WorkInfo.State.RUNNING
-    val faceDownloadProgress = faceModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
-    val faceBytesDownloaded = faceModelDownloadWorkInfo?.progress?.getLong("bytesDownloaded", 0L) ?: 0L
-    val faceTotalBytes = faceModelDownloadWorkInfo?.progress?.getLong("totalBytes", 13_600_000L) ?: 13_600_000L
-    val faceSpeedBytesPerSec = faceModelDownloadWorkInfo?.progress?.getLong("speedBytesPerSec", 0L) ?: 0L
-    val faceAutoIndex = settingsViewModel?.faceAutoIndex?.collectAsState()?.value ?: true
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = SpacingTokens.XL, vertical = SpacingTokens.M),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = SpacingTokens.S),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Spacer(modifier = Modifier.height(SpacingTokens.S))
-
-            Text(
-                text = stringResource(R.string.smart_search),
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(SpacingTokens.XS))
-
-            Text(
-                text = stringResource(R.string.onboarding_ai_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(SpacingTokens.L))
-
-            SmartSearchLoopPreviewCard()
-
-            Spacer(modifier = Modifier.height(SpacingTokens.M))
-
-            // 1. Text (OCR) Indexing Card (PaddleOCR PP-OCRv5 Mobile ONNX, ~20.4 MB)
-            OnboardingAiModelCard(
-                title = stringResource(R.string.onboarding_ocr_title),
-                subtitle = stringResource(R.string.onboarding_ocr_subtitle),
-                statusText = when {
-                    ocrModelDownloaded -> stringResource(R.string.onboarding_ocr_status)
-                    isOcrDownloading -> "$ocrDownloadProgress%"
-                    else -> stringResource(R.string.onboarding_ocr_status_size)
-                },
-                isStatusActive = ocrModelDownloaded,
-                isDownloading = isOcrDownloading,
-                iconRes = R.drawable.ic_ms_text_fields,
-                iconShape = RoundedCornerShape(14.dp),
-                containerColor = onboardingOuterTrayColor(),
-                accentColor = MaterialTheme.colorScheme.primaryContainer,
-                onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                toggles = listOf(
-                    AiModelToggle(
-                        title = stringResource(R.string.onboarding_ocr_auto_title),
-                        subtitle = stringResource(R.string.onboarding_ocr_auto_sub),
-                        checked = ocrIndexingEnabled,
-                        onCheckedChange = { settingsViewModel?.setOcrIndexingEnabled(it) }
-                    )
-                ),
-                downloadArea = if (ocrIndexingEnabled && !ocrModelDownloaded) {
-                    {
-                        AiModelDownloadArea(
-                            isDownloading = isOcrDownloading,
-                            progress = ocrDownloadProgress,
-                            bytesDownloaded = ocrBytesDownloaded,
-                            totalBytes = ocrTotalBytes,
-                            speedBytesPerSec = ocrSpeedBytesPerSec,
-                            downloadButtonText = stringResource(R.string.onboarding_ocr_download_btn),
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            onAccentColor = MaterialTheme.colorScheme.onPrimary,
-                            onStartDownload = { settingsViewModel?.startOcrModelDownload() },
-                            onCancelDownload = { settingsViewModel?.cancelOcrModelDownload() }
-                        )
-                    }
-                } else null
-            )
-
-            Spacer(modifier = Modifier.height(SpacingTokens.M))
-
-            // 2. Face Recognition & People Grouping Card
-            val faceToggles = buildList {
-                add(
-                    AiModelToggle(
-                        title = stringResource(R.string.onboarding_face_enable_title),
-                        subtitle = stringResource(R.string.onboarding_face_enable_sub),
-                        checked = faceRecognitionEnabled,
-                        onCheckedChange = { settingsViewModel?.setFaceRecognitionEnabled(it) }
-                    )
-                )
-                if (faceRecognitionEnabled) {
-                    add(
-                        AiModelToggle(
-                            title = stringResource(R.string.onboarding_face_auto_title),
-                            subtitle = stringResource(R.string.onboarding_face_auto_sub),
-                            checked = faceAutoIndex,
-                            onCheckedChange = { settingsViewModel?.setFaceAutoIndex(it) }
-                        )
-                    )
-                }
-            }
-            OnboardingAiModelCard(
-                title = stringResource(R.string.onboarding_face_title),
-                subtitle = stringResource(R.string.onboarding_face_subtitle),
-                statusText = when {
-                    faceModelDownloaded -> stringResource(R.string.onboarding_face_status_ready)
-                    isFaceDownloading -> "$faceDownloadProgress%"
-                    else -> stringResource(R.string.onboarding_face_status_size)
-                },
-                isStatusActive = faceModelDownloaded,
-                isDownloading = isFaceDownloading,
-                iconRes = R.drawable.ic_ms_person,
-                iconShape = RoundedCornerShape(14.dp),
-                containerColor = onboardingOuterTrayColor(),
-                accentColor = MaterialTheme.colorScheme.primaryContainer,
-                onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                toggles = faceToggles,
-                downloadArea = if (faceRecognitionEnabled && !faceModelDownloaded) {
-                    {
-                        AiModelDownloadArea(
-                            isDownloading = isFaceDownloading,
-                            progress = faceDownloadProgress,
-                            bytesDownloaded = faceBytesDownloaded,
-                            totalBytes = faceTotalBytes,
-                            speedBytesPerSec = faceSpeedBytesPerSec,
-                            downloadButtonText = stringResource(R.string.onboarding_face_download_btn),
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            onAccentColor = MaterialTheme.colorScheme.onPrimary,
-                            onStartDownload = { settingsViewModel?.startFaceModelDownload() },
-                            onCancelDownload = { settingsViewModel?.cancelFaceModelDownload() }
-                        )
-                    }
-                } else null
-            )
-
-            Spacer(modifier = Modifier.height(SpacingTokens.M))
-
-            // 3. Smart Search (Semantic AI) Card
-            OnboardingAiModelCard(
-                title = stringResource(R.string.onboarding_semantic_title),
-                subtitle = stringResource(R.string.onboarding_semantic_subtitle),
-                statusText = when {
-                    isModelDownloaded -> stringResource(R.string.onboarding_semantic_status_ready)
-                    isDownloading -> "$downloadProgress%"
-                    else -> stringResource(R.string.onboarding_semantic_status_size)
-                },
-                isStatusActive = isModelDownloaded,
-                isDownloading = isDownloading,
-                iconRes = R.drawable.ic_ms_auto_fix_high,
-                iconShape = RoundedCornerShape(14.dp),
-                containerColor = onboardingOuterTrayColor(),
-                accentColor = MaterialTheme.colorScheme.primaryContainer,
-                onAccentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                toggles = listOf(
-                    AiModelToggle(
-                        title = stringResource(R.string.onboarding_semantic_auto_title),
-                        subtitle = stringResource(R.string.onboarding_semantic_auto_sub),
-                        checked = autoIndexEnabled,
-                        onCheckedChange = { settingsViewModel?.setSmartSearchAutoIndex(it) }
-                    )
-                ),
-                downloadArea = if (!isModelDownloaded) {
-                    {
-                        AiModelDownloadArea(
-                            isDownloading = isDownloading,
-                            progress = downloadProgress,
-                            bytesDownloaded = bytesDownloaded,
-                            totalBytes = totalBytes,
-                            speedBytesPerSec = speedBytesPerSec,
-                            downloadButtonText = stringResource(R.string.onboarding_semantic_download_btn),
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            onAccentColor = MaterialTheme.colorScheme.onPrimary,
-                            onStartDownload = { settingsViewModel?.startModelDownload() },
-                            onCancelDownload = { settingsViewModel?.cancelModelDownload() }
-                        )
-                    }
-                } else null
-            )
-
-            Spacer(modifier = Modifier.height(SpacingTokens.S))
-        }
-
-        // Bottom Navigation Dock: Back & Finish Setup / Start Exploring
-        val canExplore = isModelDownloaded || faceModelDownloaded || ocrModelDownloaded
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(SpacingTokens.S),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            OnboardingNavigationDock(
-                onBack = onBack,
-                onNext = onFinish,
-                nextText = stringResource(R.string.onboarding_action_finish),
-                nextIconRes = R.drawable.ic_ms_check
-            )
-
-            if (!canExplore && !isDownloading && !isFaceDownloading && !isOcrDownloading) {
-                Text(
-                    text = stringResource(R.string.onboarding_ai_settings_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(bottom = SpacingTokens.XS)
-                )
-            }
-        }
-    }
-}
-
-/**
- * Auto-looping animated demo card illustrating Photon Gallery's 3 offline AI search modes:
- * People (face grouping), Text inside photos (OCR), and Scenes (semantic search).
- */
-@Composable
-private fun SmartSearchLoopPreviewCard(
-    modifier: Modifier = Modifier
-) {
-    val haptic = LocalHapticFeedback.current
-    val peopleMode = stringResource(R.string.onboarding_preview_mode_people)
-    val peopleQuery = stringResource(R.string.onboarding_preview_query_people)
-    val ocrMode = stringResource(R.string.onboarding_preview_mode_ocr)
-    val ocrQuery = stringResource(R.string.onboarding_preview_query_ocr)
-    val scenesMode = stringResource(R.string.onboarding_preview_mode_scenes)
-    val scenesQuery = stringResource(R.string.onboarding_preview_query_scenes)
-    val modes = remember(peopleMode, peopleQuery, ocrMode, ocrQuery, scenesMode, scenesQuery) {
-        listOf(
-            Triple(peopleMode, peopleQuery, R.drawable.ic_ms_person),
-            Triple(ocrMode, ocrQuery, R.drawable.ic_ms_text_fields),
-            Triple(scenesMode, scenesQuery, R.drawable.ic_ms_search_sparkle)
-        )
-    }
-
-    var activeMode by remember { mutableIntStateOf(0) }
-    var typedLength by remember { mutableIntStateOf(0) }
-    var showResults by remember { mutableStateOf(false) }
-
-    LaunchedEffect(activeMode, modes) {
-        val fullQuery = modes[activeMode].second
-        typedLength = 0
-        showResults = false
-        delay(180)
-        for (i in 1..fullQuery.length) {
-            typedLength = i
-            delay(50)
-        }
-        delay(220)
-        showResults = true
-        delay(2400)
-        showResults = false
-        delay(220)
-        activeMode = (activeMode + 1) % modes.size
-    }
-
-    val currentQuery = modes[activeMode].second.take(typedLength)
-    val currentIcon = modes[activeMode].third
-    val innerTileColor = onboardingInnerTileColor()
-    val innerTileShadow = onboardingInnerTileShadowElevation()
-
-    OnboardingCausticTray(
-        modifier = modifier.fillMaxWidth(),
-        phaseOffset = 3.9f
-    ) {
-        // Segment 0: Mode pills + Animated typing search bar
-            Surface(
-                shape = onboardingSegmentedTileShape(0, 2),
-                color = innerTileColor,
-                shadowElevation = innerTileShadow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                    ) {
-                        modes.forEachIndexed { idx, (label, _, iconRes) ->
-                            val selected = idx == activeMode
-                            Surface(
-                                shape = ShapeFull,
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    activeMode = idx
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(iconRes),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                        ),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Animated typing search bar
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = SpacingTokens.M, vertical = SpacingTokens.S),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(currentIcon),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(IconSizeTokens.S)
-                            )
-                            Text(
-                                text = currentQuery.ifEmpty { stringResource(R.string.onboarding_preview_search_hint) },
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = if (currentQuery.isEmpty()) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Segment 1: Animated visual result cards tailored to the active mode
-            Surface(
-                shape = onboardingSegmentedTileShape(1, 2),
-                color = innerTileColor,
-                shadowElevation = innerTileShadow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(modifier = Modifier.padding(12.dp)) {
-                    AnimatedContent(
-                        targetState = if (showResults) activeMode else -1,
-                        transitionSpec = {
-                            (fadeIn(animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedDecelerateEasing)) +
-                                slideInHorizontally(
-                                    animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedEasing),
-                                    initialOffsetX = { (it * 0.08f).toInt() }
-                                )).togetherWith(
-                                fadeOut(animationSpec = tween(MotionTokens.Durations.Short, easing = MotionTokens.EmphasizedAccelerateEasing))
-                            )
-                        },
-                        label = "SmartSearchLoopResults"
-                    ) { state ->
-                        if (state < 0) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                            ) {
-                                repeat(3) {
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(64.dp)
-                                    ) {}
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                            ) {
-                                repeat(3) { idx ->
-                                    val isHighlight = idx == 0
-                                    val bgColor = if (isHighlight) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainer
-                                    }
-                                    val fgColor = if (isHighlight) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = bgColor,
-                                        contentColor = fgColor,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(64.dp)
-                                    ) {
-                                        when (state) {
-                                            0 -> {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.fillMaxSize()
-                                                ) {
-                                                    Surface(
-                                                        shape = CircleShape,
-                                                        color = fgColor.copy(alpha = 0.14f),
-                                                        modifier = Modifier.size(34.dp)
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Icon(
-                                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                                                contentDescription = null,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            1 -> {
-                                                Column(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .padding(10.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth(0.75f)
-                                                            .height(5.dp)
-                                                            .clip(ShapeFull)
-                                                            .background(fgColor.copy(alpha = 0.22f))
-                                                    )
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth(if (isHighlight) 0.9f else 0.7f)
-                                                            .height(7.dp)
-                                                            .clip(ShapeFull)
-                                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isHighlight) 0.85f else 0.55f))
-                                                    )
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth(0.55f)
-                                                            .height(5.dp)
-                                                            .clip(ShapeFull)
-                                                            .background(fgColor.copy(alpha = 0.22f))
-                                                    )
-                                                }
-                                            }
-                                            else -> {
-                                                val sceneIcon = when (idx) {
-                                                    0 -> R.drawable.ic_ms_wb_twilight
-                                                    1 -> R.drawable.ic_ms_photo_camera
-                                                    else -> R.drawable.ic_ms_image
-                                                }
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.fillMaxSize()
-                                                ) {
-                                                    Icon(
-                                                        imageVector = ImageVector.vectorResource(sceneIcon),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-    }
-}
-
-/**
- * Interactive Live Theme Preview Card.
- * Displays a realistic miniature gallery viewport that reactively updates
- * when theme mode, AMOLED black, and accent color palettes change.
- */
-@Composable
-private fun OnboardingLiveThemePreview(
-    isCurrentlyDark: Boolean,
-    useAmoledBlack: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val haptic = LocalHapticFeedback.current
-    var selectedPhotoIndex by remember { mutableIntStateOf(0) }
-
-    val frameColor = onboardingInnerTileColor()
-    val frameShadow = onboardingInnerTileShadowElevation()
-    val canvasColor = if (useAmoledBlack && isCurrentlyDark) {
-        Color.Black
-    } else if (isCurrentlyDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
-    }
-
-    val animatedCanvasColor by animateColorAsState(
-        targetValue = canvasColor,
-        animationSpec = MotionTokens.defaultEffectsSpec(),
-        label = "LivePreviewCanvasBg"
-    )
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = frameColor,
-        shadowElevation = frameShadow,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = animatedCanvasColor,
-            shadowElevation = 0.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Compact Top Bar ("Photos · Today" + "1 selected")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Text(
-                            text = stringResource(R.string.nav_photos),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.today),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        shadowElevation = 0.dp
-                    ) {
-                        Text(
-                            text = stringResource(R.string.onboarding_preview_selected, 1),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                // 3 Curated Editorial Gouache Illustration Cells (1.25f / 1f / 1f)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val previewTiles = remember {
-                        listOf(
-                            Triple(0, R.drawable.onboarding_preview_person, 1.25f),
-                            Triple(1, R.drawable.onboarding_preview_coast, 1.0f),
-                            Triple(2, R.drawable.onboarding_preview_botanical, 1.0f)
-                        )
-                    }
-
-                    previewTiles.forEach { (idx, drawableRes, weightVal) ->
-                        val isSelected = selectedPhotoIndex == idx
-                        Box(
-                            modifier = Modifier
-                                .weight(weightVal)
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(12.dp))
-                                .then(
-                                    if (isSelected) {
-                                        Modifier
-                                            .background(MaterialTheme.colorScheme.primary)
-                                            .padding(2.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    selectedPhotoIndex = idx
-                                }
-                        ) {
-                            Image(
-                                painter = painterResource(id = drawableRes),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                alignment = if (idx == 0) Alignment.TopCenter else Alignment.Center,
-                                modifier = Modifier.fillMaxSize()
-                            )
-
-                            when (idx) {
-                                0 -> {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = Color.Black.copy(alpha = 0.48f),
-                                        shadowElevation = 0.dp,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(5.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.onboarding_preview_raw),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 8.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontWeight = FontWeight.SemiBold
-                                            ),
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                                1 -> {
-                                    Surface(
-                                        shape = ShapeFull,
-                                        color = Color.Black.copy(alpha = 0.56f),
-                                        shadowElevation = 0.dp,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(5.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(10.dp)
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.onboarding_preview_duration),
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 8.sp,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontWeight = FontWeight.SemiBold
-                                                ),
-                                                color = Color.White
-                                            )
-                                        }
-                                    }
-                                }
-                                2 -> {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                                        shadowElevation = 0.dp,
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(5.dp)
-                                            .size(18.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_favorite_filled),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(10.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (isSelected) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    shadowElevation = 1.dp,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(5.dp)
-                                        .size(18.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Color Swatch Item on Step 1 (Look & Feel).
- */
-@Composable
-private fun ColorSwatchItem(
-    title: String,
-    color: Color,
-    isSelected: Boolean,
-    isDynamic: Boolean,
-    onClick: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(78.dp)
-            .padding(vertical = SpacingTokens.XS)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(56.dp)
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                }
-        ) {
-            if (isSelected) {
-                Surface(
-                    modifier = Modifier.size(56.dp),
-                    shape = ShapeMedium,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shadowElevation = 0.dp
-                ) {}
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(if (isSelected) 46.dp else 48.dp)
-                    .clip(ShapeMedium)
-                    .background(color)
-            ) {
-                if (isDynamic) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_palette),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(IconSizeTokens.M)
-                    )
-                } else if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .background(MaterialTheme.colorScheme.surface, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(IconSizeTokens.S)
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(SpacingTokens.XS))
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 10.5.sp,
-                letterSpacing = (-0.2).sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-            ),
-            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-/**
- * Individual Elevated Granular Permission Card.
- */
-@Composable
-private fun PermissionBlockCard(
-    title: String,
-    subtitle: String,
-    isGranted: Boolean,
-    icon: ImageVector,
-    iconShape: Shape,
-    containerColor: Color,
-    contentColor: Color,
-    cardShape: Shape = ShapeLarge,
-    onClick: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val badgeColor = if (isGranted) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val badgeContentColor = if (isGranted) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    val cardColor by animateColorAsState(
-        targetValue = containerColor,
-        animationSpec = MotionTokens.fastEffectsSpec(),
-        label = "PermissionCardColor"
-    )
-
-    Surface(
-        shape = cardShape,
-        color = cardColor,
-        shadowElevation = onboardingInnerTileShadowElevation(),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = !isGranted) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = iconShape,
-                color = badgeColor,
-                contentColor = badgeContentColor,
-                modifier = Modifier.size(42.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(IconSizeTokens.L)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        letterSpacing = (-0.2).sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            if (isGranted) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.onboarding_perm_allowed),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
-                } else {
-                FilledTonalButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onClick()
-                    },
-                    shape = ShapeFull,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier.height(36.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.onboarding_perm_allow),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                    )
-                }
-            }
-        }
-    }
-}
-
-private data class AiModelToggle(
-    val title: String,
-    val subtitle: String,
-    val checked: Boolean,
-    val onCheckedChange: (Boolean) -> Unit
-)
-
-/**
- * Clean, minimal M3 Expressive AI model card for Step 3 onboarding.
- * Replaces multi-layered boxes with one header row and one unified tonal control surface.
- */
-@Composable
-private fun OnboardingAiModelCard(
-    title: String,
-    subtitle: String,
-    statusText: String,
-    isStatusActive: Boolean,
-    isDownloading: Boolean,
-    @DrawableRes iconRes: Int,
-    iconShape: Shape,
-    containerColor: Color,
-    accentColor: Color,
-    onAccentColor: Color,
-    toggles: List<AiModelToggle>,
-    downloadArea: (@Composable () -> Unit)? = null
-) {
-    val haptic = LocalHapticFeedback.current
-    val innerTileColor = onboardingInnerTileColor()
-    val innerTileShadow = onboardingInnerTileShadowElevation()
-    val totalSegments = 1 + toggles.size + (if (downloadArea != null) 1 else 0)
-
-    OnboardingCausticTray(
-        trayColor = containerColor,
-        phaseOffset = title.length * 0.43f
-    ) {
-            // Segment 0: Header (Icon + Title/Subtitle + Status Pill)
-            Surface(
-                shape = onboardingSegmentedTileShape(0, totalSegments),
-                color = innerTileColor,
-                shadowElevation = innerTileShadow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = iconShape,
-                        color = accentColor,
-                        contentColor = onAccentColor,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(iconRes),
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Surface(
-                        color = when {
-                            isStatusActive -> accentColor
-                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        contentColor = when {
-                            isStatusActive -> onAccentColor
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        shape = ShapeFull
-                    ) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
-
-            // Segments 1..N: Individual toggle tiles
-            toggles.forEachIndexed { idx, toggle ->
-                Surface(
-                    shape = onboardingSegmentedTileShape(1 + idx, totalSegments),
-                    color = innerTileColor,
-                    shadowElevation = innerTileShadow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                toggle.onCheckedChange(!toggle.checked)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = toggle.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = toggle.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Switch(
-                            checked = toggle.checked,
-                            onCheckedChange = { checked ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                toggle.onCheckedChange(checked)
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                uncheckedBorderColor = Color.Transparent
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Optional bottom download segment
-            if (downloadArea != null) {
-                Surface(
-                    shape = onboardingSegmentedTileShape(totalSegments - 1, totalSegments),
-                    color = innerTileColor,
-                    shadowElevation = innerTileShadow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp)
-                    ) {
-                        downloadArea()
-                    }
-                }
-            }
-    }
-}
-
-@Composable
-private fun AiModelDownloadArea(
-    isDownloading: Boolean,
-    progress: Int,
-    bytesDownloaded: Long,
-    totalBytes: Long,
-    speedBytesPerSec: Long,
-    downloadButtonText: String,
-    accentColor: Color,
-    onAccentColor: Color,
-    onStartDownload: () -> Unit,
-    onCancelDownload: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-
-    if (isDownloading) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_download_progress, progress),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = accentColor
-                )
-                Text(
-                    text = if (bytesDownloaded > 0L) "${formatBytes(bytesDownloaded)} / ${formatBytes(totalBytes)}" else formatBytes(totalBytes),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            LinearWavyProgressIndicator(
-                progress = { progress / 100f },
-                wavelength = WavyProgressTokens.LinearWavelength,
-                waveSpeed = WavyProgressTokens.CalmWaveSpeed,
-                color = accentColor,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_bolt),
-                        contentDescription = stringResource(R.string.onboarding_speed_cd),
-                        tint = accentColor,
-                        modifier = Modifier.size(IconSizeTokens.S)
-                    )
-                    val speedText = formatSpeed(
-                        speedBytesPerSec,
-                        stringResource(R.string.onboarding_speed_calculating)
-                    )
-                    Text(
-                        text = stringResource(R.string.onboarding_download_speed, speedText),
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                TextButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onCancelDownload()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        }
-    } else {
-        Button(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onStartDownload()
-            },
-            shape = ShapeFull,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = accentColor,
-                contentColor = onAccentColor
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .pressScale()
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_download),
-                    contentDescription = null,
-                    modifier = Modifier.size(IconSizeTokens.S)
-                )
-                Text(
-                    text = downloadButtonText,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            }
-        }
     }
 }

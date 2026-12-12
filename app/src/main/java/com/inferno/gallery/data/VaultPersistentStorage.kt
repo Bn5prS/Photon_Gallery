@@ -4,13 +4,11 @@ import android.content.Context
 import android.os.Environment
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import java.util.Base64
 import com.inferno.gallery.data.db.VaultMediaEntity
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -18,6 +16,8 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Manages persistent Private Space storage on shared external storage (`/storage/emulated/0/.PhotonPrivateSpace`)
@@ -77,7 +77,7 @@ object VaultPersistentStorage {
             if (!nomedia.exists()) {
                 try {
                     nomedia.createNewFile()
-                } catch (_: Exception) {}
+                } catch (e: Exception) { android.util.Log.w("VaultPersistentStorage", "Non-fatal failure", e) }
             }
             dir
         } catch (_: Throwable) {
@@ -243,7 +243,7 @@ object VaultPersistentStorage {
                 record.recoveryWrappedDek?.let { put("recoveryWrappedDek", it.toJson()) }
             }
             file.writeText(obj.toString(), Charsets.UTF_8)
-        } catch (_: Throwable) {}
+        } catch (e: Throwable) { android.util.Log.w("VaultPersistentStorage", "Non-fatal failure", e) }
     }
 
     fun saveEncryptedManifest(items: List<VaultMediaEntity>, dek: SecretKey) {
@@ -251,21 +251,23 @@ object VaultPersistentStorage {
             val dir = getPersistentVaultDir() ?: return
             val array = JSONArray()
             for (item in items) {
-                array.put(JSONObject().apply {
-                    put("originalUri", item.originalUri)
-                    put("originalPath", item.originalPath)
-                    put("originalBucket", item.originalBucket)
-                    put("originalRelativePath", item.originalRelativePath)
-                    put("fileName", item.fileName)
-                    put("vaultFileName", item.vaultFileName)
-                    put("mimeType", item.mimeType ?: JSONObject.NULL)
-                    put("isVideo", item.isVideo)
-                    put("durationMs", item.durationMs ?: JSONObject.NULL)
-                    put("size", item.size)
-                    put("dateAdded", item.dateAdded)
-                    put("dateModified", item.dateModified)
-                    put("dateHidden", item.dateHidden)
-                })
+                array.put(
+                    JSONObject().apply {
+                        put("originalUri", item.originalUri)
+                        put("originalPath", item.originalPath)
+                        put("originalBucket", item.originalBucket)
+                        put("originalRelativePath", item.originalRelativePath)
+                        put("fileName", item.fileName)
+                        put("vaultFileName", item.vaultFileName)
+                        put("mimeType", item.mimeType ?: JSONObject.NULL)
+                        put("isVideo", item.isVideo)
+                        put("durationMs", item.durationMs ?: JSONObject.NULL)
+                        put("size", item.size)
+                        put("dateAdded", item.dateAdded)
+                        put("dateModified", item.dateModified)
+                        put("dateHidden", item.dateHidden)
+                    }
+                )
             }
             val plain = array.toString().toByteArray(Charsets.UTF_8)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -279,7 +281,7 @@ object VaultPersistentStorage {
                 out.write(iv)
                 out.write(encrypted)
             }
-        } catch (_: Throwable) {}
+        } catch (e: Throwable) { android.util.Log.w("VaultPersistentStorage", "Non-fatal failure", e) }
     }
 
     fun loadEncryptedManifest(dek: SecretKey): List<VaultMediaEntity> {

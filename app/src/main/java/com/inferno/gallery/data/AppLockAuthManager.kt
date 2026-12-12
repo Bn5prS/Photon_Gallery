@@ -1,13 +1,9 @@
 package com.inferno.gallery.data
 
 import android.content.Context
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import java.security.SecureRandom
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
+import com.inferno.gallery.data.auth.BiometricAuth
+import com.inferno.gallery.data.auth.PinSecurity
 
 /**
  * Manages the custom 4-digit PIN and strong biometric authentication for App Lock.
@@ -21,23 +17,6 @@ class AppLockAuthManager {
         private const val KEY_PIN_SALT = "app_lock_pin_salt"
         private const val KEY_FAILED_ATTEMPTS = "app_lock_failed_attempts"
         private const val KEY_LOCKOUT_UNTIL_MS = "app_lock_lockout_until_ms"
-        private const val MAX_ATTEMPTS = 5
-        private const val LOCKOUT_DURATION_MS = 30_000L
-        private const val PBKDF2_ITERATIONS = 10_000
-    }
-
-    private fun hashPinPbkdf2(pin: String, saltHex: String): String {
-        val salt = saltHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val bytes = factory.generateSecret(spec).encoded
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
-
-    private fun generateSaltHex(): String {
-        val salt = ByteArray(16)
-        SecureRandom().nextBytes(salt)
-        return salt.joinToString("") { "%02x".format(it) }
     }
 
     fun isPinConfigured(context: Context): Boolean {
@@ -47,8 +26,8 @@ class AppLockAuthManager {
 
     fun savePin(context: Context, pin: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val saltHex = generateSaltHex()
-        val hash = hashPinPbkdf2(pin, saltHex)
+        val saltHex = PinSecurity.generateSaltHex()
+        val hash = PinSecurity.hashPin(pin, saltHex)
         prefs.edit()
             .putString(KEY_PIN_SALT, saltHex)
             .putString(KEY_PIN_HASH, hash)
@@ -59,9 +38,7 @@ class AppLockAuthManager {
 
     fun getRemainingLockoutSeconds(context: Context): Int {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val until = prefs.getLong(KEY_LOCKOUT_UNTIL_MS, 0L)
-        val remainingMs = until - System.currentTimeMillis()
-        return if (remainingMs > 0L) ((remainingMs + 999L) / 1000L).toInt() else 0
+        return PinSecurity.remainingLockoutSeconds(prefs, KEY_LOCKOUT_UNTIL_MS)
     }
 
     fun verifyPin(context: Context, pin: String): Boolean {
@@ -69,23 +46,8 @@ class AppLockAuthManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val storedHash = prefs.getString(KEY_PIN_HASH, null) ?: return false
         val saltHex = prefs.getString(KEY_PIN_SALT, null) ?: return false
-
-        val matched = hashPinPbkdf2(pin, saltHex) == storedHash
-        if (matched) {
-            prefs.edit()
-                .remove(KEY_FAILED_ATTEMPTS)
-                .remove(KEY_LOCKOUT_UNTIL_MS)
-                .apply()
-        } else {
-            val attempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0) + 1
-            val editor = prefs.edit().putInt(KEY_FAILED_ATTEMPTS, attempts)
-            if (attempts >= MAX_ATTEMPTS) {
-                editor.putLong(KEY_LOCKOUT_UNTIL_MS, System.currentTimeMillis() + LOCKOUT_DURATION_MS)
-                editor.putInt(KEY_FAILED_ATTEMPTS, 0)
-            }
-            editor.apply()
-        }
-        return matched
+        val matched = PinSecurity.hashPin(pin, saltHex) == storedHash
+        return PinSecurity.recordAttempt(prefs, matched, KEY_FAILED_ATTEMPTS, KEY_LOCKOUT_UNTIL_MS)
     }
 
     fun resetPin(context: Context) {
@@ -98,11 +60,8 @@ class AppLockAuthManager {
             .apply()
     }
 
-    fun canAuthenticateWithBiometrics(context: Context): Boolean {
-        val biometricManager = BiometricManager.from(context)
-        return biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
-            BiometricManager.BIOMETRIC_SUCCESS
-    }
+    fun canAuthenticateWithBiometrics(context: Context): Boolean =
+        BiometricAuth.canAuthenticateStrong(context)
 
     /**
      * Triggers strong biometric authentication. Strictly uses BIOMETRIC_STRONG so the
@@ -121,37 +80,15 @@ class AppLockAuthManager {
             onNegativeButton()
             return
         }
-
-        val executor = ContextCompat.getMainExecutor(activity)
-        val biometricPrompt = BiometricPrompt(
-            activity,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onSuccess()
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
-                        onNegativeButton()
-                    } else if (errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
-                        onFailure(errString.toString())
-                    }
-                }
-
-                override fun onAuthenticationFailed() {
-                    // Prompt stays open for retry
-                }
-            }
+        BiometricAuth.authenticate(
+            activity = activity,
+            title = title,
+            subtitle = subtitle,
+            negativeButtonText = negativeButtonText,
+            allowDeviceCredential = false,
+            onSuccess = onSuccess,
+            onNegativeButton = onNegativeButton,
+            onFailure = onFailure
         )
-
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(title)
-            .setSubtitle(subtitle)
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-            .setNegativeButtonText(negativeButtonText)
-            .build()
-
-        biometricPrompt.authenticate(promptInfo)
     }
 }

@@ -8,14 +8,15 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.Immutable
 import com.inferno.gallery.ui.GalleryItem
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class MotionPhotoInfo(
@@ -75,9 +76,9 @@ object MotionPhotoHelper {
 
         // 2. Fast JPEG header probe (only reads first 8KB)
         val isJpg = item.name.endsWith(".jpg", ignoreCase = true) ||
-                item.name.endsWith(".jpeg", ignoreCase = true) ||
-                item.path.endsWith(".jpg", ignoreCase = true) ||
-                item.path.endsWith(".jpeg", ignoreCase = true)
+            item.name.endsWith(".jpeg", ignoreCase = true) ||
+            item.path.endsWith(".jpg", ignoreCase = true) ||
+            item.path.endsWith(".jpeg", ignoreCase = true)
 
         if (!isJpg) {
             fastCheckCache[item.id] = false
@@ -107,7 +108,7 @@ object MotionPhotoHelper {
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("MotionPhotoHelper", "Non-fatal failure", e) }
 
         fastCheckCache[item.id] = false
         return false
@@ -272,9 +273,9 @@ object MotionPhotoHelper {
                     if (markerIndex >= 4) {
                         val lengthOffset = markerIndex - 4
                         val videoLength = ((tailBytes[lengthOffset].toLong() and 0xFF) shl 24) or
-                                ((tailBytes[lengthOffset + 1].toLong() and 0xFF) shl 16) or
-                                ((tailBytes[lengthOffset + 2].toLong() and 0xFF) shl 8) or
-                                (tailBytes[lengthOffset + 3].toLong() and 0xFF)
+                            ((tailBytes[lengthOffset + 1].toLong() and 0xFF) shl 16) or
+                            ((tailBytes[lengthOffset + 2].toLong() and 0xFF) shl 8) or
+                            (tailBytes[lengthOffset + 3].toLong() and 0xFF)
 
                         if (videoLength in 1000 until totalSize) {
                             val videoOffset = totalSize - videoLength
@@ -322,7 +323,7 @@ object MotionPhotoHelper {
                     chunkEnd = chunkStart
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("MotionPhotoHelper", "Non-fatal failure", e) }
         return null
     }
 
@@ -342,8 +343,8 @@ object MotionPhotoHelper {
     }
 
     private fun copyChannelRange(
-        src: java.nio.channels.FileChannel,
-        dst: java.nio.channels.FileChannel,
+        src: FileChannel,
+        dst: FileChannel,
         offset: Long,
         count: Long
     ): Long {

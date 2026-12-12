@@ -1,30 +1,64 @@
-@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@file:OptIn(ExperimentalCoroutinesApi::class)
 
 package com.inferno.gallery.ui
 
 import android.app.Application
 import android.net.Uri
-import java.io.File
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.inferno.gallery.R
-import com.inferno.gallery.data.db.DatabaseProvider
-import com.inferno.gallery.data.db.MediaEntity
-import com.inferno.gallery.data.db.MediaFaceQuality
-import com.inferno.gallery.data.LocalMediaRepository
-import com.inferno.gallery.data.SettingsRepository
-import com.inferno.gallery.data.DockStyle
-import com.inferno.gallery.data.DockPosition
-import com.inferno.gallery.data.FavoritesManager
-import com.inferno.gallery.data.VaultAuthManager
-import com.inferno.gallery.data.BucketNames
-import com.inferno.gallery.data.AlbumLayoutMode
-import com.inferno.gallery.data.MediaQueryBuilder
-import com.inferno.gallery.data.db.PersonEntity
 import android.util.Log
-
-import kotlinx.coroutines.CancellationException
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.viewModelScope
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import androidx.paging.filter
+import androidx.paging.insertSeparators
+import androidx.paging.map
+import androidx.sqlite.db.SimpleSQLiteQuery
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.inferno.gallery.R
+import com.inferno.gallery.data.BucketNames
+import com.inferno.gallery.data.ExcludedFolderMatcher
+import com.inferno.gallery.data.FolderTreeNode
+import com.inferno.gallery.data.IndexingProgressManager
+import com.inferno.gallery.data.MediaQueryBuilder
+import com.inferno.gallery.data.MediaUriUtils
+import com.inferno.gallery.data.NativeTimelineItem
+import com.inferno.gallery.data.PhotoQualityCache
+import com.inferno.gallery.data.PhotoStackIndex
+import com.inferno.gallery.data.SearchFilterState
+import com.inferno.gallery.data.SimilarCandidate
+import com.inferno.gallery.data.SimilarPhotoAnalyzer
+import com.inferno.gallery.data.SimilarPhotoClusterer
+import com.inferno.gallery.data.ai.AiIndexingFeature
+import com.inferno.gallery.data.ai.AiIndexingSupport
+import com.inferno.gallery.data.ai.SmartSearchEngine
+import com.inferno.gallery.data.albumCustomCoversFlow
+import com.inferno.gallery.data.albumCustomShapesFlow
+import com.inferno.gallery.data.db.CoreMediaEntity
+import com.inferno.gallery.data.db.CoreMediaProjection
+import com.inferno.gallery.data.db.MediaFaceQuality
+import com.inferno.gallery.data.db.PersonEntity
+import com.inferno.gallery.data.recentSearchesFlow
+import com.inferno.gallery.data.removeAlbumCustomCover
+import com.inferno.gallery.ui.editor.engine.ImageExportWorker
+import com.inferno.gallery.ui.editor.model.CropState
+import com.inferno.gallery.ui.editor.model.TuneValues
+import com.inferno.gallery.ui.utils.ImageCacheEvictor
+import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -33,43 +67,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.collectLatest
-import androidx.paging.PagingData
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
-import androidx.paging.cachedIn
-import androidx.paging.map
-import androidx.paging.filter
-import androidx.paging.insertSeparators
-import androidx.work.WorkManager
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import com.inferno.gallery.workers.OcrIndexWorker
-import com.inferno.gallery.workers.ReverseGeocodeWorker
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.sqrt
-
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 
 @Immutable
 data class GalleryItem(
@@ -204,407 +209,8 @@ sealed class DuplicateScanState {
     data object Done : DuplicateScanState()
 }
 
-class GalleryViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val repository = LocalMediaRepository(application.contentResolver, application.packageName)
-    val settingsRepository = SettingsRepository.getInstance(application)
-    private val favoritesManager = FavoritesManager(application)
-    val favoriteIds: StateFlow<Set<String>> = favoritesManager.favoritesFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptySet()
-    )
-    private val database = DatabaseProvider.getDatabase(application)
-    val faceQualityByMediaId: StateFlow<Map<String, Float>> = database.faceDao()
-        .observeMediaFaceQualities()
-        .map(::mapMediaFaceQualities)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyMap()
-        )
-    
-
-    // UI State for Place Clusters
-    private val _placesClusters = MutableStateFlow<List<com.inferno.gallery.data.db.BucketInfo>>(emptyList())
-    val placesClusters: StateFlow<List<com.inferno.gallery.data.db.BucketInfo>> = _placesClusters.asStateFlow()
-
-    // Map of mediaId → placeName from geocoded_locations cache (used by PhotoMapScreen)
-    val placeNameByMediaId: StateFlow<Map<Long, String>> = database.placesDao()
-        .observeAllGeocodedLocations()
-        .map { locations -> locations.associate { it.mediaId to it.placeName } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
-
-    // ── Duplicate & Similar Photo Scan State ──
-    private val _duplicateScanState = MutableStateFlow<DuplicateScanState>(DuplicateScanState.Idle)
-    val duplicateScanState: StateFlow<DuplicateScanState> = _duplicateScanState.asStateFlow()
-    private val _qualityCacheTick = MutableStateFlow(0)
-
-    // ── Toast Event Channel ──
-    private val _toastEvent = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
-    val toastEvent = _toastEvent.receiveAsFlow()
-
-    private fun showToast(message: String) {
-        _toastEvent.trySend(message)
-    }
-
-    /** True while the initial fast sync is running — used to show loading UI on first launch. */
-    private val _isInitialSyncRunning = MutableStateFlow(false)
-    val isInitialSyncRunning: StateFlow<Boolean> = _isInitialSyncRunning.asStateFlow()
-
-    private val _isRefreshing = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
-
-    private val _isTopBarCollapsed = MutableStateFlow(false)
-    val isTopBarCollapsed: StateFlow<Boolean> = _isTopBarCollapsed.asStateFlow()
-
-    fun setTopBarCollapsed(collapsed: Boolean) {
-        if (_isTopBarCollapsed.value != collapsed) {
-            _isTopBarCollapsed.value = collapsed
-        }
-    }
-
-    // ── Trash & Delete In-Session State ──
-    var sessionSkipDeleteConfirmation by mutableStateOf(false)
-        private set
-
-    var sessionSkipRecycleBin by mutableStateOf(false)
-        private set
-
-    fun setTrashSessionOptions(skipConfirm: Boolean, skipRecycleBin: Boolean) {
-        sessionSkipDeleteConfirmation = skipConfirm
-        sessionSkipRecycleBin = skipRecycleBin
-    }
-
-    // ── On This Day Memories State ──
-    private val _onThisDayMemories = MutableStateFlow<List<com.inferno.gallery.data.MemoryDayGroup>>(emptyList())
-    val onThisDayMemories: StateFlow<List<com.inferno.gallery.data.MemoryDayGroup>> = _onThisDayMemories.asStateFlow()
-
-    private val _isMemoriesDismissed = MutableStateFlow(false)
-    val isMemoriesDismissed: StateFlow<Boolean> = _isMemoriesDismissed.asStateFlow()
-
-    val showMemoriesSetting: StateFlow<Boolean> = settingsRepository.showMemoriesFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = false
-    )
-
-    val memoriesCarouselStyle: StateFlow<com.inferno.gallery.data.MemoriesCarouselStyle> = settingsRepository.memoriesCarouselStyleFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.data.MemoriesCarouselStyle.SPOTLIGHT
-    )
-
-    val pinnedAlbumsStyle: StateFlow<com.inferno.gallery.data.PinnedAlbumsStyle> = settingsRepository.pinnedAlbumsStyleFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.data.PinnedAlbumsStyle.DEFAULT
-    )
-
-    fun dismissMemories() {
-        _isMemoriesDismissed.value = true
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.updateMemoriesDismissed(true)
-        }
-    }
-
-    fun uncollapseMemories() {
-        _isMemoriesDismissed.value = false
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.updateMemoriesDismissed(false)
-        }
-    }
-
-    fun refreshMemories() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val excluded = settingsRepository.excludedFoldersFlow.first() + settingsRepository.memoriesExcludedFoldersFlow.first()
-                val excludedPaths = settingsRepository.excludedPathRulesFlow.first()
-                val favs = favoritesManager.favoritesFlow.first()
-                val groups = com.inferno.gallery.data.MemoriesManager.loadOnThisDayMemories(
-                    mediaDao = database.mediaDao(),
-                    excludedFolders = excluded,
-                    favoriteIds = favs,
-                    excludedPaths = excludedPaths
-                )
-                _onThisDayMemories.value = groups
-            } catch (e: Exception) {
-                Log.e("GalleryViewModel", "Failed to load On This Day memories", e)
-            }
-        }
-    }
-
-    fun refreshMedia(onComplete: (() -> Unit)? = null) {
-        if (_isRefreshing.value) return
-        viewModelScope.launch {
-            _isRefreshing.value = true
-            val startedAt = android.os.SystemClock.elapsedRealtime()
-            try {
-                withContext(Dispatchers.IO) {
-                    val engine = com.inferno.gallery.data.MediaSyncEngine.getInstance(getApplication())
-                    engine.sync(forceFullSync = true)
-                    if (settingsRepository.photoStacksEnabledFlow.first()) {
-                        photoStackBurstHashStarted.set(false)
-                        recomputePhotoStacks(
-                            manualPicks = settingsRepository.photoStackBestOverridesFlow.first(),
-                            unstackedIds = settingsRepository.photoStackUnstackedIdsFlow.first(),
-                            manualGroups = settingsRepository.photoStackManualGroupsFlow.first(),
-                            allowLazyHash = true
-                        )
-                    }
-                }
-                refreshMemories()
-                refreshEmptyAlbums()
-                nativeTimelineRepository.refresh()
-            } catch (e: Exception) {
-                Log.e("GalleryViewModel", "Refresh failed", e)
-            } finally {
-                val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
-                val minIndicatorMs = 520L
-                if (elapsed < minIndicatorMs) {
-                    kotlinx.coroutines.delay(minIndicatorMs - elapsed)
-                }
-                _isRefreshing.value = false
-                onComplete?.invoke()
-            }
-        }
-    }
-
-    // ── Albums Section Expansion Persistence ──
-    val albumsExpandedPinned: StateFlow<Boolean> = settingsRepository.albumsExpandedPinnedFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = true
-    )
-    val albumsExpandedMore: StateFlow<Boolean> = settingsRepository.albumsExpandedMoreFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = true
-    )
-    val albumsExpandedPeople: StateFlow<Boolean> = settingsRepository.albumsExpandedPeopleFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = true
-    )
-    val albumsExpandedPlaces: StateFlow<Boolean> = settingsRepository.albumsExpandedPlacesFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = true
-    )
-    val albumsExpandedMediaTypes: StateFlow<Boolean> = settingsRepository.albumsExpandedMediaTypesFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = true
-    )
-
-    val viewerToolbarActions: StateFlow<List<String>> = settingsRepository.viewerToolbarActionsFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = com.inferno.gallery.ui.model.ViewerToolbarAction.DEFAULTS
-    )
-
-    val selectionDockActions: StateFlow<List<String>> = settingsRepository.selectionDockActionsFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = com.inferno.gallery.ui.model.SelectionDockAction.DEFAULTS
-    )
-    val albumsExpandedDocuments: StateFlow<Boolean> = settingsRepository.albumsExpandedDocumentsFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = true
-    )
-    val albumsExpandedUtilities: StateFlow<Boolean> = settingsRepository.albumsExpandedUtilitiesFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = true
-    )
-
-    fun toggleAlbumsExpandedPeople() {
-        viewModelScope.launch {
-            settingsRepository.updateAlbumsExpandedPeople(!albumsExpandedPeople.value)
-        }
-    }
-
-    fun toggleAlbumsExpandedPlaces() {
-        viewModelScope.launch {
-            settingsRepository.updateAlbumsExpandedPlaces(!albumsExpandedPlaces.value)
-        }
-    }
-
-    fun toggleAlbumsExpandedMediaTypes() {
-        viewModelScope.launch {
-            settingsRepository.updateAlbumsExpandedMediaTypes(!albumsExpandedMediaTypes.value)
-        }
-    }
-
-    fun toggleAlbumsExpandedDocuments() {
-        viewModelScope.launch {
-            settingsRepository.updateAlbumsExpandedDocuments(!albumsExpandedDocuments.value)
-        }
-    }
-
-    fun toggleAlbumsExpandedUtilities() {
-        viewModelScope.launch {
-            settingsRepository.updateAlbumsExpandedUtilities(!albumsExpandedUtilities.value)
-        }
-    }
-
-    val isSearchAiBannerDismissed: StateFlow<Boolean> =
-        settingsRepository.searchAiBannerDismissedFlow.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = true
-        )
-
-    fun dismissSearchAiBanner() {
-        viewModelScope.launch {
-            settingsRepository.dismissTip(SettingsRepository.TIP_SEARCH_OFFLINE_AI)
-        }
-    }
-
-    // Only one start-up sync at a time. Several onResume calls on first open used to start
-    // up to five full MediaStore reads in parallel.
-    // Declared before init {} because init calls runFastInitialSync().
-    private val initialSyncInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
-
-    private val mediaStoreChangeChannel = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
-    private val observerThread = android.os.HandlerThread("MediaStoreObserver").apply { start() }
-    private val observerHandler = android.os.Handler(observerThread.looper)
-
-    private val mediaStoreObserver = object : android.database.ContentObserver(observerHandler) {
-        override fun onChange(selfChange: Boolean) {
-            mediaStoreChangeChannel.trySend(Unit)
-        }
-    }
-
-    init {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                database.mediaDao().normalizeExternalPrimaryUris()
-            } catch (_: Exception) {}
-        }
-
-        // Ensure default filter is 0 (All Photos)
-        viewModelScope.launch {
-            settingsRepository.updateSelectedFilterIndex(0)
-        }
-
-        // Collect place clusters (excluding vault media and user-excluded folders & paths)
-        viewModelScope.launch(Dispatchers.IO) {
-            combine(
-                settingsRepository.excludedFoldersFlow,
-                settingsRepository.excludedPathRulesFlow
-            ) { excluded, excludedPaths -> excluded to excludedPaths }
-                .flatMapLatest { (excluded, excludedPaths) ->
-                    database.placesDao().observePlaceClustersRaw(
-                        com.inferno.gallery.data.db.PlaceClusterQueryBuilder.buildPlaceClustersQuery(excluded, excludedPaths)
-                    )
-                }
-                .collect { clusters ->
-                    _placesClusters.value = clusters
-                }
-        }
-
-        // Fast initial sync: if Room is empty, bulk-insert MediaStore metadata
-        // directly on IO. This populates the grid in sub-second time instead of waiting
-        // for WorkManager to schedule and execute MediaSyncWorker.
-        runFastInitialSync()
-
-        // Auto-trigger GPS extraction & Reverse Geocoding in background on startup
-        val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
-        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-            "ReverseGeocodeWorker",
-            ExistingWorkPolicy.KEEP,
-            geocodeRequest
-        )
-
-        getApplication<Application>().contentResolver.registerContentObserver(
-            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            true,
-            mediaStoreObserver
-        )
-        getApplication<Application>().contentResolver.registerContentObserver(
-            android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-            true,
-            mediaStoreObserver
-        )
-
-        // Coalesce MediaStore change bursts on IO without cancelling an active sync mid-flight.
-        // During large PC-to-phone imports, cancelling sync() prevents last_generation from saving
-        // and starves Room/Paging3; instead, let each sync finish and throttle consecutive runs.
-        viewModelScope.launch(Dispatchers.IO) {
-            for (signal in mediaStoreChangeChannel) {
-                // Act on the change at once, like the system gallery. No delay: events that
-                // arrive while this sync runs are conflated by the channel into one more pass.
-                try {
-                    Log.d("GalleryViewModel", "MediaStore change detected, executing coalesced incremental sync...")
-                    val syncResult = com.inferno.gallery.data.MediaSyncEngine.getInstance(getApplication()).syncDelta()
-                    if (syncResult.inserted > 0 || syncResult.deleted > 0) {
-                        nativeTimelineRepository.refresh()
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e("GalleryViewModel", "Fast incremental sync failed: ${e.message}")
-                }
-            }
-        }
-
-        // Silently scan for duplicates and photo spheres in the background on startup
-        scanForDuplicates()
-        scanPhotoSpheres()
-        viewModelScope.launch(Dispatchers.IO) {
-            val currentVersion = 3
-            val storedVersion = settingsRepository.docClassifierVersionFlow.first()
-            val force = storedVersion < currentVersion
-            DatabaseProvider.backfillDocumentClassifications(database, forceReclassify = force)
-            if (force) {
-                settingsRepository.updateDocClassifierVersion(currentVersion)
-            }
-        }
-
-        // Collect & observe memories whenever excluded folders, favorites, or media count changes
-        viewModelScope.launch(Dispatchers.IO) {
-            @OptIn(kotlinx.coroutines.FlowPreview::class)
-            combine(
-                combine(
-                    settingsRepository.excludedFoldersFlow,
-                    settingsRepository.memoriesExcludedFoldersFlow
-                ) { galleryExcl, memExcl -> galleryExcl + memExcl },
-                settingsRepository.excludedPathRulesFlow,
-                favoritesManager.favoritesFlow,
-                database.mediaDao().observeTotalImageCount()
-            ) { excluded, excludedPaths, favs, _ ->
-                Triple(excluded, excludedPaths, favs)
-            }.debounce(500L).collectLatest { (excluded, excludedPaths, favs) ->
-                try {
-                    val groups = com.inferno.gallery.data.MemoriesManager.loadOnThisDayMemories(
-                        mediaDao = database.mediaDao(),
-                        excludedFolders = excluded,
-                        favoriteIds = favs,
-                        excludedPaths = excludedPaths
-                    )
-                    _onThisDayMemories.value = groups
-                } catch (e: Exception) {
-                    Log.e("GalleryViewModel", "Error loading memories in collector", e)
-                }
-            }
-        }
-
-        // Observe memories dismissed state from DataStore settings
-        viewModelScope.launch {
-            settingsRepository.memoriesDismissedFlow.collect { dismissed ->
-                _isMemoriesDismissed.value = dismissed
-            }
-        }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        getApplication<Application>().contentResolver.unregisterContentObserver(mediaStoreObserver)
-        mediaStoreChangeChannel.close()
-        observerThread.quitSafely()
-    }
+class GalleryViewModel(application: Application) : GalleryStateBase(application) {
+    init { bootstrapGallery1() }
 
     /**
      * Executes an immediate, sub-second fast synchronization on Dispatchers.IO.
@@ -612,893 +218,33 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
      * queries MediaStore directly and bulk-inserts all entries into Room in ~200ms,
      * immediately populating the timeline without waiting 5-10s for WorkManager.
      */
-    fun runFastInitialSync(force: Boolean = false) {
-        if (!hasStoragePermissions(getApplication())) {
-            android.util.Log.d("GalleryViewModel", "Fast sync deferred: storage permissions not yet granted")
-            return
-        }
-        if (!initialSyncInFlight.compareAndSet(false, true)) return
-        _isInitialSyncRunning.value = true
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val count = database.mediaDao().getAllMediaCount()
-                if (count == 0 || force) {
-                    android.util.Log.d("GalleryViewModel", "Room empty or forced — running fast initial sync on IO")
-                    // The engine does the one-time import (no per-file EXIF reads, saves the
-                    // generation, queues a background date pass); a second caller just waits for it.
-                    com.inferno.gallery.data.MediaSyncEngine.getInstance(getApplication()).syncDelta()
-                    _isInitialSyncRunning.value = false
-                    refreshMemories()
-                    nativeTimelineRepository.refresh()
-                    scanPhotoSpheres()
-                } else {
-                    _isInitialSyncRunning.value = false
-                    try {
-                        com.inferno.gallery.data.MediaSyncEngine.getInstance(getApplication()).syncDelta()
-                        refreshMemories()
-                        nativeTimelineRepository.refresh()
-                        scanPhotoSpheres()
-                    } catch (e: Exception) {
-                        android.util.Log.e("GalleryViewModel", "Startup sync failed: ${e.message}")
-                    }
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Fast sync failed: ${e.message}")
-                _isInitialSyncRunning.value = false
-            } finally {
-                initialSyncInFlight.set(false)
-            }
-        }
-    }
 
     /**
      * Resolves localExists and resolvedUri for a GalleryItem.
      */
-    private fun resolveFileUri(uri: Uri, path: String, bucketName: String? = null): Uri {
-        val file = if (path.isNotEmpty()) java.io.File(path) else null
-        if (bucketName == "Trash") {
-            return if (file != null && file.exists() && file.canRead() && file.length() > 0L) {
-                Uri.fromFile(file)
-            } else {
-                uri
-            }
-        }
-        return if (file != null && file.exists()) {
-            Uri.fromFile(file)
-        } else {
-            uri
-        }
-    }
-
-    private fun resolveItemFields(
-        uri: Uri,
-        path: String,
-        bucketName: String? = null
-    ): Pair<Boolean, Uri> {
-        val file = if (path.isNotEmpty()) java.io.File(path) else null
-        if (bucketName == "Trash") {
-            val resolved = if (file != null && file.exists() && file.canRead() && file.length() > 0L) {
-                Uri.fromFile(file)
-            } else {
-                uri
-            }
-            return true to resolved
-        }
-        val exists = file != null && file.exists()
-        val resolved = if (exists) Uri.fromFile(file) else uri
-        return exists to resolved
-    }
 
     // ── Shared SQL Query Builder ──
     // Delegates to MediaQueryBuilder for testability
-    private fun buildMediaConditions(
-        bucket: String?,
-        filterIndex: Int,
-        excluded: Set<String> = emptySet(),
-        favIds: Set<String> = emptySet(),
-        ftsIds: List<String> = emptyList(),
-        smartIds: List<String> = emptyList(),
-        albumMediaFilter: com.inferno.gallery.data.AlbumMediaFilter = com.inferno.gallery.data.AlbumMediaFilter.ALL,
-        excludedPaths: List<com.inferno.gallery.data.ExcludedPathRule> = excludedPathRules.value
-    ): MediaQueryBuilder.QueryConditions {
-        return MediaQueryBuilder.buildMediaConditions(bucket, filterIndex, excluded, favIds, ftsIds, smartIds, albumMediaFilter, excludedPaths)
-    }
 
-    private fun buildWhereClause(qc: MediaQueryBuilder.QueryConditions): String {
-        return MediaQueryBuilder.buildWhereClause(qc)
-    }
-
-    private fun buildOrderClause(order: SortOrder): String = MediaQueryBuilder.buildOrderClause(order.name)
-
-    private fun buildOrderClause(order: SortOrder, bucket: String?, smartIds: List<String>): String =
+    internal fun buildOrderClause(order: SortOrder, bucket: String?, smartIds: List<String>): String =
         MediaQueryBuilder.buildOrderClause(order.name, bucket, smartIds)
 
-
     // ── Excluded Folders & Path Rules ──
-    val excludedFolders: StateFlow<Set<String>> = settingsRepository.excludedFoldersFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptySet()
-    )
-
-    val excludedPathRules: StateFlow<List<com.inferno.gallery.data.ExcludedPathRule>> = settingsRepository.excludedPathRulesFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
-
-    fun toggleExcludedFolder(bucketName: String) {
-        viewModelScope.launch {
-            val current = excludedFolders.value.toMutableSet()
-            if (current.contains(bucketName)) current.remove(bucketName) else current.add(bucketName)
-            settingsRepository.updateExcludedFolders(current)
-        }
-    }
-
-    val memoriesExcludedFolders: StateFlow<Set<String>> = settingsRepository.memoriesExcludedFoldersFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptySet()
-    )
-
-    fun toggleMemoriesExcludedFolder(bucketName: String) {
-        viewModelScope.launch {
-            val current = memoriesExcludedFolders.value.toMutableSet()
-            if (current.contains(bucketName)) current.remove(bucketName) else current.add(bucketName)
-            settingsRepository.updateMemoriesExcludedFolders(current)
-        }
-    }
-
-    fun addExcludedPathRule(path: String, includeSubfolders: Boolean = true) {
-        val norm = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(path)
-        if (norm.isEmpty()) return
-        viewModelScope.launch {
-            val current = excludedPathRules.value.filterNot { it.path == norm }
-            settingsRepository.updateExcludedPathRules(
-                current + com.inferno.gallery.data.ExcludedPathRule(norm, includeSubfolders)
-            )
-        }
-    }
-
-    fun toggleExcludedPathSubfolders(path: String) {
-        val norm = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(path)
-        viewModelScope.launch {
-            val updated = excludedPathRules.value.map { rule ->
-                if (rule.path == norm) rule.copy(includeSubfolders = !rule.includeSubfolders) else rule
-            }
-            settingsRepository.updateExcludedPathRules(updated)
-        }
-    }
-
-    fun removeExcludedPathRule(path: String) {
-        val norm = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(path)
-        viewModelScope.launch {
-            settingsRepository.updateExcludedPathRules(
-                excludedPathRules.value.filterNot { it.path == norm }
-            )
-        }
-    }
-
-    // ── Private Space ──
-    val vaultAuthManager = VaultAuthManager()
-    private val vaultRepository = com.inferno.gallery.data.VaultRepository(application, database.vaultDao())
-
-    val vaultItems: StateFlow<List<com.inferno.gallery.data.db.VaultMediaEntity>> = vaultRepository.vaultItems.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
-
-    val vaultItemCount: StateFlow<Int> = vaultRepository.vaultCount.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = 0
-    )
-
-    val isVaultUnlocked: StateFlow<Boolean> = vaultAuthManager.isAuthenticated
-
-    fun lockVault() {
-        vaultAuthManager.lock()
-        vaultRepository.clearPreviewCache()
-    }
-
-    data class PendingVaultHideDelete(
-        val intentSender: android.content.IntentSender,
-        val staged: List<com.inferno.gallery.data.VaultRepository.StagedVaultItem>,
-        val immediateCount: Int,
-        val lockAfter: Boolean
-    )
-
-    private val _pendingVaultHideDelete = MutableStateFlow<PendingVaultHideDelete?>(null)
-    val pendingVaultHideDelete: StateFlow<PendingVaultHideDelete?> = _pendingVaultHideDelete.asStateFlow()
-
-    fun hideMedia(uris: List<Uri>, lockAfter: Boolean = false) {
-        if (uris.isEmpty()) {
-            if (lockAfter) lockVault()
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            var deferredLock = false
-            try {
-                val res = vaultRepository.hideMediaWithStaging(uris)
-                val immediateCount = res.hiddenIds.size
-                if (immediateCount > 0) {
-                    nativeTimelineRepository.refresh()
-                }
-                if (res.stagedForDelete.isNotEmpty()) {
-                    val intentSender = try {
-                        android.provider.MediaStore.createDeleteRequest(
-                            getApplication<Application>().contentResolver,
-                            res.stagedForDelete.map { it.deleteUri }
-                        ).intentSender
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (intentSender != null) {
-                        deferredLock = lockAfter
-                        _pendingVaultHideDelete.value = PendingVaultHideDelete(
-                            intentSender = intentSender,
-                            staged = res.stagedForDelete,
-                            immediateCount = immediateCount,
-                            lockAfter = lockAfter
-                        )
-                        return@launch
-                    } else {
-                        vaultRepository.rollbackStagedHide(res.stagedForDelete)
-                    }
-                }
-                if (immediateCount > 0) {
-                    val app = getApplication<Application>()
-                    showToast(
-                        if (immediateCount == 1) app.getString(R.string.toast_vault_moved_one)
-                        else app.getString(R.string.toast_vault_moved_many, immediateCount)
-                    )
-                } else {
-                    showToast(getApplication<Application>().getString(R.string.toast_vault_move_failed))
-                }
-            } finally {
-                if (lockAfter && !deferredLock) {
-                    lockVault()
-                }
-            }
-        }
-    }
-
-    fun resolvePendingVaultHideDelete(approved: Boolean) {
-        val pending = _pendingVaultHideDelete.value ?: return
-        _pendingVaultHideDelete.value = null
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                if (approved) {
-                    val stagedCount = vaultRepository.commitStagedHide(pending.staged).size
-                    val total = pending.immediateCount + stagedCount
-                    val app = getApplication<Application>()
-                    if (total > 0) {
-                        nativeTimelineRepository.refresh()
-                        showToast(
-                            if (total == 1) app.getString(R.string.toast_vault_moved_one)
-                            else app.getString(R.string.toast_vault_moved_many, total)
-                        )
-                    } else {
-                        showToast(app.getString(R.string.toast_vault_move_failed))
-                    }
-                } else {
-                    vaultRepository.rollbackStagedHide(pending.staged)
-                    val app = getApplication<Application>()
-                    if (pending.immediateCount > 0) {
-                        showToast(
-                            if (pending.immediateCount == 1) app.getString(R.string.toast_vault_moved_one)
-                            else app.getString(R.string.toast_vault_moved_many, pending.immediateCount)
-                        )
-                    } else {
-                        showToast(app.getString(R.string.toast_vault_move_cancelled))
-                    }
-                }
-            } finally {
-                if (pending.lockAfter) {
-                    lockVault()
-                }
-            }
-        }
-    }
-
-    fun syncVaultOnUnlock() {
-        viewModelScope.launch(Dispatchers.IO) {
-            vaultRepository.syncAndMigrateOnUnlock()
-        }
-    }
-
-    fun unhideMedia(ids: List<Long>) {
-        if (ids.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val count = vaultRepository.unhideMedia(ids)
-            if (count > 0) {
-                nativeTimelineRepository.refresh()
-            }
-            val app = getApplication<Application>()
-            showToast(
-                if (count == 1) app.getString(R.string.toast_items_restored_one)
-                else app.getString(R.string.toast_items_restored_many, count)
-            )
-        }
-    }
-
-    fun deleteFromVault(ids: List<Long>) {
-        viewModelScope.launch(Dispatchers.IO) {
-            vaultRepository.deleteFromVault(ids)
-            val app = getApplication<Application>()
-            showToast(
-                if (ids.size == 1) app.getString(R.string.toast_items_perm_deleted_one)
-                else app.getString(R.string.toast_items_perm_deleted_many, ids.size)
-            )
-        }
-    }
-
-    fun getVaultFileUri(entity: com.inferno.gallery.data.db.VaultMediaEntity): Uri {
-        return vaultRepository.getVaultFileUri(entity)
-    }
-
-    suspend fun getViewableVaultFile(entity: com.inferno.gallery.data.db.VaultMediaEntity): java.io.File? {
-        return vaultRepository.getViewableVaultFile(entity)
-    }
-
-    fun exportVaultBackup(
-        outputUri: Uri,
-        password: String,
-        onResult: (Result<Int>) -> Unit
-    ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching { vaultRepository.exportEncryptedBackup(outputUri, password) }
-            kotlinx.coroutines.withContext(Dispatchers.Main) {
-                onResult(result)
-            }
-        }
-    }
-
-    fun importVaultBackup(
-        inputUri: Uri,
-        password: String,
-        onResult: (Result<Int>) -> Unit
-    ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching { vaultRepository.importEncryptedBackup(inputUri, password) }
-            kotlinx.coroutines.withContext(Dispatchers.Main) {
-                onResult(result)
-            }
-        }
-    }
-
-    private val _sortOrder = MutableStateFlow(SortOrder.NewToOld)
-    val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()
-
-    private val _albumSortOrder = MutableStateFlow(SortOrder.NameAsc)
-    val albumSortOrder: StateFlow<SortOrder> = _albumSortOrder.asStateFlow()
-
-    private val _albumLayoutMode = MutableStateFlow(AlbumLayoutMode.GRID)
-    val albumLayoutMode: StateFlow<AlbumLayoutMode> = _albumLayoutMode.asStateFlow()
-
-    val albumsGridCellsCount: StateFlow<Int> = settingsRepository.albumsGridCellsCountFlow
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = 3
-        )
-
-    fun updateAlbumsGridCellsCount(count: Int) {
-        viewModelScope.launch {
-            settingsRepository.updateAlbumsGridCellsCount(count)
-        }
-    }
-
-    private val _viewMode = MutableStateFlow(ViewMode.Grouped)
-    val viewMode: StateFlow<ViewMode> = _viewMode.asStateFlow()
-
-    private val _timelineGroupBy = MutableStateFlow(TimelineGroupBy.Day)
-    val timelineGroupBy: StateFlow<TimelineGroupBy> = _timelineGroupBy.asStateFlow()
-
-    val dockStyle: StateFlow<DockStyle> = settingsRepository.dockStyleFlow.map {
-        try {
-            DockStyle.valueOf(it)
-        } catch (e: Exception) {
-            DockStyle.PILL
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DockStyle.PILL
-    )
-
-    val dockPosition: StateFlow<DockPosition> = settingsRepository.dockPositionFlow.map {
-        try {
-            DockPosition.valueOf(it)
-        } catch (e: Exception) {
-            DockPosition.BOTTOM_CENTER
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DockPosition.BOTTOM_CENTER
-    )
-
-    val showVideosInDock: StateFlow<Boolean> = settingsRepository.showVideosInDockFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = false
-    )
-
-    fun setShowVideosInDock(show: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.updateShowVideosInDock(show)
-        }
-    }
-
-    val showPillLabels: StateFlow<Boolean> = settingsRepository.showPillLabelsFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = false
-    )
-
-    val pillLabelMode: StateFlow<com.inferno.gallery.data.PillLabelMode> = settingsRepository.pillLabelModeFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.data.PillLabelMode.ICONS_ONLY
-    )
-
-    val timelineLayoutMode: StateFlow<com.inferno.gallery.data.TimelineLayoutMode> = settingsRepository.timelineLayoutModeFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.inferno.gallery.data.TimelineLayoutMode.STANDARD_GRID
-    )
-
-    fun setTimelineLayoutMode(mode: com.inferno.gallery.data.TimelineLayoutMode) {
-        viewModelScope.launch {
-            settingsRepository.updateTimelineLayoutMode(mode)
-        }
-    }
-
-    // ── Timeline Photo Stacks (Burst & Rapid Similar Retake Grouping) ──
-
-    val photoStacksEnabled: StateFlow<Boolean> = settingsRepository.photoStacksEnabledFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = true
-    )
-
-    fun setPhotoStacksEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.updatePhotoStacksEnabled(enabled)
-        }
-    }
-
-    private val _photoStackIndex = MutableStateFlow(com.inferno.gallery.data.PhotoStackIndex.EMPTY)
-    val photoStackIndex: StateFlow<com.inferno.gallery.data.PhotoStackIndex> = _photoStackIndex.asStateFlow()
-
-    private val _restorableStacksByMemberId = MutableStateFlow<Map<Long, com.inferno.gallery.data.PhotoStack>>(emptyMap())
-    val restorableStacksByMemberId: StateFlow<Map<Long, com.inferno.gallery.data.PhotoStack>> = _restorableStacksByMemberId.asStateFlow()
-
-    private val _restorableStackCount = MutableStateFlow(0)
-    val restorableStackCount: StateFlow<Int> = _restorableStackCount.asStateFlow()
-
-    private data class PhotoStackInputs(
-        val enabled: Boolean,
-        val manualPicks: Map<Long, Long>,
-        val unstackedIds: Set<Long>,
-        val manualGroups: List<List<Long>>
-    )
-
-    private val photoStackBurstHashStarted = java.util.concurrent.atomic.AtomicBoolean(false)
-
-    init {
-        @OptIn(kotlinx.coroutines.FlowPreview::class)
-        viewModelScope.launch(Dispatchers.IO) {
-            combine(
-                settingsRepository.photoStacksEnabledFlow,
-                settingsRepository.photoStackBestOverridesFlow,
-                settingsRepository.photoStackUnstackedIdsFlow,
-                settingsRepository.photoStackManualGroupsFlow,
-                database.mediaDao().observeTotalImageCount().distinctUntilChanged()
-            ) { enabled, manualPicks, unstackedIds, manualGroups, _ ->
-                PhotoStackInputs(enabled, manualPicks, unstackedIds, manualGroups)
-            }
-                .debounce(120L)
-                .collectLatest { inputs ->
-                    if (!inputs.enabled) {
-                        _photoStackIndex.value = com.inferno.gallery.data.PhotoStackIndex.EMPTY
-                        _restorableStacksByMemberId.value = emptyMap()
-                        _restorableStackCount.value = 0
-                        return@collectLatest
-                    }
-                    recomputePhotoStacks(
-                        manualPicks = inputs.manualPicks,
-                        unstackedIds = inputs.unstackedIds,
-                        manualGroups = inputs.manualGroups,
-                        allowLazyHash = true
-                    )
-                }
-        }
-    }
-
-    private suspend fun recomputePhotoStacks(
-        manualPicks: Map<Long, Long>,
-        unstackedIds: Set<Long>,
-        manualGroups: List<List<Long>>,
-        allowLazyHash: Boolean
-    ) {
-        try {
-            val rows = database.mediaDao().getPhotoStackCandidates()
-            val qualityCache = com.inferno.gallery.data.PhotoQualityCache.getInstance(getApplication())
-            qualityCache.ensureLoaded()
-            val candidates = rows.map { row ->
-                val metrics = qualityCache.get(row.id, row.dateModified)
-                com.inferno.gallery.data.PhotoStackCandidate(
-                    id = row.id,
-                    name = row.name,
-                    bucketName = row.bucketName,
-                    dateAddedSec = row.dateAdded,
-                    sizeBytes = row.size,
-                    pHash = row.pHash,
-                    sharpness = metrics?.sharpness ?: 0f,
-                    pixelCount = metrics?.pixelCount ?: 0L,
-                    isVideo = row.isVideo
-                )
-            }
-            val nextIndex = com.inferno.gallery.data.PhotoStackPlanner.buildStacks(
-                candidates = candidates,
-                manualBestShotPicks = manualPicks,
-                unstackedIds = unstackedIds,
-                manualGroups = manualGroups
-            )
-            if (_photoStackIndex.value != nextIndex) {
-                _photoStackIndex.value = nextIndex
-            }
-
-            if (unstackedIds.isEmpty()) {
-                if (_restorableStackCount.value != 0) _restorableStackCount.value = 0
-                if (_restorableStacksByMemberId.value.isNotEmpty()) _restorableStacksByMemberId.value = emptyMap()
-            } else {
-                val restorable = com.inferno.gallery.data.PhotoStackPlanner.findRestorableAutoStacks(
-                    candidates = candidates,
-                    unstackedIds = unstackedIds,
-                    manualGroups = manualGroups
-                )
-                _restorableStackCount.value = restorable.size
-                val byMember = HashMap<Long, com.inferno.gallery.data.PhotoStack>()
-                for (stack in restorable) {
-                    for (mid in stack.memberIds) {
-                        if (mid in unstackedIds) {
-                            byMember[mid] = stack
-                        }
-                    }
-                }
-                _restorableStacksByMemberId.value = byMember
-            }
-
-            // Lightweight one-shot background hashing ONLY for unhashed burst neighbors (within 120s)
-            if (allowLazyHash && photoStackBurstHashStarted.compareAndSet(false, true)) {
-                val idsToHash = com.inferno.gallery.data.PhotoStackPlanner.findBurstHashCandidates(candidates, maxCount = 240)
-                if (idsToHash.isNotEmpty()) {
-                    viewModelScope.launch(Dispatchers.IO) {
-                        try {
-                            val app = getApplication<Application>()
-                            val entities = database.mediaDao().getMediaByIdsList(idsToHash)
-                            val updatedHashes = ArrayList<Pair<Long, Long>>(entities.size)
-                            val cache = com.inferno.gallery.data.PhotoQualityCache.getInstance(app)
-                            cache.ensureLoaded()
-                            for (entity in entities) {
-                                val sig = com.inferno.gallery.data.SimilarPhotoAnalyzer.analyze(
-                                    app.contentResolver,
-                                    Uri.parse(entity.uriString),
-                                    entity.filePath
-                                ) ?: continue
-                                updatedHashes.add(entity.id to sig.pHash)
-                                cache.put(
-                                    entity.id,
-                                    com.inferno.gallery.data.PhotoQualityMetrics(
-                                        dateModified = entity.dateModified,
-                                        sharpness = sig.sharpness,
-                                        pixelCount = sig.pixelCount
-                                    )
-                                )
-                            }
-                            if (updatedHashes.isNotEmpty()) {
-                                database.mediaDao().updatePHashBatch(updatedHashes)
-                                cache.persist()
-                                val latestEnabled = settingsRepository.photoStacksEnabledFlow.first()
-                                if (latestEnabled) {
-                                    val latestPicks = settingsRepository.photoStackBestOverridesFlow.first()
-                                    val latestUnstacked = settingsRepository.photoStackUnstackedIdsFlow.first()
-                                    val latestManualGroups = settingsRepository.photoStackManualGroupsFlow.first()
-                                    recomputePhotoStacks(
-                                        manualPicks = latestPicks,
-                                        unstackedIds = latestUnstacked,
-                                        manualGroups = latestManualGroups,
-                                        allowLazyHash = false
-                                    )
-                                }
-                            }
-                        } catch (e: Exception) {
-                            android.util.Log.w("GalleryViewModel", "Lazy burst pHash pass failed: ${e.message}")
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            android.util.Log.w("GalleryViewModel", "Failed to compute photo stacks: ${e.message}")
-        }
-    }
-
-    fun setPhotoStackBestShot(stack: com.inferno.gallery.data.PhotoStack, newBestShotId: Long) {
-        if (newBestShotId !in stack.memberIds) return
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.setPhotoStackBestShot(newBestShotId, stack.memberIds)
-        }
-    }
-
-    fun unstackPhotoStack(stack: com.inferno.gallery.data.PhotoStack) {
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.unstackPhotos(stack.memberIds)
-        }
-    }
-
-    fun removePhotoFromStack(stack: com.inferno.gallery.data.PhotoStack, mediaId: Long) {
-        if (mediaId !in stack.memberIds) return
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.removePhotoFromStack(mediaId, stack.memberIds)
-        }
-    }
-
-    fun undoUnstackPhotoStack(stack: com.inferno.gallery.data.PhotoStack) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (stack.isManual) {
-                settingsRepository.createManualStack(
-                    memberIds = stack.memberIds,
-                    preferredBestShotId = if (stack.isManualBestPick) stack.bestShotId else null
-                )
-            } else {
-                settingsRepository.restackPhotos(stack.memberIds)
-            }
-        }
-    }
-
-    fun restackPhotoWithSimilar(mediaId: Long, onResult: (Int) -> Unit = {}) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val targetStack = _restorableStacksByMemberId.value[mediaId]
-            if (targetStack != null && targetStack.memberIds.size >= 2) {
-                settingsRepository.restackPhotos(targetStack.memberIds)
-                withContext(Dispatchers.Main) {
-                    onResult(targetStack.count)
-                }
-            } else {
-                settingsRepository.restackPhotos(listOf(mediaId))
-                withContext(Dispatchers.Main) {
-                    onResult(0)
-                }
-            }
-        }
-    }
-
-    fun restoreAllUnstackedPhotos(onResult: (Int) -> Unit = {}) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val count = _restorableStackCount.value
-            settingsRepository.clearAllUnstackedPhotos()
-            withContext(Dispatchers.Main) {
-                onResult(count)
-            }
-        }
-    }
-
-    fun stackSelectedUris(uriStrings: List<String>, onResult: (Int) -> Unit = {}) {
-        if (uriStrings.size < 2) {
-            onResult(0)
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val matchedByUri = database.mediaDao().getMediaByUrisListChunked(uriStrings)
-            val matchedIds = matchedByUri.map { it.id }.toMutableSet()
-            if (matchedIds.size < uriStrings.size) {
-                val fallbackIds = uriStrings.mapNotNull { uri ->
-                    uri.substringAfterLast('/').toLongOrNull()
-                }.filter { it !in matchedIds }
-                if (fallbackIds.isNotEmpty()) {
-                    database.mediaDao().getMediaByIdsListChunked(fallbackIds).forEach { matchedIds.add(it.id) }
-                }
-            }
-            val entities = if (matchedIds.isEmpty()) emptyList() else database.mediaDao().getMediaByIdsListChunked(matchedIds.toList())
-            val eligiblePhotoIds = entities
-                .filter { !it.isVideo && !it.bucketName.equals("Trash", ignoreCase = true) }
-                .map { it.id }
-
-            // Expand any selected stack cover so stacking a cover + extra photo merges cleanly into one stack
-            val currentIndex = _photoStackIndex.value
-            val expandedIds = LinkedHashSet<Long>()
-            for (id in eligiblePhotoIds) {
-                val existingStack = currentIndex.stacksByCoverId[id]
-                if (existingStack != null) {
-                    expandedIds.addAll(existingStack.memberIds)
-                } else {
-                    expandedIds.add(id)
-                }
-            }
-
-            if (expandedIds.size < 2) {
-                withContext(Dispatchers.Main) { onResult(0) }
-                return@launch
-            }
-
-            settingsRepository.updatePhotoStacksEnabled(true)
-            settingsRepository.createManualStack(expandedIds.toList())
-            withContext(Dispatchers.Main) {
-                clearSelection()
-                onResult(expandedIds.size)
-            }
-        }
-    }
-
-    suspend fun getStackMemberItems(memberIds: List<Long>): List<GalleryItem> = withContext(Dispatchers.IO) {
-        if (memberIds.isEmpty()) return@withContext emptyList()
-        val entities = database.mediaDao().getMediaByIdsListChunked(memberIds).associateBy { it.id }
-        memberIds.mapNotNull { id ->
-            val entity = entities[id] ?: return@mapNotNull null
-            val uri = Uri.parse(entity.uriString)
-            GalleryItem(
-                id = entity.id.toString(),
-                uri = uri,
-                uriString = entity.uriString,
-                bucketName = entity.bucketName,
-                dateAdded = entity.dateAdded,
-                size = entity.size,
-                name = entity.name,
-                dateModified = entity.dateModified,
-                path = entity.filePath,
-                isVideo = entity.isVideo,
-                durationMs = entity.durationMs,
-                localExists = true,
-                resolvedUri = resolveFileUri(uri, entity.filePath, entity.bucketName),
-                pHash = entity.pHash,
-                latitude = entity.latitude,
-                longitude = entity.longitude
-            )
-        }
-    }
+    init { bootstrapGallery2() }
 
     /**
      * Fast synchronous summary of how many collapsed Photo Stacks and total photos are represented
      * by [selectedUris] on the active screen. Used by the deletion confirmation dialog to display
      * an accurate photo count and multi-photo stack warning with zero UI latency.
      */
-    fun summarizeSelectionForStacks(
-        selectedUris: Collection<String>,
-        expandActiveStacks: Boolean
-    ): com.inferno.gallery.data.PhotoStackSelectionSummary {
-        return com.inferno.gallery.data.PhotoStackPlanner.summarizeSelectedUris(
-            selectedUris = selectedUris,
-            stackIndex = _photoStackIndex.value,
-            expandStacks = expandActiveStacks
-        )
-    }
 
     /**
      * Expands [selectedUris] so that when Photo Stacks are actively collapsed on the main timeline,
      * selecting any stack cover resolves to the URIs of ALL member photos in that stack instead of
      * only the single cover photo. Standalone items and non-collapsed screens pass through unchanged.
      */
-    suspend fun resolveDeletionUris(
-        selectedUris: Collection<String>,
-        expandActiveStacks: Boolean
-    ): List<String> = withContext(Dispatchers.IO) {
-        val distinctRaw = selectedUris.distinct()
-        if (distinctRaw.isEmpty() || !expandActiveStacks) return@withContext distinctRaw
 
-        val currentIndex = _photoStackIndex.value
-        if (currentIndex.isEmpty) return@withContext distinctRaw
-
-        val uriVariants = distinctRaw.flatMap { raw ->
-            val normalized = com.inferno.gallery.data.MediaUriUtils.normalizeUriString(raw)
-            if (raw.startsWith("content://media/external/")) {
-                listOf(raw, normalized, raw.replaceFirst("content://media/external/", "content://media/external_primary/"))
-            } else {
-                listOf(raw, normalized)
-            }
-        }.distinct()
-
-        val entitiesByUri = uriVariants
-            .chunked(500)
-            .flatMap { chunk -> database.mediaDao().getMediaByUrisList(chunk) }
-            .associateBy { com.inferno.gallery.data.MediaUriUtils.normalizeUriString(it.uriString) }
-
-        val expandedStacksByRawUri = HashMap<String, com.inferno.gallery.data.PhotoStack>()
-        val memberIdsToFetch = LinkedHashSet<Long>()
-
-        for (raw in distinctRaw) {
-            val normalized = com.inferno.gallery.data.MediaUriUtils.normalizeUriString(raw)
-            val entity = entitiesByUri[normalized]
-            if (entity?.isVideo == true) continue
-            val mediaId = entity?.id ?: com.inferno.gallery.data.PhotoStackPlanner.extractMediaIdFromUri(raw)
-            if (mediaId != null) {
-                val stack = currentIndex.stacksByCoverId[mediaId]
-                if (stack != null && stack.count > 1) {
-                    expandedStacksByRawUri[raw] = stack
-                    memberIdsToFetch.addAll(stack.memberIds)
-                }
-            }
-        }
-
-        if (memberIdsToFetch.isEmpty()) return@withContext distinctRaw
-
-        val memberEntitiesById = memberIdsToFetch
-            .toList()
-            .chunked(500)
-            .flatMap { chunk -> database.mediaDao().getMediaByIdsList(chunk) }
-            .associateBy { it.id }
-
-        val resolved = LinkedHashSet<String>(distinctRaw.size + memberIdsToFetch.size)
-        for (raw in distinctRaw) {
-            val stack = expandedStacksByRawUri[raw]
-            if (stack != null) {
-                var addedAny = false
-                for (memberId in stack.memberIds) {
-                    val memberUri = memberEntitiesById[memberId]?.uriString
-                    if (memberUri != null) {
-                        resolved.add(memberUri)
-                        addedAny = true
-                    }
-                }
-                if (!addedAny) {
-                    resolved.add(raw)
-                }
-            } else {
-                resolved.add(raw)
-            }
-        }
-
-        resolved.toList()
-    }
-
-    private val _isFastScrolling = MutableStateFlow(false)
-    val isFastScrolling: StateFlow<Boolean> = _isFastScrolling.asStateFlow()
-
-    fun setFastScrolling(active: Boolean) {
-        if (_isFastScrolling.value != active) {
-            _isFastScrolling.value = active
-        }
-    }
-
-    private val _currentBucket = MutableStateFlow<String?>(null)
-    val currentBucket: StateFlow<String?> = _currentBucket.asStateFlow()
-
-    private val _albumMediaFilter = MutableStateFlow(com.inferno.gallery.data.AlbumMediaFilter.ALL)
-    val albumMediaFilter: StateFlow<com.inferno.gallery.data.AlbumMediaFilter> = _albumMediaFilter.asStateFlow()
-
-    fun setAlbumMediaFilter(filter: com.inferno.gallery.data.AlbumMediaFilter) {
-        if (_albumMediaFilter.value != filter) {
-            _albumMediaFilter.value = filter
-        }
-    }
-
-    fun setBucket(bucket: String?) {
-        if (_currentBucket.value != bucket) {
-            _currentBucket.value = bucket
-            _albumMediaFilter.value = com.inferno.gallery.data.AlbumMediaFilter.ALL
-        }
-    }
-
-    val selectedFilterIndex: StateFlow<Int> = settingsRepository.selectedFilterIndexFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = 0
-    )
-
-    val nativeTimelineRepository = com.inferno.gallery.data.NativeTimelineRepository(
-        database = database,
-        scope = viewModelScope
-    )
-    val nativeTimelineItems: StateFlow<List<com.inferno.gallery.data.NativeTimelineItem>> =
-        nativeTimelineRepository.timelineItems
-
-    val nativeTimelineSnapshot: StateFlow<com.inferno.gallery.data.NativeTimelineRepository.TimelineSnapshot> =
-        nativeTimelineRepository.timelineSnapshot
-
-    fun getCachedTimelineItems(bucket: String?): List<com.inferno.gallery.data.NativeTimelineItem> =
+    fun getCachedTimelineItems(bucket: String?): List<NativeTimelineItem> =
         nativeTimelineRepository.getCachedItems(bucket)
 
     val isNativeTimelineLoading: StateFlow<Boolean> =
@@ -1507,702 +253,41 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val isNativeTimelineLoaded: StateFlow<Boolean> =
         nativeTimelineRepository.isInitialLoaded
 
-    private val _ftsSearchResults = MutableStateFlow<List<GalleryItem>>(emptyList())
+    internal val _ftsSearchResults = MutableStateFlow<List<GalleryItem>>(emptyList())
     val ftsSearchResults: StateFlow<List<GalleryItem>> = _ftsSearchResults.asStateFlow()
 
-    private val _smartSearchResults = MutableStateFlow<List<GalleryItem>>(emptyList())
+    internal val _smartSearchResults = MutableStateFlow<List<GalleryItem>>(emptyList())
     val smartSearchResults: StateFlow<List<GalleryItem>> = _smartSearchResults.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            settingsRepository.sortOrderFlow.collect { raw ->
-                val parsed = try { SortOrder.valueOf(raw) } catch (e: Exception) { SortOrder.NewToOld }
-                if (_sortOrder.value != parsed) {
-                    _sortOrder.value = parsed
-                }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.albumSortOrderFlow.collect { raw ->
-                val parsed = try { SortOrder.valueOf(raw) } catch (e: Exception) { SortOrder.NameAsc }
-                if (_albumSortOrder.value != parsed) {
-                    _albumSortOrder.value = parsed
-                }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.albumLayoutModeFlow.collect { mode ->
-                if (_albumLayoutMode.value != mode) {
-                    _albumLayoutMode.value = mode
-                }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.viewModeFlow.collect { raw ->
-                val parsed = try { ViewMode.valueOf(raw) } catch (e: Exception) { ViewMode.Grouped }
-                if (_viewMode.value != parsed) {
-                    _viewMode.value = parsed
-                }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.timelineGroupByFlow.collect { raw ->
-                val parsed = try { TimelineGroupBy.valueOf(raw) } catch (e: Exception) { TimelineGroupBy.Day }
-                if (_timelineGroupBy.value != parsed) {
-                    _timelineGroupBy.value = parsed
-                }
-            }
-        }
-        viewModelScope.launch {
-            combine(
-                combine(_currentBucket, selectedFilterIndex, sortOrder, albumMediaFilter) { b, f, o, af ->
-                    Triple(b, f, Pair(o, af))
-                },
-                combine(viewMode, timelineGroupBy, excludedFolders, excludedPathRules, favoritesManager.favoritesFlow) { m, g, e, ep, fav ->
-                    listOf(m, g, e, ep, fav)
-                },
-                combine(ftsSearchResults, smartSearchResults) { fts, smart -> Pair(fts, smart) }
-            ) { (b, f, orderAndFilter), viewConfig, (fts, smart) ->
-                val (o, af) = orderAndFilter
-                val m = viewConfig[0] as ViewMode
-                val g = viewConfig[1] as TimelineGroupBy
-                @Suppress("UNCHECKED_CAST")
-                val e = viewConfig[2] as Set<String>
-                @Suppress("UNCHECKED_CAST")
-                val ep = viewConfig[3] as List<com.inferno.gallery.data.ExcludedPathRule>
-                @Suppress("UNCHECKED_CAST")
-                val fav = viewConfig[4] as Set<String>
-                nativeTimelineRepository.updatePipeline(
-                    bucket = b,
-                    filterIndex = f,
-                    sortOrder = o,
-                    viewMode = m,
-                    groupBy = g,
-                    excluded = e,
-                    favIds = fav,
-                    ftsIds = fts.map { it.id },
-                    smartIds = smart.map { it.id },
-                    albumMediaFilter = af,
-                    excludedPaths = ep
-                )
-            }.collect()
-        }
-    }
+    init { bootstrapGallery3() }
 
-
-
-
-
-
-
-    val onboardingV210Completed: StateFlow<Boolean?> = settingsRepository.onboardingV210CompletedFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = null
-    )
-
-    val onboardingCompleted: StateFlow<Boolean?> = settingsRepository.onboardingCompletedFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = null
-    )
-
-    fun completeOnboarding() {
-        viewModelScope.launch {
-            settingsRepository.updateOnboardingV210Completed(true)
-            settingsRepository.markOcrMigrationPromptShown()
-        }
-    }
-
-    val trashCount: StateFlow<Int> = database.mediaDao().observeTrashCount().stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = 0
-    )
-
-    val videoCount: StateFlow<Int> = database.mediaDao().observeVideoStats()
-        .map { it.itemCount }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = 0
-        )
-
-    val showAlbumSize: StateFlow<Boolean> = settingsRepository.showAlbumSizeFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = false
-    )
-
-    fun toggleFavorite(id: String) {
-        viewModelScope.launch {
-            favoritesManager.toggleFavorite(id)
-        }
-    }
-
-    val favoriteMedia: StateFlow<List<GalleryItem>> = combine(
-        favoritesManager.favoritesFlow,
-        excludedFolders
-    ) { favs, excluded ->
-        Pair(favs, excluded)
-    }.flatMapLatest { (favs, excluded) ->
-        val numericIds = favs.mapNotNull { it.toLongOrNull() }
-        if (numericIds.isEmpty()) {
-            kotlinx.coroutines.flow.flowOf(emptyList())
-        } else {
-            val qc = buildMediaConditions(
-                bucket = BucketNames.FAVORITES,
-                filterIndex = 0,
-                favIds = favs,
-                excluded = excluded
-            )
-            val queryString = "SELECT cm.* FROM core_media cm " +
-                buildWhereClause(qc) + " ORDER BY cm.dateAdded DESC"
-            val query = androidx.sqlite.db.SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
-            database.mediaDao().observeMediaEntitiesRaw(query)
-                .map { entities ->
-                    entities.map { entity ->
-                        val uri = Uri.parse(entity.uriString)
-                        val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
-                        GalleryItem(
-                            id = entity.id.toString(),
-                            uri = uri,
-                            bucketName = entity.bucketName,
-                            dateAdded = entity.dateAdded,
-                            size = entity.size,
-                            name = entity.name,
-                            dateModified = entity.dateModified,
-                            path = entity.filePath,
-                            isVideo = entity.isVideo,
-                            durationMs = entity.durationMs,
-                            localExists = exists,
-                            resolvedUri = resolved
-                        )
-                    }
-                }
-        }
-    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    private val _geotaggedMedia = MutableStateFlow<List<GalleryItem>>(emptyList())
-    val geotaggedMedia: StateFlow<List<GalleryItem>> = _geotaggedMedia.asStateFlow()
-
-    private val _isSearching = MutableStateFlow(false)
-    val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
-
-    private val _detailMedia = MutableStateFlow<List<GalleryItem>>(emptyList())
-    val detailMedia: StateFlow<List<GalleryItem>> = _detailMedia.asStateFlow()
-
-    private val _initialDetailItem = MutableStateFlow<GalleryItem?>(null)
-    val initialDetailItem: StateFlow<GalleryItem?> = _initialDetailItem.asStateFlow()
-
-    private data class DetailQueryKey(
-        val bucket: String?,
-        val filterIndex: Int,
-        val order: SortOrder,
-        val albumMediaFilter: com.inferno.gallery.data.AlbumMediaFilter,
-        val excluded: Set<String>,
-        val excludedPaths: List<com.inferno.gallery.data.ExcludedPathRule>
-    )
-
-    private var currentDetailQueryKey: DetailQueryKey? = null
-    private var inFlightDetailQueryKey: DetailQueryKey? = null
-    private var inFlightDetailMediaId: String? = null
-    private var loadDetailJob: kotlinx.coroutines.Job? = null
-
-    private fun seedDetailFromTimelineCache(
-        targetId: String,
-        bucketName: String?,
-        queryKey: DetailQueryKey
-    ): Boolean {
-        val snapshot = nativeTimelineRepository.timelineSnapshot.value
-        val snapshotExact = snapshot.isLoaded &&
-            snapshot.bucket == bucketName &&
-            nativeTimelineRepository.currentBucket.value == bucketName &&
-            nativeTimelineRepository.filterIndex.value == queryKey.filterIndex &&
-            nativeTimelineRepository.sortOrder.value == queryKey.order &&
-            nativeTimelineRepository.albumMediaFilter.value == queryKey.albumMediaFilter &&
-            nativeTimelineRepository.excludedFolders.value == queryKey.excluded &&
-            nativeTimelineRepository.excludedPathRules.value == queryKey.excludedPaths
-
-        val timelineSource = when {
-            snapshotExact -> snapshot.items
-            else -> nativeTimelineRepository.getCachedItems(bucketName)
-        }
-        if (timelineSource.isEmpty()) return false
-
-        val seeded = ArrayList<GalleryItem>(timelineSource.size)
-        var containsTarget = false
-        for (entry in timelineSource) {
-            if (entry is com.inferno.gallery.data.NativeTimelineItem.Media) {
-                val item = GalleryItem(
-                    id = entry.id,
-                    uri = entry.uri,
-                    bucketName = entry.bucketName,
-                    dateAdded = entry.dateAdded,
-                    size = entry.size,
-                    name = entry.path.substringAfterLast('/').ifEmpty { entry.id },
-                    dateModified = entry.dateModified,
-                    path = entry.path,
-                    isVideo = entry.isVideo,
-                    durationMs = entry.durationMs,
-                    localExists = true,
-                    resolvedUri = entry.uri,
-                    uriString = entry.uriString.ifEmpty { entry.uri.toString() }
-                )
-                if (item.id == targetId || item.uri.toString() == targetId) {
-                    containsTarget = true
-                }
-                seeded.add(item)
-            }
-        }
-        if (!containsTarget || seeded.isEmpty()) return false
-
-        _detailMedia.value = seeded
-        if (snapshotExact) {
-            currentDetailQueryKey = queryKey
-        }
-        return true
-    }
-
-    fun setInitialDetailItem(item: GalleryItem, bucketName: String? = null) {
-        _initialDetailItem.value = item
-
-        val queryKey = DetailQueryKey(
-            bucket = bucketName,
-            filterIndex = selectedFilterIndex.value,
-            order = sortOrder.value,
-            albumMediaFilter = albumMediaFilter.value,
-            excluded = excludedFolders.value,
-            excludedPaths = excludedPathRules.value
-        )
-        val isSameQuery = currentDetailQueryKey == queryKey
-
-        if (isSameQuery && _detailMedia.value.any { it.id == item.id || it.uri.toString() == item.id }) {
-            return
-        }
-
-        when (bucketName) {
-            BucketNames.SEARCH_TEXT -> {
-                if (_ftsSearchResults.value.isNotEmpty()) {
-                    _detailMedia.value = _ftsSearchResults.value
-                    currentDetailQueryKey = queryKey
-                    return
-                }
-            }
-            BucketNames.SEARCH_SMART -> {
-                if (_smartSearchResults.value.isNotEmpty()) {
-                    _detailMedia.value = _smartSearchResults.value
-                    currentDetailQueryKey = queryKey
-                    return
-                }
-            }
-            BucketNames.FAVORITES -> {
-                if (favoriteMedia.value.isNotEmpty()) {
-                    _detailMedia.value = favoriteMedia.value
-                    currentDetailQueryKey = queryKey
-                    return
-                }
-            }
-            "geotagged" -> {
-                if (_geotaggedMedia.value.isNotEmpty()) {
-                    _detailMedia.value = _geotaggedMedia.value
-                    currentDetailQueryKey = queryKey
-                    return
-                }
-            }
-        }
-
-        val seededFromTimeline = seedDetailFromTimelineCache(item.id, bucketName, queryKey)
-        if (seededFromTimeline && currentDetailQueryKey == queryKey) {
-            return
-        }
-        if (!seededFromTimeline) {
-            _detailMedia.value = emptyList()
-        }
-        loadDetailMedia(item.id, bucketName)
-    }
-
-    fun loadDetailMedia(mediaId: String? = null, bucketName: String? = null) {
-        val filterIndex = selectedFilterIndex.value
-        val order = sortOrder.value
-        val albumFilter = albumMediaFilter.value
-        val excluded = excludedFolders.value
-        val excludedPaths = excludedPathRules.value
-        val queryKey = DetailQueryKey(
-            bucket = bucketName,
-            filterIndex = filterIndex,
-            order = order,
-            albumMediaFilter = albumFilter,
-            excluded = excluded,
-            excludedPaths = excludedPaths
-        )
-        val isSameQuery = currentDetailQueryKey == queryKey
-
-        if (isSameQuery && _detailMedia.value.isNotEmpty() && (mediaId == null || _detailMedia.value.any { it.id == mediaId || it.uri.toString() == mediaId })) {
-            return
-        }
-        if (loadDetailJob?.isActive == true && inFlightDetailQueryKey == queryKey && (mediaId == null || inFlightDetailMediaId == mediaId)) {
-            return
-        }
-
-        inFlightDetailQueryKey = queryKey
-        inFlightDetailMediaId = mediaId
-        loadDetailJob?.cancel()
-        loadDetailJob = viewModelScope.launch(Dispatchers.IO) {
-            if (bucketName == "External") {
-                val parsedUri = runCatching { Uri.parse(mediaId) }.getOrNull()
-                if (parsedUri != null && (parsedUri.scheme == "content" || parsedUri.scheme == "file")) {
-                    _detailMedia.value = listOf(createExternalGalleryItem(mediaId ?: parsedUri.toString(), parsedUri))
-                    currentDetailQueryKey = queryKey
-                    return@launch
-                }
-            }
-            if (bucketName == BucketNames.SEARCH_TEXT) {
-                _detailMedia.value = _ftsSearchResults.value
-                currentDetailQueryKey = queryKey
-                return@launch
-            }
-            if (bucketName == BucketNames.SEARCH_SMART) {
-                _detailMedia.value = _smartSearchResults.value
-                currentDetailQueryKey = queryKey
-                return@launch
-            }
-            if (bucketName == BucketNames.FAVORITES) {
-                _detailMedia.value = favoriteMedia.value
-                currentDetailQueryKey = queryKey
-                return@launch
-            }
-            if (bucketName == "geotagged") {
-                val excluded = excludedFolders.value.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                val excludedClauses = StringBuilder()
-                val queryArgs = mutableListOf<Any>()
-                for (chunk in excluded.chunked(400)) {
-                    val placeholders = chunk.joinToString(",") { "?" }
-                    excludedClauses.append(" AND cm.bucketName NOT IN ($placeholders)")
-                    queryArgs.addAll(chunk)
-                }
-                val queryString = "SELECT cm.* FROM core_media cm WHERE cm.latitude IS NOT NULL AND cm.longitude IS NOT NULL AND cm.bucketName != 'Trash' AND cm.uriString NOT IN (SELECT originalUri FROM vault_media) AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)$excludedClauses ORDER BY cm.dateAdded DESC"
-                val query = androidx.sqlite.db.SimpleSQLiteQuery(queryString, queryArgs.toTypedArray())
-                val entities = try {
-                    database.mediaDao().getMediaRaw(query)
-                } catch (e: Exception) {
-                    emptyList()
-                }
-                val items = entities.map { entity ->
-                    val uri = Uri.parse(entity.uriString)
-                    val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
-                    GalleryItem(
-                        id = entity.id.toString(),
-                        uri = uri,
-                        bucketName = entity.bucketName,
-                        dateAdded = entity.dateAdded,
-                        size = entity.size,
-                        name = entity.name,
-                        dateModified = entity.dateModified,
-                        path = entity.filePath,
-                        isVideo = entity.isVideo,
-                        durationMs = entity.durationMs,
-                        localExists = exists,
-                        resolvedUri = resolved,
-                        latitude = entity.latitude,
-                        longitude = entity.longitude
-                    )
-                }
-                
-                _detailMedia.value = items
-                currentDetailQueryKey = queryKey
-                return@launch
-            }
-
-            if (bucketName?.startsWith("person:") == true) {
-                val personId = bucketName.removePrefix("person:").toLongOrNull()
-                if (personId != null) {
-                    val entities = database.faceDao().getMediaForPerson(personId)
-                    val items = entities.map { entity ->
-                        val uri = Uri.parse(entity.uriString)
-                        val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
-                        GalleryItem(
-                            id = entity.id.toString(),
-                            uri = uri,
-                            bucketName = entity.bucketName,
-                            dateAdded = entity.dateAdded,
-                            size = entity.size,
-                            name = entity.name,
-                            dateModified = entity.dateModified,
-                            path = entity.filePath,
-                            isVideo = entity.isVideo,
-                            durationMs = entity.durationMs,
-                            localExists = exists,
-                            resolvedUri = resolved,
-                            latitude = entity.latitude,
-                            longitude = entity.longitude
-                        )
-                    }
-                    _detailMedia.value = items
-                    currentDetailQueryKey = queryKey
-                    return@launch
-                }
-            }
-
-            // Build the SQLite query for the bucket
-            val smartIds = smartSearchResults.value.map { it.id }
-            val ftsIds = ftsSearchResults.value.map { it.id }
-            val qc = buildMediaConditions(
-                bucket = bucketName, 
-                filterIndex = filterIndex, 
-                excluded = excluded,
-                favIds = favoriteIds.value,
-                ftsIds = ftsIds,
-                smartIds = smartIds,
-                albumMediaFilter = albumFilter
-            )
-            val queryString = "SELECT cm.* FROM core_media cm " +
-                buildWhereClause(qc) + buildOrderClause(order, bucketName, smartIds)
-
-            val query = androidx.sqlite.db.SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
-            val entities = try {
-                database.mediaDao().getMediaRaw(query)
-            } catch (e: Exception) {
-                emptyList()
-            }
-            val items = entities.map { entity ->
-                val uri = Uri.parse(entity.uriString)
-                GalleryItem(
-                    id = entity.id.toString(),
-                    uri = uri,
-                    bucketName = entity.bucketName,
-                    dateAdded = entity.dateAdded,
-                    size = entity.size,
-                    name = entity.name,
-                    dateModified = entity.dateModified,
-                    path = entity.filePath,
-                    isVideo = entity.isVideo,
-                    durationMs = entity.durationMs,
-                    localExists = true,
-                    resolvedUri = uri
-                )
-            }
-
-            val finalItems = items
-
-            val containsTarget = if (mediaId != null) finalItems.any { it.id == mediaId || it.uri.toString() == mediaId } else true
-            if (finalItems.isNotEmpty() && containsTarget) {
-                _detailMedia.value = finalItems
-                currentDetailQueryKey = queryKey
-            } else if (mediaId != null) {
-                // Fetch the clicked item as a fallback
-                val idLong = mediaId.toLongOrNull()
-                val entity = idLong?.let { database.mediaDao().getMediaById(it) }
-                    ?: database.mediaDao().getMediaByUri(mediaId)
-                if (entity != null) {
-                    val uri = Uri.parse(entity.uriString)
-                    val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
-                    val fallbackItem = GalleryItem(
-                        id = entity.id.toString(),
-                        uri = uri,
-                        bucketName = entity.bucketName,
-                        dateAdded = entity.dateAdded,
-                        size = entity.size,
-                        name = entity.name,
-                        dateModified = entity.dateModified,
-                        path = entity.filePath,
-                        isVideo = entity.isVideo,
-                        durationMs = entity.durationMs,
-                        localExists = exists,
-                        resolvedUri = resolved
-                    )
-                    _detailMedia.value = listOf(fallbackItem)
-                } else {
-                    val parsedUri = runCatching { Uri.parse(mediaId) }.getOrNull()
-                    if (parsedUri != null && (parsedUri.scheme == "content" || parsedUri.scheme == "file")) {
-                        _detailMedia.value = listOf(createExternalGalleryItem(mediaId, parsedUri))
-                    } else {
-                        _detailMedia.value = emptyList()
-                    }
-                }
-            } else if (finalItems.isNotEmpty()) {
-                _detailMedia.value = finalItems
-                currentDetailQueryKey = queryKey
-            }
-        }
-    }
-
-    private fun createExternalGalleryItem(mediaId: String, parsedUri: Uri): GalleryItem {
-        val app = getApplication<android.app.Application>()
-        val isVideo = runCatching {
-            val mime = app.contentResolver.getType(parsedUri)
-            mime?.startsWith("video/") == true ||
-                (parsedUri.lastPathSegment ?: "").lowercase().let { 
-                    it.endsWith(".mp4") || it.endsWith(".mkv") || it.endsWith(".mov") || it.endsWith(".webm") || it.endsWith(".avi") || it.endsWith(".3gp")
-                }
-        }.getOrDefault(false)
-
-        val resolvedPath = if (parsedUri.scheme == "file") {
-            parsedUri.path ?: ""
-        } else {
-            runCatching {
-                var filePath = ""
-                app.contentResolver.query(
-                    parsedUri,
-                    arrayOf(android.provider.MediaStore.MediaColumns.DATA),
-                    null,
-                    null,
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val dataIdx = cursor.getColumnIndex(android.provider.MediaStore.MediaColumns.DATA)
-                        if (dataIdx >= 0) {
-                            filePath = cursor.getString(dataIdx) ?: ""
-                        }
-                    }
-                }
-                if (filePath.isNotEmpty() && java.io.File(filePath).exists()) filePath else ""
-            }.getOrDefault("")
-        }
-
-        val fileName = runCatching {
-            var displayName: String? = null
-            if (parsedUri.scheme == "content") {
-                app.contentResolver.query(
-                    parsedUri,
-                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
-                    null,
-                    null,
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        if (nameIdx >= 0) displayName = cursor.getString(nameIdx)
-                    }
-                }
-            }
-            val defaultName = getApplication<Application>().getString(R.string.media_default_name)
-            displayName ?: parsedUri.lastPathSegment ?: defaultName
-        }.getOrDefault(parsedUri.lastPathSegment ?: getApplication<Application>().getString(R.string.media_default_name))
-
-        val fileSize = runCatching {
-            var s = 0L
-            if (parsedUri.scheme == "content") {
-                app.contentResolver.query(
-                    parsedUri,
-                    arrayOf(android.provider.OpenableColumns.SIZE),
-                    null,
-                    null,
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val sizeIdx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                        if (sizeIdx >= 0) s = cursor.getLong(sizeIdx)
-                    }
-                }
-            } else if (parsedUri.scheme == "file") {
-                val f = java.io.File(parsedUri.path ?: "")
-                if (f.exists()) s = f.length()
-            }
-            s
-        }.getOrDefault(0L)
-
-        return GalleryItem(
-            id = mediaId,
-            uri = parsedUri,
-            bucketName = "External",
-            dateAdded = System.currentTimeMillis() / 1000L,
-            size = fileSize,
-            name = fileName,
-            dateModified = System.currentTimeMillis() / 1000L,
-            path = resolvedPath,
-            isVideo = isVideo,
-            durationMs = null,
-            localExists = true,
-            resolvedUri = parsedUri
-        )
-    }
-
-    fun recordMediaView(mediaId: String) {
-        // No-op for local-first gallery
-    }
-
-    fun renameMedia(
-        context: android.content.Context,
-        item: GalleryItem,
-        newName: String,
-        onSecurityException: (android.app.PendingIntent) -> Unit
-    ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val uri = item.uri
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, newName)
-                }
-
-                try {
-                    val rows = context.contentResolver.update(uri, values, null, null)
-                    if (rows > 0) {
-                        database.mediaDao().updateMediaName(item.id.toLong(), newName)
-
-                        val currentDetailMedia = _detailMedia.value
-                        val updatedList = currentDetailMedia.map {
-                            if (it.id == item.id) {
-                                it.copy(name = newName)
-                            } else {
-                                it
-                            }
-                        }
-                        _detailMedia.value = updatedList
-
-                        withContext(Dispatchers.Main) {
-                            showToast(getApplication<Application>().getString(R.string.toast_renamed_to, newName))
-                        }
-                    } else {
-                        withContext(Dispatchers.Main) {
-                            showToast(getApplication<Application>().getString(R.string.toast_rename_no_rows))
-                        }
-                    }
-                } catch (securityException: SecurityException) {
-                    val recoverable = securityException as? android.app.RecoverableSecurityException
-                    if (recoverable != null) {
-                        withContext(Dispatchers.Main) {
-                            onSecurityException(recoverable.userAction.actionIntent)
-                        }
-                    } else {
-                        val pendingIntent = android.provider.MediaStore.createWriteRequest(context.contentResolver, listOf(uri))
-                        withContext(Dispatchers.Main) {
-                            onSecurityException(pendingIntent)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    val app = getApplication<Application>()
-                    showToast(app.getString(R.string.toast_error_renaming, e.message ?: app.getString(R.string.err_unknown)))
-                }
-            }
-        }
-    }
     private fun calculateRotatedOrientation(currentOrient: Int, degrees: Int): Int {
         val normDegrees = ((degrees % 360) + 360) % 360
         return when (normDegrees) {
             90 -> when (currentOrient) {
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
-                else -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90
+                ExifInterface.ORIENTATION_NORMAL -> ExifInterface.ORIENTATION_ROTATE_90
+                ExifInterface.ORIENTATION_ROTATE_90 -> ExifInterface.ORIENTATION_ROTATE_180
+                ExifInterface.ORIENTATION_ROTATE_180 -> ExifInterface.ORIENTATION_ROTATE_270
+                ExifInterface.ORIENTATION_ROTATE_270 -> ExifInterface.ORIENTATION_NORMAL
+                else -> ExifInterface.ORIENTATION_ROTATE_90
             }
+
             180 -> when (currentOrient) {
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90
-                else -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180
+                ExifInterface.ORIENTATION_NORMAL -> ExifInterface.ORIENTATION_ROTATE_180
+                ExifInterface.ORIENTATION_ROTATE_180 -> ExifInterface.ORIENTATION_NORMAL
+                ExifInterface.ORIENTATION_ROTATE_90 -> ExifInterface.ORIENTATION_ROTATE_270
+                ExifInterface.ORIENTATION_ROTATE_270 -> ExifInterface.ORIENTATION_ROTATE_90
+                else -> ExifInterface.ORIENTATION_ROTATE_180
             }
+
             270 -> when (currentOrient) {
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
-                else -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270
+                ExifInterface.ORIENTATION_NORMAL -> ExifInterface.ORIENTATION_ROTATE_270
+                ExifInterface.ORIENTATION_ROTATE_270 -> ExifInterface.ORIENTATION_ROTATE_180
+                ExifInterface.ORIENTATION_ROTATE_180 -> ExifInterface.ORIENTATION_ROTATE_90
+                ExifInterface.ORIENTATION_ROTATE_90 -> ExifInterface.ORIENTATION_NORMAL
+                else -> ExifInterface.ORIENTATION_ROTATE_270
             }
+
             else -> currentOrient
         }
     }
@@ -2224,9 +309,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             val uri = item.uri
             try {
                 val isJpegOrHeic = item.name.endsWith(".jpg", ignoreCase = true) ||
-                                  item.name.endsWith(".jpeg", ignoreCase = true) ||
-                                  item.name.endsWith(".heic", ignoreCase = true) ||
-                                  item.name.endsWith(".webp", ignoreCase = true)
+                    item.name.endsWith(".jpeg", ignoreCase = true) ||
+                    item.name.endsWith(".heic", ignoreCase = true) ||
+                    item.name.endsWith(".webp", ignoreCase = true)
 
                 if (isJpegOrHeic) {
                     val filePath = if (item.path.isNotBlank()) {
@@ -2252,13 +337,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
                     if (canWriteDirectly && file != null) {
                         try {
-                            val exif = androidx.exifinterface.media.ExifInterface(file)
+                            val exif = ExifInterface(file)
                             val currentOrient = exif.getAttributeInt(
-                                androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
-                                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                                ExifInterface.TAG_ORIENTATION,
+                                ExifInterface.ORIENTATION_NORMAL
                             )
                             val newOrient = calculateRotatedOrientation(currentOrient, normDegrees)
-                            exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, newOrient.toString())
+                            exif.setAttribute(ExifInterface.TAG_ORIENTATION, newOrient.toString())
                             exif.saveAttributes()
                             success = true
                         } catch (_: Exception) {}
@@ -2269,13 +354,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                             val pfd = context.contentResolver.openFileDescriptor(uri, "rw")
                             if (pfd != null) {
                                 pfd.use { fd ->
-                                    val exif = androidx.exifinterface.media.ExifInterface(fd.fileDescriptor)
+                                    val exif = ExifInterface(fd.fileDescriptor)
                                     val currentOrient = exif.getAttributeInt(
-                                        androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
-                                        androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                                        ExifInterface.TAG_ORIENTATION,
+                                        ExifInterface.ORIENTATION_NORMAL
                                     )
                                     val newOrient = calculateRotatedOrientation(currentOrient, normDegrees)
-                                    exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, newOrient.toString())
+                                    exif.setAttribute(ExifInterface.TAG_ORIENTATION, newOrient.toString())
                                     exif.saveAttributes()
                                     success = true
                                 }
@@ -2289,11 +374,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 if (!success) {
-                    val exportResult = com.inferno.gallery.ui.editor.engine.ImageExportWorker.exportImage(
+                    val exportResult = ImageExportWorker.exportImage(
                         context = context,
                         sourceUri = uri,
-                        cropState = com.inferno.gallery.ui.editor.model.CropState(rotation = normDegrees),
-                        tuneValues = com.inferno.gallery.ui.editor.model.TuneValues(),
+                        cropState = CropState(rotation = normDegrees),
+                        tuneValues = TuneValues(),
                         overwrite = true
                     )
                     success = exportResult.isSuccess
@@ -2315,7 +400,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
 
                     // Invalidate grid thumbnail cache entries across Coil and notify MediaScanner
-                    com.inferno.gallery.ui.utils.ImageCacheEvictor.evictMedia(context, uri, explicitId = item.id)
+                    ImageCacheEvictor.evictMedia(context, uri, explicitId = item.id)
 
                     withContext(Dispatchers.Main) {
                         onSuccess()
@@ -2352,28 +437,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-
-    private val _gridCellsCount = MutableStateFlow(4)
+    internal val _gridCellsCount = MutableStateFlow(4)
     val gridCellsCount: StateFlow<Int> = _gridCellsCount.asStateFlow()
 
-    private var saveGridCellsJob: kotlinx.coroutines.Job? = null
+    internal var saveGridCellsJob: Job? = null
 
-    init {
-        viewModelScope.launch {
-            _gridCellsCount.value = settingsRepository.gridCellsCountFlow.first().coerceIn(2, 8)
-        }
-        viewModelScope.launch(Dispatchers.Default) {
-            try {
-                val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(application)
-                if (searchEngine.isModelDownloaded()) {
-                    Log.d("GalleryViewModel", "Pre-warming Smart Search tokenizer...")
-                    searchEngine.prewarmTokenizer()
-                }
-            } catch (e: Exception) {
-                Log.w("GalleryViewModel", "Failed to pre-warm Smart Search tokenizer: ${e.message}")
-            }
-        }
-    }
+    init { bootstrapGallery4() }
 
     val thumbnailCornerRadius: StateFlow<Float> = settingsRepository.thumbnailCornerRadiusFlow.stateIn(
         scope = viewModelScope,
@@ -2381,15 +450,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         initialValue = 0f
     )
 
-
-    fun setThumbnailCornerRadius(radius: Float) {
-        viewModelScope.launch {
-            settingsRepository.updateThumbnailCornerRadius(radius.coerceIn(0f, 16f))
-        }
-    }
-
-
-    private val _selectedUris = MutableStateFlow<Set<String>>(emptySet())
+    internal val _selectedUris = MutableStateFlow<Set<String>>(emptySet())
     val selectedUris: StateFlow<Set<String>> = _selectedUris.asStateFlow()
 
     val isSelectionMode: StateFlow<Boolean> = _selectedUris.map { it.isNotEmpty() }
@@ -2399,119 +460,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             initialValue = false
         )
 
-    fun toggleSelection(uri: String) {
-        val current = _selectedUris.value.toMutableSet()
-        if (current.contains(uri)) {
-            current.remove(uri)
-        } else {
-            current.add(uri)
-        }
-        _selectedUris.value = current
-    }
-
-    fun toggleSelectionBatch(uris: Collection<String>) {
-        if (uris.isEmpty()) return
-        val current = _selectedUris.value.toMutableSet()
-        val allSelected = uris.all { it in current }
-        if (allSelected) {
-            current.removeAll(uris.toSet())
-        } else {
-            current.addAll(uris)
-        }
-        _selectedUris.value = current
-    }
-
-    fun clearSelection() {
-        _isDragSelecting.value = false
-        _selectedUris.value = emptySet()
-        _draggedUris.value = emptySet()
-        baseSelectedUris = emptySet()
-    }
-
-    private var baseSelectedUris = emptySet<String>()
-    private val _draggedUris = MutableStateFlow<Set<String>>(emptySet())
-    private var dragSelecting = true
-    private val _isDragSelecting = MutableStateFlow(false)
+    internal var baseSelectedUris = emptySet<String>()
+    internal val _draggedUris = MutableStateFlow<Set<String>>(emptySet())
+    internal var dragSelecting = true
+    internal val _isDragSelecting = MutableStateFlow(false)
     val isDragSelecting: StateFlow<Boolean> = _isDragSelecting.asStateFlow()
-
-    fun startDragSelection(initialUri: String, isSelecting: Boolean) {
-        _isDragSelecting.value = true
-        baseSelectedUris = _selectedUris.value
-        dragSelecting = isSelecting
-        _draggedUris.value = setOf(initialUri)
-        updateSelectionState()
-    }
-
-    fun updateDragSelection(uris: Set<String>) {
-        _draggedUris.value = uris
-        updateSelectionState()
-    }
-
-    fun endDragSelection() {
-        _isDragSelecting.value = false
-        _selectedUris.value = getMergedSelection()
-        _draggedUris.value = emptySet()
-        baseSelectedUris = emptySet()
-    }
-
-    private fun getMergedSelection(): Set<String> {
-        return if (dragSelecting) {
-            baseSelectedUris + _draggedUris.value
-        } else {
-            baseSelectedUris - _draggedUris.value
-        }
-    }
-
-    private fun updateSelectionState() {
-        _selectedUris.value = getMergedSelection()
-    }
-
-    fun toggleSelectAll() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val bucket = _currentBucket.value
-            val filterIndex = selectedFilterIndex.value
-
-            val qc = buildMediaConditions(
-                bucket = bucket,
-                filterIndex = filterIndex,
-                ftsIds = ftsSearchResults.value.map { it.id },
-                smartIds = smartSearchResults.value.map { it.id }
-            )
-            val queryString = "SELECT cm.uriString FROM core_media cm " +
-                buildWhereClause(qc)
-
-            try {
-                val dbQuery = androidx.sqlite.db.SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
-                val allUris = database.mediaDao().getUrisRaw(dbQuery).toSet()
-
-                val currentSelected = _selectedUris.value
-                val allSelected = allUris.isNotEmpty() && allUris.all { currentSelected.contains(it) }
-
-                if (allSelected) {
-                    // Deselect all matching items in current view
-                    _selectedUris.value = currentSelected - allUris
-                } else {
-                    // Select all matching items in current view
-                    _selectedUris.value = currentSelected + allUris
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Error toggling select all: ${e.message}", e)
-            }
-        }
-    }
-
-    suspend fun getAllTrashUris(): List<String> = withContext(Dispatchers.IO) {
-        val qc = buildMediaConditions(bucket = com.inferno.gallery.data.BucketNames.TRASH, filterIndex = 0)
-        val queryString = "SELECT cm.uriString FROM core_media cm " + buildWhereClause(qc)
-        try {
-            database.mediaDao().getUrisRaw(
-                androidx.sqlite.db.SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
-            )
-        } catch (e: Exception) {
-            android.util.Log.e("GalleryViewModel", "Error loading trash URIs: ${e.message}", e)
-            emptyList()
-        }
-    }
 
     fun isCoverValid(uriString: String?): Boolean {
         if (uriString.isNullOrBlank()) return false
@@ -2522,9 +475,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     val path = uri.path ?: return false
                     File(path).exists()
                 }
+
                 "content" -> {
                     getApplication<Application>().contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
                 }
+
                 else -> false
             }
         } catch (e: Exception) {
@@ -2535,143 +490,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val albumCustomCovers: StateFlow<Map<String, String>> = settingsRepository.albumCustomCoversFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    fun setAlbumCustomCover(bucketName: String, uriString: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val uri = Uri.parse(uriString)
-                val finalUriString = if (uri.scheme == "file") {
-                    uriString
-                } else {
-                    val coversDir = File(getApplication<Application>().filesDir, "album_covers").apply { mkdirs() }
-                    val safeBucket = bucketName.filter { it.isLetterOrDigit() }.take(20)
-                    val targetFile = File(coversDir, "cover_${safeBucket}_${bucketName.hashCode()}.jpg")
-
-                    val copied = getApplication<Application>().contentResolver.openInputStream(uri)?.use { inputStream ->
-                        targetFile.outputStream().use { outputStream ->
-                            inputStream.copyTo(outputStream) > 0
-                        }
-                    } ?: false
-
-                    if (copied && targetFile.exists() && targetFile.length() > 0) {
-                        Uri.fromFile(targetFile).toString()
-                    } else {
-                        uriString
-                    }
-                }
-                settingsRepository.setAlbumCustomCover(bucketName, finalUriString)
-            } catch (e: Exception) {
-                Log.e("GalleryViewModel", "Failed to save custom album cover for $bucketName", e)
-                settingsRepository.setAlbumCustomCover(bucketName, uriString)
-            }
-        }
-    }
-
-    fun removeAlbumCustomCover(bucketName: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val coversDir = File(getApplication<Application>().filesDir, "album_covers")
-                val safeBucket = bucketName.filter { it.isLetterOrDigit() }.take(20)
-                val targetFile = File(coversDir, "cover_${safeBucket}_${bucketName.hashCode()}.jpg")
-                if (targetFile.exists()) {
-                    targetFile.delete()
-                }
-            } catch (e: Exception) {
-                Log.e("GalleryViewModel", "Error deleting album cover file", e)
-            }
-            settingsRepository.removeAlbumCustomCover(bucketName)
-        }
-    }
-
     val albumCustomShapes: StateFlow<Map<String, String>> = settingsRepository.albumCustomShapesFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
-
-    fun setAlbumCustomShape(bucketName: String, shapeId: String) {
-        viewModelScope.launch {
-            settingsRepository.setAlbumCustomShape(bucketName, shapeId)
-        }
-    }
-
-    fun removeAlbumCustomShape(bucketName: String) {
-        viewModelScope.launch {
-            settingsRepository.removeAlbumCustomShape(bucketName)
-        }
-    }
 
     val showEmptyAlbums: StateFlow<Boolean> = settingsRepository.showEmptyAlbumsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    private val _emptyAlbumsRefreshTrigger = MutableStateFlow(0L)
-    fun refreshEmptyAlbums() {
-        _emptyAlbumsRefreshTrigger.value = System.currentTimeMillis()
-    }
-
-    private fun scanEmptyAlbumDirectories(
-        showHidden: Boolean,
-        existingBucketNames: Set<String>
-    ): List<File> {
-        val results = mutableListOf<File>()
-        val seenNames = existingBucketNames.map { it.lowercase() }.toMutableSet()
-
-        val mediaRoots = listOfNotNull(
-            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES),
-            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM),
-            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES)
-        ).filter { it.exists() && it.isDirectory }
-
-        val mediaExtensions = setOf(
-            "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "dng",
-            "mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v"
-        )
-
-        fun hasMediaFiles(dir: File): Boolean {
-            val files = dir.listFiles() ?: return false
-            return files.any { f ->
-                f.isFile && mediaExtensions.contains(f.extension.lowercase())
-            }
-        }
-
-        val ignoredDirNames = setOf(
-            "thumbnails", ".thumbnails", "cache", ".cache", "android", "lost.dir",
-            "system volume information", ".gallery"
-        )
-
-        for (root in mediaRoots) {
-            val subDirs = root.listFiles { file ->
-                file.isDirectory &&
-                (showHidden || (!file.name.startsWith(".") && !File(file, ".nomedia").exists())) &&
-                !ignoredDirNames.contains(file.name.lowercase())
-            } ?: continue
-
-            for (subDir in subDirs) {
-                val nameLower = subDir.name.lowercase()
-                if (!seenNames.contains(nameLower)) {
-                    if (!hasMediaFiles(subDir)) {
-                        results.add(subDir)
-                        seenNames.add(nameLower)
-                    }
-                }
-
-                // Also scan 1 level deeper in Pictures and DCIM
-                val nestedDirs = subDir.listFiles { file ->
-                    file.isDirectory &&
-                    (showHidden || (!file.name.startsWith(".") && !File(file, ".nomedia").exists())) &&
-                    !ignoredDirNames.contains(file.name.lowercase())
-                } ?: continue
-
-                for (nested in nestedDirs) {
-                    val nestedLower = nested.name.lowercase()
-                    if (!seenNames.contains(nestedLower)) {
-                        if (!hasMediaFiles(nested)) {
-                            results.add(nested)
-                            seenNames.add(nestedLower)
-                        }
-                    }
-                }
-            }
-        }
-
-        return results
-    }
+    internal val _emptyAlbumsRefreshTrigger = MutableStateFlow(0L)
 
     val allAlbums: StateFlow<List<AlbumBucket>> = combine(
         database.mediaDao().observeBuckets(),
@@ -2690,9 +515,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
         val existingBuckets = buckets.filter { bucket ->
             !excludedKeywords.contains(bucket.bucketName) &&
-            !excluded.contains(bucket.bucketName) &&
-            !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(bucket.sampleFilePath, excludedPaths) &&
-            (showHidden || !bucket.bucketName.startsWith("."))
+                !excluded.contains(bucket.bucketName) &&
+                !ExcludedFolderMatcher.matchesFilePath(bucket.sampleFilePath, excludedPaths) &&
+                (showHidden || !bucket.bucketName.startsWith("."))
         }.map { b ->
             val defaultUri = if (b.coverUriString != null) Uri.parse(b.coverUriString) else Uri.EMPTY
             val customUriString = customCovers[b.bucketName]
@@ -2760,17 +585,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // All bucket names for the Settings "Excluded Folders" UI (includes all folders)
-    val folderTreeNodes: StateFlow<List<com.inferno.gallery.data.FolderTreeNode>> = database.mediaDao().observeBuckets()
+    val folderTreeNodes: StateFlow<List<FolderTreeNode>> = database.mediaDao().observeBuckets()
         .map { buckets ->
             val dirCounts = linkedMapOf<String, Int>()
             for (b in buckets) {
                 if (b.bucketName == "Trash") continue
-                val dir = com.inferno.gallery.data.ExcludedFolderMatcher.parentDirectoryOf(b.sampleFilePath)
+                val dir = ExcludedFolderMatcher.parentDirectoryOf(b.sampleFilePath)
                 if (dir.isNotEmpty()) {
                     dirCounts[dir] = (dirCounts[dir] ?: 0) + b.itemCount
                 }
             }
-            com.inferno.gallery.data.ExcludedFolderMatcher.buildFolderTree(dirCounts)
+            ExcludedFolderMatcher.buildFolderTree(dirCounts)
         }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -2783,8 +608,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (rules.isEmpty()) return@combine emptySet()
         buckets.asSequence()
             .filter { b ->
-                val dir = com.inferno.gallery.data.ExcludedFolderMatcher.parentDirectoryOf(b.sampleFilePath)
-                dir.isNotEmpty() && com.inferno.gallery.data.ExcludedFolderMatcher.matchesDirectory(dir, rules)
+                val dir = ExcludedFolderMatcher.parentDirectoryOf(b.sampleFilePath)
+                dir.isNotEmpty() && ExcludedFolderMatcher.matchesDirectory(dir, rules)
             }
             .map { it.bucketName }
             .toSet()
@@ -2817,12 +642,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     ) { entities, excluded, excludedPaths ->
         entities.filter {
             !excluded.contains(it.bucketName) &&
-                !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) &&
+                !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) &&
                 it.bucketName != "Trash"
         }
             .map { entity ->
                 val uri = Uri.parse(entity.uriString)
-                val exists = java.io.File(entity.filePath).exists()
+                val exists = File(entity.filePath).exists()
                 GalleryItem(
                     id = entity.id.toString(),
                     uri = uri,
@@ -2855,25 +680,25 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         _qualityCacheTick
     ) { entities, excluded, excludedPaths, _ ->
         val app = getApplication<Application>()
-        val qualityCache = com.inferno.gallery.data.PhotoQualityCache.getInstance(app)
+        val qualityCache = PhotoQualityCache.getInstance(app)
         qualityCache.ensureLoaded()
         val qualitySnapshot = qualityCache.snapshot()
 
         val filtered = entities.filter {
             !excluded.contains(it.bucketName) &&
-                !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) &&
+                !ExcludedFolderMatcher.matchesFilePath(it.filePath, excludedPaths) &&
                 it.bucketName != "Trash" &&
                 it.pHash != null
         }
         if (filtered.isEmpty()) return@combine Pair(emptyList(), emptyList())
 
-        val entityById = HashMap<Long, com.inferno.gallery.data.db.CoreMediaEntity>(filtered.size)
-        val candidates = ArrayList<com.inferno.gallery.data.SimilarCandidate>(filtered.size)
+        val entityById = HashMap<Long, CoreMediaEntity>(filtered.size)
+        val candidates = ArrayList<SimilarCandidate>(filtered.size)
         for (entity in filtered) {
             entityById[entity.id] = entity
             val metrics = qualitySnapshot[entity.id]?.takeIf { it.dateModified == entity.dateModified }
             candidates.add(
-                com.inferno.gallery.data.SimilarCandidate(
+                SimilarCandidate(
                     id = entity.id,
                     pHash = entity.pHash!!,
                     dateAddedSec = entity.dateAdded,
@@ -2881,7 +706,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     fileHash = entity.fileHash,
                     sharpness = metrics?.sharpness ?: 0f,
                     pixelCount = metrics?.pixelCount ?: 0L,
-                    isScreenshotOrDownload = com.inferno.gallery.data.SimilarPhotoAnalyzer.isScreenshotOrDownload(
+                    isScreenshotOrDownload = SimilarPhotoAnalyzer.isScreenshotOrDownload(
                         entity.bucketName,
                         entity.name,
                         entity.filePath
@@ -2890,7 +715,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             )
         }
 
-        fun toGalleryItem(entity: com.inferno.gallery.data.db.CoreMediaEntity): GalleryItem {
+        fun toGalleryItem(entity: CoreMediaEntity): GalleryItem {
             val uri = Uri.parse(entity.uriString)
             return GalleryItem(
                 id = entity.id.toString(),
@@ -2912,7 +737,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             )
         }
 
-        val clusters = com.inferno.gallery.data.SimilarPhotoClusterer.cluster(candidates)
+        val clusters = SimilarPhotoClusterer.cluster(candidates)
         val similarGroups = clusters.mapNotNull { cluster ->
             val items = cluster.memberIds.mapNotNull { id ->
                 val entity = entityById[id] ?: return@mapNotNull null
@@ -2933,7 +758,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             )
         }
 
-        val blurryIds = com.inferno.gallery.data.SimilarPhotoClusterer.detectBlurry(candidates)
+        val blurryIds = SimilarPhotoClusterer.detectBlurry(candidates)
         val blurryItems = blurryIds.mapNotNull { id ->
             val entity = entityById[id] ?: return@mapNotNull null
             val metrics = qualitySnapshot[id]?.takeIf { it.dateModified == entity.dateModified } ?: return@mapNotNull null
@@ -2978,142 +803,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         bytes
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
-    fun scanForDuplicates(scanLimit: Int = 500) {
-        if (_duplicateScanState.value is DuplicateScanState.Scanning) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val app = getApplication<Application>()
-
-                // Phase 1: Exact duplicates (same byte size -> SHA-256)
-                val candidates = database.mediaDao().getMediaSharingSameSize()
-                val needsHash = candidates.filter { it.fileHash == null }
-
-                // Phase 2: Similar / Burst & Blurry photo perceptual hash + sharpness scan
-                val needsPHash = database.mediaDao().getImagesNeedingPHash(limit = scanLimit)
-                val totalWork = needsHash.size + needsPHash.size
-
-                if (totalWork == 0) {
-                    _qualityCacheTick.value++
-                    _duplicateScanState.value = DuplicateScanState.Done
-                    return@launch
-                }
-
-                _duplicateScanState.value = DuplicateScanState.Scanning(
-                    0,
-                    totalWork,
-                    getApplication<Application>().getString(R.string.cleaner_stage_exact)
-                )
-
-                val updates = mutableListOf<com.inferno.gallery.data.db.CoreMediaEntity>()
-                val saveBatchSize = 100
-                var processed = 0
-
-                for (entity in needsHash) {
-                    val uri = Uri.parse(entity.uriString)
-                    val hash = com.inferno.gallery.utils.HashUtils.computeMediaHash(
-                        app.contentResolver,
-                        uri,
-                        entity.filePath
-                    )
-                    if (hash != null && hash != entity.fileHash) {
-                        updates.add(entity.copy(fileHash = hash))
-                    }
-
-                    if (updates.size >= saveBatchSize) {
-                        database.mediaDao().insertAll(updates)
-                        updates.clear()
-                    }
-
-                    processed++
-                    if (processed % 5 == 0 || processed == needsHash.size) {
-                        _duplicateScanState.value = DuplicateScanState.Scanning(
-                            processed,
-                            totalWork,
-                            getApplication<Application>().getString(R.string.cleaner_stage_exact)
-                        )
-                    }
-                }
-
-                if (updates.isNotEmpty()) {
-                    database.mediaDao().insertAll(updates)
-                    updates.clear()
-                }
-
-                if (needsPHash.isNotEmpty()) {
-                    val qualityCache = com.inferno.gallery.data.PhotoQualityCache.getInstance(app)
-                    qualityCache.ensureLoaded()
-                    val pHashBatch = ArrayList<Pair<Long, Long>>(40)
-
-                    for (entity in needsPHash) {
-                        val sig = com.inferno.gallery.data.SimilarPhotoAnalyzer.analyze(
-                            contentResolver = app.contentResolver,
-                            uri = Uri.parse(entity.uriString),
-                            filePath = entity.filePath
-                        )
-                        if (sig != null) {
-                            pHashBatch.add(entity.id to sig.pHash)
-                            qualityCache.put(
-                                entity.id,
-                                com.inferno.gallery.data.PhotoQualityMetrics(
-                                    dateModified = entity.dateModified,
-                                    sharpness = sig.sharpness,
-                                    pixelCount = sig.pixelCount
-                                )
-                            )
-                        }
-                        if (pHashBatch.size >= 40) {
-                            database.mediaDao().updatePHashBatch(pHashBatch)
-                            pHashBatch.clear()
-                            _qualityCacheTick.value++
-                        }
-                        processed++
-                        if (processed % 8 == 0 || processed == totalWork) {
-                            _duplicateScanState.value = DuplicateScanState.Scanning(
-                                processed,
-                                totalWork,
-                                getApplication<Application>().getString(R.string.cleaner_stage_similar)
-                            )
-                        }
-                    }
-
-                    if (pHashBatch.isNotEmpty()) {
-                        database.mediaDao().updatePHashBatch(pHashBatch)
-                        pHashBatch.clear()
-                    }
-                    qualityCache.persist()
-                    _qualityCacheTick.value++
-                }
-
-                _duplicateScanState.value = DuplicateScanState.Done
-            } catch (e: Exception) {
-                e.printStackTrace()
-                _duplicateScanState.value = DuplicateScanState.Done
-            }
-        }
-    }
-
-    fun scanPhotoSpheres() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val candidates = database.mediaDao().getUncheckedSphereCandidates()
-                if (candidates.isEmpty()) return@launch
-                val app = getApplication<Application>()
-                val updates = candidates.map { candidate ->
-                    val isSphere = com.inferno.gallery.data.PhotoSphereHelper.isPhotoSphere(
-                        context = app,
-                        filePath = candidate.filePath,
-                        uriString = candidate.uriString
-                    )
-                    com.inferno.gallery.data.db.PhotoSphereEntity(mediaId = candidate.id, isSphere = isSphere)
-                }
-                database.mediaDao().insertPhotoSpheres(updates)
-                Log.d("GalleryViewModel", "Classified ${updates.size} photo sphere candidates")
-            } catch (e: Exception) {
-                Log.e("GalleryViewModel", "Failed to scan photo spheres: ${e.message}")
-            }
-        }
-    }
-
     // ── GPS Scan State ──
     sealed class GpsScanState {
         data object Idle : GpsScanState()
@@ -3121,92 +810,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         data object Done : GpsScanState()
     }
 
-    private val _gpsScanState = MutableStateFlow<GpsScanState>(GpsScanState.Idle)
+    internal val _gpsScanState = MutableStateFlow<GpsScanState>(GpsScanState.Idle)
     val gpsScanState: StateFlow<GpsScanState> = _gpsScanState.asStateFlow()
-
-
-    fun scanGpsMetadata() {
-        if (_gpsScanState.value is GpsScanState.Scanning) return
-        viewModelScope.launch(Dispatchers.IO) {
-            _gpsScanState.value = GpsScanState.Scanning(0, 0)
-            try {
-                val needsGps = database.mediaDao().getMediaNeedingGps()
-                val total = needsGps.size
-
-                if (total > 0) {
-                    val batchSize = 100
-                    var processed = 0
-
-                    for (batch in needsGps.chunked(batchSize)) {
-                        val updates = batch.mapNotNull { entity ->
-                            try {
-                                val file = if (entity.filePath.isNotEmpty()) java.io.File(entity.filePath) else null
-                                if (file != null && file.exists()) {
-                                    val exif = androidx.exifinterface.media.ExifInterface(entity.filePath)
-                                    val latLong = exif.latLong
-                                    if (latLong != null) {
-                                        entity.copy(latitude = latLong[0], longitude = latLong[1])
-                                    } else null
-                                } else null
-                            } catch (_: Exception) { null }
-                        }
-
-                        if (updates.isNotEmpty()) {
-                            database.mediaDao().insertAll(updates)
-                        }
-
-                        processed += batch.size
-                        _gpsScanState.value = GpsScanState.Scanning(processed, total)
-                    }
-                }
-
-                // Load geotagged results & trigger reverse geocoding to populate Places Carousel
-                loadGeotaggedMedia()
-                val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
-                WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-                    "ReverseGeocodeWorker",
-                    ExistingWorkPolicy.REPLACE,
-                    geocodeRequest
-                )
-                _gpsScanState.value = GpsScanState.Done
-            } catch (e: Exception) {
-                e.printStackTrace()
-                _gpsScanState.value = GpsScanState.Done
-            }
-        }
-    }
-
-    fun loadGeotaggedMedia() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val excluded = excludedFolders.value
-                val entities = database.mediaDao().getGeotaggedMedia()
-                _geotaggedMedia.value = entities
-                    .filter { !excluded.contains(it.bucketName) && it.bucketName != "Trash" }
-                    .map { entity ->
-                        val uri = Uri.parse(entity.uriString)
-                        GalleryItem(
-                            id = entity.id.toString(),
-                            uri = uri,
-                            bucketName = entity.bucketName,
-                            dateAdded = entity.dateAdded,
-                            size = entity.size,
-                            name = entity.name,
-                            dateModified = entity.dateModified,
-                            path = entity.filePath,
-                            isVideo = entity.isVideo,
-                            durationMs = entity.durationMs,
-                            localExists = true,
-                            resolvedUri = resolveFileUri(uri, entity.filePath, entity.bucketName),
-                            latitude = entity.latitude,
-                            longitude = entity.longitude
-                        )
-                    }
-            } catch (e: Exception) {
-                Log.e("GalleryViewModel", "Failed to load geotagged media: ${e.message}")
-            }
-        }
-    }
 
     val mediaTypeBuckets: StateFlow<List<AlbumBucket>> = combine(
         listOf(
@@ -3288,7 +893,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         list
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-
     // User-pinned folders (from Settings, not the hardcoded system buckets)
     val userPinnedFolderNames: StateFlow<Set<String>> = settingsRepository.pinnedFoldersFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
@@ -3309,22 +913,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    fun togglePinAlbum(bucketName: String, onResult: ((Boolean) -> Unit)? = null) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val success = settingsRepository.togglePinnedFolder(bucketName)
-            if (onResult != null) {
-                withContext(Dispatchers.Main) {
-                    onResult(success)
-                }
-            }
-        }
-    }
-
-    private val _searchQuery = MutableStateFlow("")
+    internal val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _searchFilters = MutableStateFlow(com.inferno.gallery.data.SearchFilterState())
-    val searchFilters: StateFlow<com.inferno.gallery.data.SearchFilterState> = _searchFilters.asStateFlow()
+    internal val _searchFilters = MutableStateFlow(SearchFilterState())
+    val searchFilters: StateFlow<SearchFilterState> = _searchFilters.asStateFlow()
 
     /** All non-hidden recognized people available for composable search filtering (#53). */
     val availableSearchPeople: StateFlow<List<PersonEntity>> = database.faceDao()
@@ -3387,118 +980,34 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         initialValue = emptyList()
     )
 
-    fun addRecentSearch(query: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.addRecentSearch(query)
-        }
-    }
-
-    fun removeRecentSearch(query: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.removeRecentSearch(query)
-        }
-    }
-
-    fun clearRecentSearches() {
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.clearRecentSearches()
-        }
-    }
-
-
-    private var searchJob: kotlinx.coroutines.Job? = null
-
-    fun updateSearchFilters(transform: (com.inferno.gallery.data.SearchFilterState) -> com.inferno.gallery.data.SearchFilterState) {
-        val next = transform(_searchFilters.value)
-        if (next == _searchFilters.value) return
-        _searchFilters.value = next
-        val currentQuery = _searchQuery.value
-        searchJob?.cancel()
-        if (currentQuery.isBlank() && !next.isActive) {
-            _ftsSearchResults.value = emptyList()
-            _smartSearchResults.value = emptyList()
-            _isSearching.value = false
-            return
-        }
-        searchJob = viewModelScope.launch {
-            performUnifiedSearch(currentQuery, next)
-        }
-    }
-
-    fun clearSearchFilters() {
-        updateSearchFilters { it.clearAll() }
-    }
-
-    fun updateSearchQuery(query: String) {
-        _searchQuery.value = query
-        val filters = _searchFilters.value
-        if (query.isBlank() && !filters.isActive) {
-            _ftsSearchResults.value = emptyList()
-            _smartSearchResults.value = emptyList()
-            _isSearching.value = false
-            searchJob?.cancel()
-            return
-        }
-        // Debounce: wait 300ms after user stops typing, then fire searches without polluting history.
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(if (query.isBlank()) 0L else 300L)
-            performUnifiedSearch(query, filters)
-        }
-    }
+    internal var searchJob: Job? = null
 
     /** Submits a search immediately (IME action / suggestion tap) and records recent history. */
-    fun submitSearch(query: String) {
-        val trimmed = query.trim()
-        _searchQuery.value = trimmed
-        val filters = _searchFilters.value
-        searchJob?.cancel()
-        if (trimmed.isBlank() && !filters.isActive) {
-            _ftsSearchResults.value = emptyList()
-            _smartSearchResults.value = emptyList()
-            _isSearching.value = false
-            return
-        }
-        if (trimmed.isNotBlank()) addRecentSearch(trimmed)
-        searchJob = viewModelScope.launch {
-            performUnifiedSearch(trimmed, filters)
-        }
-    }
-
-    fun startSmartSearchIndexing() {
-        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.SmartSearchIndexWorker>()
-            .build()
-        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-            "SmartSearchIndexWorker",
-            ExistingWorkPolicy.KEEP,
-            request
-        )
-    }
 
     private val modelDownloadWorkFlow = WorkManager.getInstance(getApplication())
         .getWorkInfosForUniqueWorkFlow("ModelDownloadWorker")
         .map { it.firstOrNull() }
 
     val smartSearchStatus: StateFlow<SmartSearchStatus> = combine(
-        com.inferno.gallery.data.ai.AiIndexingSupport.observeEligibleTotalCount(
+        AiIndexingSupport.observeEligibleTotalCount(
             db = database,
-            feature = com.inferno.gallery.data.ai.AiIndexingFeature.SMART_SEARCH,
+            feature = AiIndexingFeature.SMART_SEARCH,
             configFlow = settingsRepository.aiIndexingFolderConfigFlow,
             galleryExcludedFlow = excludedFolders
         ),
-        com.inferno.gallery.data.ai.AiIndexingSupport.observeEligibleUnindexedCount(
+        AiIndexingSupport.observeEligibleUnindexedCount(
             db = database,
-            feature = com.inferno.gallery.data.ai.AiIndexingFeature.SMART_SEARCH,
+            feature = AiIndexingFeature.SMART_SEARCH,
             configFlow = settingsRepository.aiIndexingFolderConfigFlow,
             galleryExcludedFlow = excludedFolders
         ),
-        com.inferno.gallery.data.IndexingProgressManager.clipProgress,
+        IndexingProgressManager.clipProgress,
         modelDownloadWorkFlow
     ) { totalCount, unindexedCount, clipProgress, downloadWorkInfo ->
-        val modelReady = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication()).isModelDownloaded()
+        val modelReady = SmartSearchEngine.getInstance(getApplication()).isModelDownloaded()
         val isDownloading = !modelReady && (
-            downloadWorkInfo?.state == androidx.work.WorkInfo.State.RUNNING ||
-                downloadWorkInfo?.state == androidx.work.WorkInfo.State.ENQUEUED
+            downloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+                downloadWorkInfo?.state == WorkInfo.State.ENQUEUED
             )
         val downloadProgress = downloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
         val indexed = (totalCount - unindexedCount).coerceAtLeast(0)
@@ -3513,409 +1022,21 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }.flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmartSearchStatus(false, false, 0, 0))
 
-    val searchMatchMap = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String?>>()
+    val searchMatchMap = ConcurrentHashMap<String, Pair<String, String?>>()
 
-    private suspend fun executeLocalMetadataFilter(
-        filters: com.inferno.gallery.data.SearchFilterState,
-        excluded: Set<String>,
-        candidateIds: Collection<Long>? = null
-    ): List<GalleryItem> = withContext(Dispatchers.IO) {
-        val favLongIds = favoriteIds.value.mapNotNull { it.toLongOrNull() }.toSet()
-        val queryLimit = if (filters.mediaType == com.inferno.gallery.data.SearchMediaTypeFilter.MOTION_PHOTOS) 1500 else 600
-        val built = com.inferno.gallery.data.SearchFilterQueryBuilder.buildFilteredMediaQuery(
-            filters = filters,
-            excludedBuckets = excluded,
-            favoriteIds = favLongIds,
-            candidateIds = candidateIds,
-            limit = queryLimit
-        )
-        val entities = database.mediaDao().getMediaEntitiesRaw(
-            androidx.sqlite.db.SimpleSQLiteQuery(built.sql, built.args.toTypedArray())
-        )
-        val app = getApplication<Application>()
-        val results = entities.mapNotNull { entity ->
-            val uri = Uri.parse(entity.uriString)
-            val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
-            val item = GalleryItem(
-                id = entity.id.toString(),
-                uri = uri,
-                bucketName = entity.bucketName,
-                dateAdded = entity.dateAdded,
-                size = entity.size,
-                name = entity.name,
-                dateModified = entity.dateModified,
-                path = entity.filePath,
-                isVideo = entity.isVideo,
-                durationMs = entity.durationMs,
-                localExists = exists,
-                resolvedUri = resolved,
-                matchType = null
-            )
-            if (filters.mediaType == com.inferno.gallery.data.SearchMediaTypeFilter.MOTION_PHOTOS) {
-                if (com.inferno.gallery.data.MotionPhotoHelper.isMotionPhotoFast(app, item)) item else null
-            } else {
-                item
-            }
-        }
-        if (filters.mediaType == com.inferno.gallery.data.SearchMediaTypeFilter.MOTION_PHOTOS) {
-            results.sortedByDescending { it.dateAdded }
-        } else {
-            results
-        }
-    }
+    internal var saveSortOrderJob: Job? = null
 
-    private suspend fun performUnifiedSearch(
-        query: String,
-        filters: com.inferno.gallery.data.SearchFilterState = _searchFilters.value
-    ) {
-        _isSearching.value = true
-        val currentExcluded = excludedFolders.value
+    internal var saveAlbumSortOrderJob: Job? = null
 
-        // Pure metadata filter mode (no text query): execute single 100% local SQL query
-        if (query.isBlank() && filters.isActive) {
-            try {
-                val filteredItems = executeLocalMetadataFilter(filters, currentExcluded)
-                if (query == _searchQuery.value && filters == _searchFilters.value) {
-                    searchMatchMap.clear()
-                    _ftsSearchResults.value = filteredItems
-                    _smartSearchResults.value = emptyList()
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                android.util.Log.e("GalleryViewModel", "Metadata filter search failed: ${e.message}")
-            } finally {
-                if (query == _searchQuery.value && filters == _searchFilters.value) {
-                    _isSearching.value = false
-                }
-            }
-            return
-        }
+    internal var saveAlbumLayoutJob: Job? = null
 
-        val aiConfig = settingsRepository.aiIndexingFolderConfigFlow.first()
-        val ocrBucketFilter = com.inferno.gallery.data.ai.AiIndexingQueryBuilder.buildBucketInclusionCondition(
-            alias = "cm",
-            rule = aiConfig.ruleFor(com.inferno.gallery.data.ai.AiIndexingFeature.OCR_TEXT),
-            galleryExcluded = currentExcluded,
-            respectGalleryExcluded = aiConfig.respectGalleryExcluded
-        )
-        try {
-            kotlinx.coroutines.coroutineScope {
-                    val ftsDeferred = async(Dispatchers.IO) {
-                        try {
-                            val ftsEntities = if (query.isNotBlank()) {
-                                DatabaseProvider.searchMedia(
-                                    db = database,
-                                    query = query,
-                                    excluded = currentExcluded,
-                                    ocrBucketFilter = ocrBucketFilter,
-                                    isOcrBucketEligible = { bucket ->
-                                        aiConfig.isBucketEligible(
-                                            com.inferno.gallery.data.ai.AiIndexingFeature.OCR_TEXT,
-                                            bucket,
-                                            currentExcluded
-                                        )
-                                    }
-                                )
-                            } else {
-                                emptyList()
-                            }
-                            ftsEntities.map { searchRes ->
-                                val entity = searchRes.entity
-                                val uri = Uri.parse(entity.uriString)
-                                val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
-                                GalleryItem(
-                                    id = entity.id.toString(),
-                                    uri = uri,
-                                    bucketName = entity.bucketName,
-                                    dateAdded = entity.dateAdded,
-                                    size = entity.size,
-                                    name = entity.name,
-                                    dateModified = entity.dateModified,
-                                    path = entity.filePath,
-                                    isVideo = entity.isVideo,
-                                    durationMs = entity.durationMs,
-                                    localExists = exists,
-                                    resolvedUri = resolved,
-                                    matchType = searchRes.matchType,
-                                    matchSnippet = searchRes.matchSnippet
-                                )
-                            }
-                        } catch (e: Exception) {
-                            if (e is CancellationException) throw e
-                            android.util.Log.e("GalleryViewModel", "FTS search failed: ${e.message}")
-                            emptyList()
-                        }
-                    }
+    internal var saveViewModeJob: Job? = null
 
-                    val smartDeferred = async(Dispatchers.Default) {
-                        try {
-                            val cleanQuery = query.trim()
-                            val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication())
-                            if (cleanQuery.length >= 2 && searchEngine.isModelDownloaded()) {
-                                searchEngine.loadTextModel()
-                                val queryVector = searchEngine.encodeText(cleanQuery)
-                                val allEmbeddings = database.embeddingDao().getAllEmbeddings()
-                                if (allEmbeddings.isEmpty()) return@async emptyList()
+    internal var saveGroupByJob: Job? = null
 
-                                val scored = allEmbeddings.map { record ->
-                                    record.mediaId to searchEngine.dotProduct(queryVector, record.embedding)
-                                }
-                                val scoringResult = com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
-                                    scored = scored,
-                                    query = cleanQuery
-                                )
-                                android.util.Log.i(
-                                    "GalleryViewModel",
-                                    "Smart search '$cleanQuery': total=${allEmbeddings.size}, top=${scoringResult.topScore}, median=${scoringResult.baselineMedian}, threshold=${scoringResult.threshold}, matches=${scoringResult.matches.size}"
-                                )
-
-                                val matched = scoringResult.matches
-                                if (matched.isNotEmpty()) {
-                                    val matchMap = matched.associateBy { it.mediaId }
-                                    val matchedIds = matched.map { it.mediaId }
-                                    withContext(Dispatchers.IO) {
-                                        val entitiesMap = database.mediaDao().getMediaByIdsListChunked(matchedIds).associateBy { it.id }
-                                        val orderedEntities = matchedIds.mapNotNull { entitiesMap[it] }
-                                            .filter {
-                                                !currentExcluded.contains(it.bucketName) &&
-                                                    aiConfig.isBucketEligible(
-                                                        com.inferno.gallery.data.ai.AiIndexingFeature.SMART_SEARCH,
-                                                        it.bucketName,
-                                                        currentExcluded
-                                                    )
-                                            }
-
-                                        orderedEntities.map { entity ->
-                                            val uri = Uri.parse(entity.uriString)
-                                            val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
-                                            val scoredMatch = matchMap[entity.id]
-                                            val snippet = scoredMatch?.let {
-                                                getApplication<Application>().getString(
-                                                    R.string.semantic_confidence_match,
-                                                    it.confidencePercent
-                                                )
-                                            }
-                                            GalleryItem(
-                                                id = entity.id.toString(),
-                                                uri = uri,
-                                                bucketName = entity.bucketName,
-                                                dateAdded = entity.dateAdded,
-                                                size = entity.size,
-                                                name = entity.name,
-                                                dateModified = entity.dateModified,
-                                                path = entity.filePath,
-                                                isVideo = entity.isVideo,
-                                                durationMs = entity.durationMs,
-                                                searchScore = scoredMatch?.score,
-                                                localExists = exists,
-                                                resolvedUri = resolved,
-                                                matchType = "SEMANTIC",
-                                                matchSnippet = snippet
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    emptyList()
-                                }
-                            } else {
-                                emptyList()
-                            }
-                        } catch (e: Exception) {
-                            if (e is CancellationException) throw e
-                            android.util.Log.e("GalleryViewModel", "Smart search failed: ${e.message}")
-                            emptyList()
-                        }
-                    }
-
-                    val ftsResults = ftsDeferred.await().distinctBy { it.id }.toMutableList()
-                    val smartResults = smartDeferred.await().distinctBy { it.id }
-                    val ftsIds = ftsResults.map { it.id }.toSet()
-                    val unclassifiedSmart = smartResults.filterNot { it.id in ftsIds }
-                    val smartScoreMap = smartResults.associate { it.id to (it.searchScore ?: 0f) }
-
-                    val cleanQ = query.trim()
-                    val queryTokens = cleanQ.split(Regex("[\\s_\\-\\.]+")).filter { it.isNotBlank() }
-                    val filteredSmartResults = mutableListOf<GalleryItem>()
-
-                    if (unclassifiedSmart.isNotEmpty() && cleanQ.isNotBlank()) {
-                        withContext(Dispatchers.IO) {
-                            val rawDb = database.openHelper.readableDatabase
-                            val chunks = unclassifiedSmart.chunked(100)
-                            for (chunk in chunks) {
-                                val placeholders = chunk.joinToString(",") { "?" }
-                                val checkSql = "SELECT mediaId, extractedText FROM image_fts WHERE mediaId IN ($placeholders)"
-                                val ocrMap = mutableMapOf<String, String>()
-                                try {
-                                    rawDb.query(checkSql, chunk.map { it.id }.toTypedArray()).use { c ->
-                                        val mIdCol = c.getColumnIndex("mediaId")
-                                        val textCol = c.getColumnIndex("extractedText")
-                                        while (c.moveToNext()) {
-                                            val mId = if (mIdCol >= 0) c.getString(mIdCol) else null
-                                            val text = if (textCol >= 0 && !c.isNull(textCol)) c.getString(textCol) else null
-                                            if (mId != null && !text.isNullOrBlank()) {
-                                                ocrMap[mId] = text
-                                            }
-                                        }
-                                    }
-                                } catch (e: Exception) {
-                                    android.util.Log.e("GalleryViewModel", "Failed to check smart OCR text: ${e.message}", e)
-                                }
-
-                                for (item in chunk) {
-                                    val isOcrAllowed = aiConfig.isBucketEligible(
-                                        com.inferno.gallery.data.ai.AiIndexingFeature.OCR_TEXT,
-                                        item.bucketName,
-                                        currentExcluded
-                                    )
-                                    val ocrText = if (isOcrAllowed) ocrMap[item.id] else null
-                                    val matchesOcr = if (!ocrText.isNullOrBlank()) {
-                                        ocrText.contains(cleanQ, ignoreCase = true) ||
-                                            (queryTokens.size > 1 && queryTokens.all { t -> ocrText.contains(t, ignoreCase = true) })
-                                    } else false
-
-                                    if (matchesOcr) {
-                                        val snippet = DatabaseProvider.extractOcrSnippet(ocrText!!, cleanQ)
-                                        ftsResults.add(
-                                            item.copy(
-                                                matchType = "OCR",
-                                                matchSnippet = snippet
-                                            )
-                                        )
-                                    } else {
-                                        filteredSmartResults.add(item)
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        filteredSmartResults.addAll(unclassifiedSmart)
-                    }
-
-                    // Sort FTS results AFTER promoting OCR+semantic dual matches so high-confidence
-                    // dual matches consistently float to the top of direct matches.
-                    ftsResults.sortByDescending { item ->
-                        val semanticScore = smartScoreMap[item.id] ?: 0f
-                        if (semanticScore > 0f) 10f + semanticScore else 1f
-                    }
-
-                    // Intersect FTS + Smart matches with any active composable metadata filters (#53)
-                    val finalFts: List<GalleryItem>
-                    val finalSmart: List<GalleryItem>
-                    if (filters.isActive) {
-                        val allCandidateLongIds = (ftsResults.mapNotNull { it.id.toLongOrNull() } +
-                            filteredSmartResults.mapNotNull { it.id.toLongOrNull() }).distinct()
-                        val allowedIdSet = if (allCandidateLongIds.isEmpty()) {
-                            emptySet()
-                        } else {
-                            // Chunk in groups of 400 to stay comfortably under SQLite bind-arg limits
-                            allCandidateLongIds.chunked(400)
-                                .flatMap { chunk -> executeLocalMetadataFilter(filters, currentExcluded, chunk) }
-                                .mapTo(HashSet()) { it.id }
-                        }
-                        finalFts = ftsResults.filter { it.id in allowedIdSet }
-                        finalSmart = filteredSmartResults.filter { it.id in allowedIdSet }
-                    } else {
-                        finalFts = ftsResults
-                        finalSmart = filteredSmartResults
-                    }
-
-                    searchMatchMap.clear()
-                    finalFts.forEach { item ->
-                        item.matchType?.let { type ->
-                            searchMatchMap[item.id] = type to item.matchSnippet
-                        }
-                    }
-                    finalSmart.forEach { item ->
-                        item.matchType?.let { type ->
-                            searchMatchMap[item.id] = type to item.matchSnippet
-                        }
-                    }
-
-                    if (query == _searchQuery.value && filters == _searchFilters.value) {
-                        _ftsSearchResults.value = finalFts
-                        _smartSearchResults.value = finalSmart
-                    }
-                }
-            } finally {
-                if (query == _searchQuery.value && filters == _searchFilters.value) {
-                    _isSearching.value = false
-                }
-            }
-    }
-
-
-
-    private var saveSortOrderJob: kotlinx.coroutines.Job? = null
-    fun setSortOrder(order: SortOrder) {
-        if (_sortOrder.value == order) return
-        _sortOrder.value = order
-        saveSortOrderJob?.cancel()
-        saveSortOrderJob = viewModelScope.launch {
-            settingsRepository.updateSortOrder(order.name)
-        }
-    }
-
-    private var saveAlbumSortOrderJob: kotlinx.coroutines.Job? = null
-    fun setAlbumSortOrder(order: SortOrder) {
-        if (_albumSortOrder.value == order) return
-        _albumSortOrder.value = order
-        saveAlbumSortOrderJob?.cancel()
-        saveAlbumSortOrderJob = viewModelScope.launch {
-            settingsRepository.updateAlbumSortOrder(order.name)
-        }
-    }
-
-    private var saveAlbumLayoutJob: kotlinx.coroutines.Job? = null
-    fun setAlbumLayoutMode(mode: AlbumLayoutMode) {
-        if (_albumLayoutMode.value == mode) return
-        _albumLayoutMode.value = mode
-        saveAlbumLayoutJob?.cancel()
-        saveAlbumLayoutJob = viewModelScope.launch {
-            settingsRepository.updateAlbumLayoutMode(mode)
-        }
-    }
-
-    private var saveViewModeJob: kotlinx.coroutines.Job? = null
-    fun setViewMode(mode: ViewMode) {
-        if (_viewMode.value == mode) return
-        _viewMode.value = mode
-        saveViewModeJob?.cancel()
-        saveViewModeJob = viewModelScope.launch {
-            settingsRepository.updateViewMode(mode.name)
-        }
-    }
-
-    private var saveGroupByJob: kotlinx.coroutines.Job? = null
-    fun setTimelineGroupBy(groupBy: TimelineGroupBy) {
-        if (_timelineGroupBy.value == groupBy) return
-        _timelineGroupBy.value = groupBy
-        saveGroupByJob?.cancel()
-        saveGroupByJob = viewModelScope.launch {
-            settingsRepository.updateTimelineGroupBy(groupBy.name)
-        }
-    }
-
-
-
-    fun setFilter(index: Int) {
-        viewModelScope.launch {
-            settingsRepository.updateSelectedFilterIndex(index)
-        }
-    }
-
-    fun setGridCellsCount(count: Int) {
-        val clamped = count.coerceIn(2, 8)
-        _gridCellsCount.value = clamped
-        saveGridCellsJob?.cancel()
-        saveGridCellsJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(500)
-            settingsRepository.updateGridCellsCount(clamped)
-        }
-    }
-
-    private fun uriVariants(uriString: String): List<String> = listOf(
+    internal fun uriVariants(uriString: String): List<String> = listOf(
         uriString,
-        com.inferno.gallery.data.MediaUriUtils.normalizeUriString(uriString),
+        MediaUriUtils.normalizeUriString(uriString),
         if (uriString.startsWith("content://media/external/")) {
             uriString.replaceFirst("content://media/external/", "content://media/external_primary/")
         } else {
@@ -3923,899 +1044,16 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     ).distinct()
 
-    fun removeMediaOptimistically(uriString: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = uriVariants(uriString)
-            val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
-            if (entities.isNotEmpty()) {
-                com.inferno.gallery.data.TrashRetentionTracker.recordTrashedIfAbsent(
-                    getApplication(),
-                    entities.map { it.id }
-                )
-            }
-            database.mediaDao().updateBucketByUrisChunked(allPossibleUris, "Trash")
-            // Also remove from the detail pager list immediately
-            withContext(Dispatchers.Main) {
-                _detailMedia.value = _detailMedia.value.filter { it.uri.toString() !in allPossibleUris }
-                if (_initialDetailItem.value?.uri?.toString() in allPossibleUris) {
-                    _initialDetailItem.value = null
-                }
-            }
-        }
-    }
-
-    fun deleteMediaPermanentlyOptimistically(uriString: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = uriVariants(uriString)
-            val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
-            if (entities.isNotEmpty()) {
-                com.inferno.gallery.data.TrashRetentionTracker.removeTrashed(
-                    getApplication(),
-                    entities.map { it.id }
-                )
-            }
-            database.mediaDao().deleteByUrisChunked(allPossibleUris)
-            withContext(Dispatchers.Main) {
-                _detailMedia.value = _detailMedia.value.filter { it.uri.toString() !in allPossibleUris }
-                if (_initialDetailItem.value?.uri?.toString() in allPossibleUris) {
-                    _initialDetailItem.value = null
-                }
-            }
-        }
-    }
-
-    fun notifyExternalMediaModifiedOrDeleted(uriString: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            database.mediaDao().deleteByUri(uriString)
-            withContext(Dispatchers.Main) {
-                _detailMedia.value = _detailMedia.value.filter { it.uri.toString() != uriString }
-                if (_initialDetailItem.value?.uri?.toString() == uriString) {
-                    _initialDetailItem.value = null
-                }
-            }
-            val syncRequest = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.MediaSyncWorker>()
-                .build()
-            androidx.work.WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-                "MediaSyncWorker_Foreground",
-                androidx.work.ExistingWorkPolicy.REPLACE,
-                syncRequest
-            )
-        }
-    }
-
-    fun notifyMediaItemEdited(savedUri: Uri, isOverwrite: Boolean) {
-        val now = System.currentTimeMillis() / 1000
-        viewModelScope.launch(Dispatchers.IO) {
-            // 1. Evict all caches (Coil memory, Coil disk, MediaStore OS thumbnail)
-            com.inferno.gallery.ui.utils.ImageCacheEvictor.evictMedia(getApplication(), savedUri)
-
-            if (isOverwrite) {
-                // 2. Update Room DB dateModified so timeline & paging detect modification
-                database.mediaDao().updateDateModifiedByUri(savedUri.toString(), now)
-
-                // 3. Update current detail view item so DetailScreen re-evaluates its image request
-                withContext(Dispatchers.Main) {
-                    val uriStr = savedUri.toString()
-                    val currentList = _detailMedia.value
-                    if (currentList.isNotEmpty()) {
-                        _detailMedia.value = currentList.map { item ->
-                            if (item.uriString == uriStr || item.uri == savedUri) {
-                                item.copy(dateModified = now)
-                            } else {
-                                item
-                            }
-                        }
-                    }
-                    _initialDetailItem.value?.let { initItem ->
-                        if (initItem.uriString == uriStr || initItem.uri == savedUri) {
-                            _initialDetailItem.value = initItem.copy(dateModified = now)
-                        }
-                    }
-                }
-            }
-
-            // 4. Invalidate and refresh media in background
-            refreshMedia()
-        }
-    }
-
-    fun restoreMediaOptimistically(uriString: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = uriVariants(uriString)
-            val entities = database.mediaDao().getMediaByUrisList(allPossibleUris)
-            if (entities.isNotEmpty()) {
-                com.inferno.gallery.data.TrashRetentionTracker.removeTrashed(
-                    getApplication(),
-                    entities.map { it.id }
-                )
-            }
-            val entity = entities.firstOrNull()
-            val parentName = if (entity != null && entity.filePath.isNotBlank()) {
-                java.io.File(entity.filePath).parentFile?.name
-            } else null
-            val originalBucket = if (parentName != null && !parentName.startsWith(".")) {
-                parentName
-            } else "Camera"
-            database.mediaDao().updateBucketByUrisChunked(allPossibleUris, originalBucket)
-            withContext(Dispatchers.Main) {
-                _detailMedia.value = _detailMedia.value.filter { it.uri.toString() !in allPossibleUris }
-                if (_initialDetailItem.value?.uri?.toString() in allPossibleUris) {
-                    _initialDetailItem.value = null
-                }
-            }
-        }
-    }
-
-    fun moveMedia(uris: List<Uri>, targetBucket: String, onComplete: ((Boolean) -> Unit)? = null) {
-        if (uris.isEmpty()) return
-
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val resolver = getApplication<android.app.Application>().contentResolver
-                var successCount = 0
-                val allMedia = database.mediaDao().getAllMedia().associateBy { it.uriString }
-                val targetDir = java.io.File(
-                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES),
-                    targetBucket
-                )
-                if (!targetDir.exists()) {
-                    targetDir.mkdirs()
-                }
-
-                val movedPaths = mutableListOf<String>()
-
-                for (uri in uris) {
-                    val uriString = uri.toString()
-                    val entity = allMedia[uriString]
-                    var movedSuccessfully = false
-
-                    // Direct file rename if path exists
-                    if (entity != null) {
-                        val srcFile = java.io.File(entity.filePath)
-                        if (srcFile.exists()) {
-                            val destFile = java.io.File(targetDir, srcFile.name)
-                            if (srcFile.renameTo(destFile)) {
-                                database.mediaDao().updatePathAndBucket(
-                                    id = entity.id,
-                                    newPath = destFile.absolutePath,
-                                    newBucket = targetBucket,
-                                    newName = destFile.name
-                                )
-                                movedPaths.add(srcFile.absolutePath)
-                                movedPaths.add(destFile.absolutePath)
-                                movedSuccessfully = true
-                                successCount++
-                            }
-                        }
-                    }
-
-                    // Fallback to MediaStore update
-                    if (!movedSuccessfully && uriString.startsWith("content://")) {
-                        val values = android.content.ContentValues().apply {
-                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/" + targetBucket)
-                        }
-                        try {
-                            val rows = resolver.update(uri, values, null, null)
-                            if (rows > 0) {
-                                database.mediaDao().updateBucketByUri(uriString, targetBucket)
-                                successCount++
-                            }
-                        } catch (e: Exception) {
-                            android.util.Log.e("GalleryViewModel", "Failed to move media via MediaStore: ${e.message}")
-                        }
-                    }
-                }
-
-                if (movedPaths.isNotEmpty()) {
-                    android.media.MediaScannerConnection.scanFile(
-                        getApplication(),
-                        movedPaths.toTypedArray(),
-                        null,
-                        null
-                    )
-                }
-
-                val syncWorkRequest = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.MediaSyncWorker>().build()
-                androidx.work.WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-                    "MediaSyncWorker",
-                    androidx.work.ExistingWorkPolicy.REPLACE,
-                    syncWorkRequest
-                )
-
-                withContext(Dispatchers.Main) {
-                    showToast(
-                        if (successCount == 1) getApplication<Application>().getString(R.string.toast_moved_items_to_album_one, targetBucket)
-                        else getApplication<Application>().getString(R.string.toast_moved_items_to_album_many, successCount, targetBucket)
-                    )
-                    onComplete?.invoke(successCount > 0)
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Error moving media: ${e.message}", e)
-                withContext(Dispatchers.Main) {
-                    showToast(
-                        getApplication<Application>().getString(
-                            R.string.toast_error_moving_media,
-                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
-                        )
-                    )
-                    onComplete?.invoke(false)
-                }
-            }
-        }
-    }
-
-    fun moveSelectedMedia(targetBucket: String) {
-        val selected = _selectedUris.value.toList()
-        if (selected.isEmpty()) return
-        moveMedia(selected.map { Uri.parse(it) }, targetBucket) {
-            clearSelection()
-        }
-    }
-
-    fun moveMediaToPath(uris: List<Uri>, targetDirectoryPath: String, onComplete: ((Boolean) -> Unit)? = null) {
-        if (uris.isEmpty()) return
-
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val context = getApplication<android.app.Application>()
-                val targetDir = java.io.File(targetDirectoryPath)
-                if (!targetDir.exists()) {
-                    targetDir.mkdirs()
-                }
-
-                val allMedia = database.mediaDao().getAllMedia().associateBy { it.uriString }
-                val movedPaths = mutableListOf<String>()
-
-                for (uri in uris) {
-                    val uriString = uri.toString()
-                    val entity = allMedia[uriString] ?: continue
-                    val srcFile = java.io.File(entity.filePath)
-                    if (srcFile.exists()) {
-                        val destFile = java.io.File(targetDir, srcFile.name)
-                        if (srcFile.renameTo(destFile)) {
-                            // Update Room DB immediately
-                            database.mediaDao().updatePathAndBucket(
-                                id = entity.id,
-                                newPath = destFile.absolutePath,
-                                newBucket = targetDir.name,
-                                newName = destFile.name
-                            )
-                            movedPaths.add(srcFile.absolutePath)
-                            movedPaths.add(destFile.absolutePath)
-                        }
-                    }
-                }
-
-                if (movedPaths.isNotEmpty()) {
-                    android.media.MediaScannerConnection.scanFile(
-                        context,
-                        movedPaths.toTypedArray(),
-                        null,
-                        null
-                    )
-                }
-
-                val syncWorkRequest = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.MediaSyncWorker>().build()
-                androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
-                    "MediaSyncWorker",
-                    androidx.work.ExistingWorkPolicy.REPLACE,
-                    syncWorkRequest
-                )
-
-                withContext(Dispatchers.Main) {
-                    showToast(getApplication<Application>().getString(R.string.toast_moved_to_dir, targetDir.name))
-                    onComplete?.invoke(movedPaths.isNotEmpty())
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Error moving media to path: ${e.message}", e)
-                withContext(Dispatchers.Main) {
-                    showToast(
-                        getApplication<Application>().getString(
-                            R.string.toast_error_moving_media,
-                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
-                        )
-                    )
-                    onComplete?.invoke(false)
-                }
-            }
-        }
-    }
-
-    fun renameAlbum(
-        oldBucketName: String,
-        newBucketName: String,
-        onComplete: ((Boolean, String?) -> Unit)? = null
-    ) {
-        val trimmed = newBucketName.trim()
-        if (trimmed.isEmpty()) {
-            showToast(getApplication<Application>().getString(R.string.toast_album_name_empty))
-            onComplete?.invoke(false, null)
-            return
-        }
-        if (trimmed == oldBucketName) {
-            onComplete?.invoke(true, trimmed)
-            return
-        }
-        if (!com.inferno.gallery.data.BucketNames.isRenameableAlbum(oldBucketName)) {
-            showToast(getApplication<Application>().getString(R.string.toast_album_cannot_rename))
-            onComplete?.invoke(false, null)
-            return
-        }
-
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val entities = database.mediaDao().getMediaByBucket(oldBucketName)
-                if (entities.isEmpty()) {
-                    withContext(Dispatchers.Main) {
-                        showToast(getApplication<Application>().getString(R.string.toast_album_no_media, oldBucketName))
-                        onComplete?.invoke(false, null)
-                    }
-                    return@launch
-                }
-
-                val movedPaths = mutableListOf<String>()
-                val oldPaths = mutableListOf<String>()
-
-                // Locate directory on disk
-                val firstFile = entities.firstNotNullOfOrNull {
-                    val f = java.io.File(it.filePath)
-                    if (f.exists()) f else null
-                }
-                val oldDir = firstFile?.parentFile
-
-                if (oldDir != null && oldDir.exists() && oldDir.isDirectory) {
-                    val targetDir = java.io.File(oldDir.parentFile, trimmed)
-                    val renamed = oldDir.renameTo(targetDir)
-                    if (!renamed) {
-                        if (!targetDir.exists()) {
-                            targetDir.mkdirs()
-                        }
-                        for (entity in entities) {
-                            val src = java.io.File(entity.filePath)
-                            if (src.exists()) {
-                                val dst = java.io.File(targetDir, src.name)
-                                if (src.renameTo(dst)) {
-                                    oldPaths.add(src.absolutePath)
-                                    movedPaths.add(dst.absolutePath)
-                                    database.mediaDao().updatePathAndBucket(
-                                        id = entity.id,
-                                        newPath = dst.absolutePath,
-                                        newBucket = trimmed,
-                                        newName = dst.name
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        // Entire folder directory was atomically renamed
-                        val oldDirPath = oldDir.absolutePath
-                        val targetDirPath = targetDir.absolutePath
-                        for (entity in entities) {
-                            val oldPath = entity.filePath
-                            val newPath = if (oldPath.startsWith(oldDirPath)) {
-                                targetDirPath + oldPath.substring(oldDirPath.length)
-                            } else {
-                                java.io.File(targetDir, java.io.File(oldPath).name).absolutePath
-                            }
-                            oldPaths.add(oldPath)
-                            movedPaths.add(newPath)
-                            database.mediaDao().updatePathAndBucket(
-                                id = entity.id,
-                                newPath = newPath,
-                                newBucket = trimmed,
-                                newName = entity.name
-                            )
-                        }
-                    }
-                } else {
-                    database.mediaDao().updateBucketName(oldBucketName, trimmed)
-                }
-
-                // Update MediaStore BUCKET_DISPLAY_NAME
-                try {
-                    val resolver = getApplication<android.app.Application>().contentResolver
-                    val values = android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.MediaColumns.BUCKET_DISPLAY_NAME, trimmed)
-                    }
-                    for (entity in entities) {
-                        if (entity.uriString.startsWith("content://")) {
-                            try {
-                                resolver.update(android.net.Uri.parse(entity.uriString), values, null, null)
-                            } catch (_: Exception) {}
-                        }
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.e("GalleryViewModel", "Error updating MediaStore for album rename: ${e.message}")
-                }
-
-                // Trigger MediaScanner for new and old paths
-                if (movedPaths.isNotEmpty()) {
-                    android.media.MediaScannerConnection.scanFile(
-                        getApplication(),
-                        movedPaths.toTypedArray(),
-                        null,
-                        null
-                    )
-                }
-                if (oldPaths.isNotEmpty()) {
-                    android.media.MediaScannerConnection.scanFile(
-                        getApplication(),
-                        oldPaths.toTypedArray(),
-                        null,
-                        null
-                    )
-                }
-
-                // Update pinned folders preference
-                settingsRepository.renamePinnedFolder(oldBucketName, trimmed)
-
-                // Update custom album shape
-                val shape = albumCustomShapes.value[oldBucketName]
-                if (shape != null) {
-                    removeAlbumCustomShape(oldBucketName)
-                    setAlbumCustomShape(trimmed, shape)
-                }
-
-                // Update custom album cover
-                val cover = albumCustomCovers.value[oldBucketName]
-                if (cover != null) {
-                    removeAlbumCustomCover(oldBucketName)
-                    setAlbumCustomCover(trimmed, cover)
-                }
-
-                // If currently viewing this bucket, update current bucket
-                if (_currentBucket.value == oldBucketName) {
-                    _currentBucket.value = trimmed
-                }
-
-                // Schedule background media sync
-                val syncWorkRequest = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.MediaSyncWorker>().build()
-                androidx.work.WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-                    "MediaSyncWorker",
-                    androidx.work.ExistingWorkPolicy.REPLACE,
-                    syncWorkRequest
-                )
-
-                withContext(Dispatchers.Main) {
-                    showToast(getApplication<Application>().getString(R.string.toast_album_renamed, trimmed))
-                    onComplete?.invoke(true, trimmed)
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Error renaming album: ${e.message}", e)
-                withContext(Dispatchers.Main) {
-                    showToast(
-                        getApplication<Application>().getString(
-                            R.string.toast_error_renaming_album,
-                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
-                        )
-                    )
-                    onComplete?.invoke(false, null)
-                }
-            }
-        }
-    }
-
-    fun deleteAlbum(
-        bucketName: String,
-        onComplete: ((Boolean) -> Unit)? = null
-    ) {
-        if (!com.inferno.gallery.data.BucketNames.isRenameableAlbum(bucketName)) {
-            showToast(getApplication<Application>().getString(R.string.toast_album_cannot_delete))
-            onComplete?.invoke(false)
-            return
-        }
-
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val context = getApplication<android.app.Application>()
-                val resolver = context.contentResolver
-                val entities = database.mediaDao().getMediaByBucket(bucketName)
-
-                val candidateDirs = linkedSetOf<java.io.File>()
-                val deletedUris = mutableListOf<String>()
-
-                for (entity in entities) {
-                    val file = java.io.File(entity.filePath)
-                    file.parentFile?.let { candidateDirs.add(it) }
-
-                    var deletedOnDisk = false
-                    if (file.exists()) {
-                        deletedOnDisk = runCatching { file.delete() }.getOrDefault(false)
-                    }
-                    val deletedInStore = runCatching {
-                        resolver.delete(android.net.Uri.parse(entity.uriString), null, null) > 0
-                    }.getOrDefault(false)
-
-                    if (deletedOnDisk || deletedInStore || !file.exists()) {
-                        deletedUris.add(entity.uriString)
-                        com.inferno.gallery.data.MediaUriUtils.normalizeUriString(entity.uriString)
-                            .takeIf { it != entity.uriString }
-                            ?.let { deletedUris.add(it) }
-                    }
-                }
-
-                // Also check Pictures/<bucketName> in case it was an empty album folder
-                val picturesDir = android.os.Environment.getExternalStoragePublicDirectory(
-                    android.os.Environment.DIRECTORY_PICTURES
-                )
-                val emptyAlbumDir = java.io.File(picturesDir, bucketName)
-                if (emptyAlbumDir.exists() && emptyAlbumDir.isDirectory) {
-                    candidateDirs.add(emptyAlbumDir)
-                }
-
-                // Remove emptied directories (including any .nomedia file inside)
-                for (dir in candidateDirs) {
-                    if (dir.exists() && dir.isDirectory) {
-                        val children = dir.listFiles() ?: emptyArray()
-                        if (children.isEmpty() || children.all { it.name == ".nomedia" }) {
-                            children.forEach { runCatching { it.delete() } }
-                            runCatching { dir.delete() }
-                        }
-                    }
-                }
-
-                if (deletedUris.isNotEmpty()) {
-                    database.mediaDao().deleteByUrisChunked(deletedUris.distinct())
-                }
-
-                // Clean up album metadata & preferences
-                if (albumCustomShapes.value.containsKey(bucketName)) {
-                    removeAlbumCustomShape(bucketName)
-                }
-                if (albumCustomCovers.value.containsKey(bucketName)) {
-                    removeAlbumCustomCover(bucketName)
-                }
-                if (userPinnedAlbums.value.any { it.bucketName == bucketName }) {
-                    settingsRepository.togglePinnedFolder(bucketName)
-                }
-
-                refreshEmptyAlbums()
-                if (_currentBucket.value == bucketName) {
-                    _currentBucket.value = null
-                }
-
-                val syncWorkRequest = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.MediaSyncWorker>().build()
-                androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
-                    "MediaSyncWorker",
-                    androidx.work.ExistingWorkPolicy.REPLACE,
-                    syncWorkRequest
-                )
-
-                withContext(Dispatchers.Main) {
-                    showToast(getApplication<Application>().getString(R.string.toast_album_deleted, bucketName))
-                    onComplete?.invoke(true)
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Error deleting album: ${e.message}", e)
-                withContext(Dispatchers.Main) {
-                    showToast(
-                        getApplication<Application>().getString(
-                            R.string.toast_error_deleting_album,
-                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
-                        )
-                    )
-                    onComplete?.invoke(false)
-                }
-            }
-        }
-    }
-
-    fun moveSelectedMediaToPath(targetDirectoryPath: String) {
-        val selected = _selectedUris.value.toList()
-        if (selected.isEmpty()) return
-        moveMediaToPath(selected.map { Uri.parse(it) }, targetDirectoryPath) {
-            clearSelection()
-        }
-    }
-
-    fun copyMedia(uris: List<Uri>, targetBucket: String, onComplete: ((Boolean) -> Unit)? = null) {
-        if (uris.isEmpty()) return
-
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val resolver = getApplication<android.app.Application>().contentResolver
-                var successCount = 0
-                for (uri in uris) {
-                    val uriString = uri.toString()
-                    if (uriString.startsWith("content://")) {
-                        // 1. Get info about original file
-                        var displayName: String? = null
-                        var mimeType: String? = null
-                        resolver.query(uri, arrayOf(
-                            android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
-                            android.provider.MediaStore.MediaColumns.MIME_TYPE
-                        ), null, null, null)?.use { cursor ->
-                            if (cursor.moveToFirst()) {
-                                displayName = cursor.getString(0)
-                                mimeType = cursor.getString(1)
-                            }
-                        }
-
-                        if (displayName == null) {
-                            displayName = "copied_media_${System.currentTimeMillis()}"
-                        }
-                        if (mimeType == null) {
-                            mimeType = "image/jpeg"
-                        }
-
-                        // 2. Insert copy entry in MediaStore
-                        val isVideo = mimeType.startsWith("video/")
-                        val baseUri = if (isVideo) {
-                            android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                        } else {
-                            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                        }
-
-                        val values = android.content.ContentValues().apply {
-                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/" + targetBucket)
-                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
-                        }
-
-                        val newUri = resolver.insert(baseUri, values)
-                        if (newUri != null) {
-                            try {
-                                // 3. Copy bytes
-                                resolver.openInputStream(uri)?.use { input ->
-                                    resolver.openOutputStream(newUri)?.use { output ->
-                                        input.copyTo(output)
-                                    }
-                                }
-
-                                // 4. Release pending status
-                                val updateValues = android.content.ContentValues().apply {
-                                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
-                                }
-                                resolver.update(newUri, updateValues, null, null)
-                                successCount++
-                            } catch (e: Exception) {
-                                android.util.Log.e("GalleryViewModel", "Failed copy stream: ${e.message}")
-                                resolver.delete(newUri, null, null)
-                            }
-                        }
-                    }
-                }
-
-                if (successCount > 0) {
-                    // Trigger MediaSyncWorker to update our database and grid UI
-                    val syncWorkRequest = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.MediaSyncWorker>().build()
-                    androidx.work.WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-                        "MediaSyncWorker",
-                        androidx.work.ExistingWorkPolicy.REPLACE,
-                        syncWorkRequest
-                    )
-                }
-
-                withContext(Dispatchers.Main) {
-                    showToast(
-                        if (successCount == 1) getApplication<Application>().getString(R.string.toast_copied_items_to_album_one, targetBucket)
-                        else getApplication<Application>().getString(R.string.toast_copied_items_to_album_many, successCount, targetBucket)
-                    )
-                    onComplete?.invoke(successCount > 0)
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Error copying media: ${e.message}", e)
-                withContext(Dispatchers.Main) {
-                    showToast(
-                        getApplication<Application>().getString(
-                            R.string.toast_error_copying_media,
-                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
-                        )
-                    )
-                    onComplete?.invoke(false)
-                }
-            }
-        }
-    }
-
-    fun copySelectedMedia(targetBucket: String) {
-        val selected = _selectedUris.value.toList()
-        if (selected.isEmpty()) return
-        copyMedia(selected.map { Uri.parse(it) }, targetBucket) {
-            clearSelection()
-        }
-    }
-
-    fun copyMediaToPath(uris: List<Uri>, targetDirectoryPath: String, onComplete: ((Boolean) -> Unit)? = null) {
-        if (uris.isEmpty()) return
-
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val context = getApplication<android.app.Application>()
-                val targetDir = java.io.File(targetDirectoryPath)
-                if (!targetDir.exists()) {
-                    targetDir.mkdirs()
-                }
-
-                val allMedia = database.mediaDao().getAllMedia().associateBy { it.uriString }
-                val copiedPaths = mutableListOf<String>()
-
-                for (uri in uris) {
-                    val entity = allMedia[uri.toString()] ?: continue
-                    val srcFile = java.io.File(entity.filePath)
-                    if (srcFile.exists()) {
-                        val destFile = java.io.File(targetDir, srcFile.name)
-                        try {
-                            srcFile.copyTo(destFile, overwrite = true)
-                            copiedPaths.add(destFile.absolutePath)
-                        } catch (copyEx: Exception) {
-                            android.util.Log.e("GalleryViewModel", "Failed to copy physical file: ${copyEx.message}", copyEx)
-                        }
-                    }
-                }
-
-                if (copiedPaths.isNotEmpty()) {
-                    android.media.MediaScannerConnection.scanFile(
-                        context,
-                        copiedPaths.toTypedArray(),
-                        null,
-                        null
-                    )
-
-                    val syncWorkRequest = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.MediaSyncWorker>().build()
-                    androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
-                        "MediaSyncWorker",
-                        androidx.work.ExistingWorkPolicy.REPLACE,
-                        syncWorkRequest
-                    )
-                }
-
-                withContext(Dispatchers.Main) {
-                    showToast(getApplication<Application>().getString(R.string.toast_copied_to_dir, targetDir.name))
-                    onComplete?.invoke(copiedPaths.isNotEmpty())
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Error copying media to path: ${e.message}", e)
-                withContext(Dispatchers.Main) {
-                    showToast(
-                        getApplication<Application>().getString(
-                            R.string.toast_error_copying_media,
-                            e.message ?: getApplication<Application>().getString(R.string.err_unknown)
-                        )
-                    )
-                    onComplete?.invoke(false)
-                }
-            }
-        }
-    }
-
-    fun copySelectedMediaToPath(targetDirectoryPath: String) {
-        val selected = _selectedUris.value.toList()
-        if (selected.isEmpty()) return
-        copyMediaToPath(selected.map { Uri.parse(it) }, targetDirectoryPath) {
-            clearSelection()
-        }
-    }
-
-    fun trashSelectedMedia(uris: List<String>) {
-        if (uris.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = uris.flatMap {
-                listOf(
-                    it,
-                    com.inferno.gallery.data.MediaUriUtils.normalizeUriString(it),
-                    if (it.startsWith("content://media/external/")) it.replaceFirst("content://media/external/", "content://media/external_primary/") else it
-                )
-            }.distinct()
-            val entities = allPossibleUris.chunked(500).flatMap { database.mediaDao().getMediaByUrisList(it) }
-            if (entities.isNotEmpty()) {
-                com.inferno.gallery.data.TrashRetentionTracker.recordTrashedIfAbsent(
-                    getApplication(),
-                    entities.map { it.id }
-                )
-            }
-            database.mediaDao().updateBucketByUrisChunked(allPossibleUris, "Trash")
-        }
-    }
-
-    fun restoreSelectedMedia(uris: List<String>) {
-        if (uris.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = uris.flatMap {
-                listOf(
-                    it,
-                    com.inferno.gallery.data.MediaUriUtils.normalizeUriString(it),
-                    if (it.startsWith("content://media/external/")) it.replaceFirst("content://media/external/", "content://media/external_primary/") else it
-                )
-            }.distinct()
-            val updatesByBucket = mutableMapOf<String, MutableList<String>>()
-            for (chunk in allPossibleUris.chunked(500)) {
-                val entities = database.mediaDao().getMediaByUrisList(chunk)
-                for (entity in entities) {
-                    val parentName = if (entity.filePath.isNotBlank()) {
-                        java.io.File(entity.filePath).parentFile?.name
-                    } else null
-                    val originalBucket = if (parentName != null && !parentName.startsWith(".")) {
-                        parentName
-                    } else "Camera"
-                    updatesByBucket.getOrPut(originalBucket) { mutableListOf() }.add(entity.uriString)
-                }
-            }
-            database.mediaDao().restoreMediaToBuckets(updatesByBucket)
-        }
-    }
-
-    fun deleteSelectedMediaFromDb(uris: List<String>) {
-        if (uris.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val allPossibleUris = uris.flatMap {
-                listOf(
-                    it,
-                    com.inferno.gallery.data.MediaUriUtils.normalizeUriString(it),
-                    if (it.startsWith("content://media/external/")) it.replaceFirst("content://media/external/", "content://media/external_primary/") else it
-                )
-            }.distinct()
-            database.mediaDao().deleteByUrisChunked(allPossibleUris)
-        }
-    }
-
-    fun createAlbum(albumName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val picturesDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)
-                val newFolder = java.io.File(picturesDir, albumName)
-                if (newFolder.exists()) {
-                    withContext(Dispatchers.Main) {
-                        onError(getApplication<Application>().getString(R.string.err_album_exists))
-                    }
-                    return@launch
-                }
-                val success = newFolder.mkdirs()
-                if (success) {
-                    android.media.MediaScannerConnection.scanFile(
-                        getApplication(),
-                        arrayOf(newFolder.absolutePath),
-                        null
-                    ) { _, _ -> }
-
-                    settingsRepository.updateShowEmptyAlbums(true)
-                    refreshEmptyAlbums()
-
-                    withContext(Dispatchers.Main) {
-                        onSuccess()
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        onError(getApplication<Application>().getString(R.string.err_create_dir_perms))
-                    }
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onError(e.message ?: getApplication<Application>().getString(R.string.err_unknown))
-                }
-            }
-        }
-    }
-
-
     val ocrIndexWorkInfo = WorkManager.getInstance(application)
         .getWorkInfosForUniqueWorkFlow("OcrIndexWorker")
         .map { it.firstOrNull() }
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
-    val unindexedOcrImagesCount: kotlinx.coroutines.flow.StateFlow<Int> = database.mediaDao().observeUnindexedOcrImageCount()
+    val unindexedOcrImagesCount: StateFlow<Int> = database.mediaDao().observeUnindexedOcrImageCount()
         .stateIn(viewModelScope, SharingStarted.Lazily, 0)
 
-    val totalImagesCount: kotlinx.coroutines.flow.StateFlow<Int> = database.mediaDao().observeTotalImageCount()
+    val totalImagesCount: StateFlow<Int> = database.mediaDao().observeTotalImageCount()
         .stateIn(viewModelScope, SharingStarted.Lazily, 0)
-
-
-
-    fun startOcrIndexing() {
-        viewModelScope.launch {
-            val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrIndexWorker>()
-                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .build()
-            WorkManager.getInstance(getApplication()).enqueueUniqueWork("OcrIndexWorker", ExistingWorkPolicy.KEEP, request)
-        }
-    }
-
-    fun stopOcrIndexing() {
-        viewModelScope.launch {
-            WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
-        }
-    }
 
     val currentMediaCount: StateFlow<Int> = combine(
         combine(_currentBucket, selectedFilterIndex, favoritesManager.favoritesFlow, albumMediaFilter) { b, f, favs, af ->
@@ -4834,12 +1072,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             albumMediaFilter = af
         )
         val queryString = "SELECT COUNT(*) FROM core_media cm " + buildWhereClause(qc)
-        androidx.sqlite.db.SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
+        SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
     }.flatMapLatest { query ->
         database.mediaDao().observeCountRaw(query)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    private val rawPagerFlow: Flow<PagingData<com.inferno.gallery.data.db.CoreMediaProjection>> = combine(
+    private val rawPagerFlow: Flow<PagingData<CoreMediaProjection>> = combine(
         combine(_currentBucket, selectedFilterIndex, sortOrder, albumMediaFilter) { b, f, o, af ->
             Triple(b, f, Pair(o, af))
         },
@@ -4858,17 +1096,22 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             smartIds = smartIds,
             albumMediaFilter = af
         )
-        val isSmartSearch = bucket == com.inferno.gallery.data.BucketNames.SEARCH_SMART && smartIds.isNotEmpty()
+        val isSmartSearch = bucket == BucketNames.SEARCH_SMART && smartIds.isNotEmpty()
 
         val queryString = "SELECT cm.* FROM core_media cm " +
             buildWhereClause(qc) + buildOrderClause(order, bucket, smartIds)
-        val query = androidx.sqlite.db.SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
+        val query = SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
         Pager(
             // enablePlaceholders = false: the grid's `span` lambda runs during the MEASURE pass,
             // so a placeholder resolving into a date Header flipped GridItemSpan(1) ->
             // maxLineSpan mid-fling and forced a row re-measure (a dropped frame). Disabling
             // placeholders also drops a COUNT(*) over the predicate from every generation.
-            config = PagingConfig(pageSize = 120, prefetchDistance = 240, enablePlaceholders = false)
+            config = PagingConfig(
+                pageSize = 60,
+                prefetchDistance = 180,
+                initialLoadSize = 60,
+                enablePlaceholders = false
+            )
         ) {
             database.mediaDao().observeMediaPagingRaw(query)
         }.flow
@@ -4907,24 +1150,24 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }.cachedIn(viewModelScope)
 
     companion object {
-        private val headerFormatterSameYear = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.getDefault())
-        private val headerFormatterWithYear = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.getDefault())
-        private val monthHeaderFormatter = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.getDefault())
-        private val headerCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
-        private val monthHeaderCache = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        private val headerFormatterSameYear = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+        private val headerFormatterWithYear = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+        private val monthHeaderFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+        private val headerCache = ConcurrentHashMap<Long, String>()
+        private val monthHeaderCache = ConcurrentHashMap<Int, String>()
 
         fun formatGroupHeader(
             dateAddedSeconds: Long,
             groupBy: TimelineGroupBy = TimelineGroupBy.Day
         ): String {
             val timeMs = dateAddedSeconds * 1000L
-            val offsetMs = java.util.TimeZone.getDefault().getOffset(timeMs).toLong()
+            val offsetMs = TimeZone.getDefault().getOffset(timeMs).toLong()
             val localDay = (timeMs + offsetMs) / 86400000L
 
             return when (groupBy) {
                 TimelineGroupBy.Day -> headerCache.getOrPut(localDay) {
-                    val itemDate = java.time.LocalDate.ofEpochDay(localDay)
-                    val today = java.time.LocalDate.now()
+                    val itemDate = LocalDate.ofEpochDay(localDay)
+                    val today = LocalDate.now()
                     val yesterday = today.minusDays(1)
 
                     when {
@@ -4934,19 +1177,31 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         else -> itemDate.format(headerFormatterWithYear)
                     }
                 }
+
                 TimelineGroupBy.Month -> {
-                    val itemDate = java.time.LocalDate.ofEpochDay(localDay)
+                    val itemDate = LocalDate.ofEpochDay(localDay)
                     val ymKey = itemDate.year * 12 + itemDate.monthValue
                     monthHeaderCache.getOrPut(ymKey) {
                         itemDate.format(monthHeaderFormatter)
                     }
                 }
+
                 TimelineGroupBy.Year -> {
-                    java.time.LocalDate.ofEpochDay(localDay).year.toString()
+                    LocalDate.ofEpochDay(localDay).year.toString()
                 }
             }
         }
     }
+
+    private data class PagingConfigState(
+        val mode: ViewMode,
+        val groupBy: TimelineGroupBy,
+        val sortOrder: SortOrder,
+        val bucket: String?,
+        val filterIndex: Int,
+        val stacksEnabled: Boolean,
+        val stackIndex: PhotoStackIndex
+    )
 
     val pagedMedia: Flow<PagingData<GalleryListItem>> = combine(
         viewMode,
@@ -4957,19 +1212,29 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         photoStacksEnabled,
         photoStackIndex
     ) { values ->
-        values
-    }.flatMapLatest { values ->
-        val mode = values[0] as ViewMode
-        val groupBy = values[1] as TimelineGroupBy
-        val order = values[2] as SortOrder
-        val bucket = values[3] as String?
-        val filterIdx = values[4] as Int
-        val stacksEnabled = values[5] as Boolean
-        val stackIndex = values[6] as com.inferno.gallery.data.PhotoStackIndex
+        PagingConfigState(
+            mode = values[0] as ViewMode,
+            groupBy = values[1] as TimelineGroupBy,
+            sortOrder = values[2] as SortOrder,
+            bucket = values[3] as String?,
+            filterIndex = values[4] as Int,
+            stacksEnabled = values[5] as Boolean,
+            stackIndex = values[6] as PhotoStackIndex
+        )
+    }.distinctUntilChanged().flatMapLatest { state ->
+        val mode = state.mode
+        val groupBy = state.groupBy
+        val order = state.sortOrder
+        val bucket = state.bucket
+        val filterIdx = state.filterIndex
+        val stacksEnabled = state.stacksEnabled
+        val stackIndex = state.stackIndex
         val shouldStack = stacksEnabled && bucket == null && filterIdx == 0 && !stackIndex.isEmpty
         val isFlatGrid = BucketNames.isFlatGridBucket(bucket)
-        val isDateSort = (order == SortOrder.NewToOld || order == SortOrder.OldToNew ||
-                         order == SortOrder.DateModifiedNewToOld || order == SortOrder.DateModifiedOldToNew) && !isFlatGrid
+        val isDateSort = (
+            order == SortOrder.NewToOld || order == SortOrder.OldToNew ||
+                order == SortOrder.DateModifiedNewToOld || order == SortOrder.DateModifiedOldToNew
+            ) && !isFlatGrid
         pagedMediaRaw.map { rawData ->
             val pagingData = if (shouldStack) {
                 rawData
@@ -5020,7 +1285,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }.cachedIn(viewModelScope)
     }
 
-    private val scrollPositions = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val scrollPositions = ConcurrentHashMap<String, Pair<Int, Int>>()
 
     fun saveGridScrollPosition(bucket: String?, index: Int, offset: Int) {
         val key = bucket ?: "main_gallery"
@@ -5047,7 +1312,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
         val items = nativeTimelineItems.value
         if (items.isNotEmpty()) {
-            val index = items.indexOfFirst { it is com.inferno.gallery.data.NativeTimelineItem.Media && it.id == mediaId }
+            val index = items.indexOfFirst { it is NativeTimelineItem.Media && it.id == mediaId }
             if (index >= 0) {
                 android.util.Log.d("NativePhotonGrid", "syncGridScrollToMedia: swiped to item $mediaId at grid index $index")
                 saveGridScrollPosition(bucket, index, 0)
@@ -5093,11 +1358,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
  */
 internal fun filterMatchingSearchPeople(
     query: String,
-    allPersons: List<com.inferno.gallery.data.db.PersonEntity>,
+    allPersons: List<PersonEntity>,
     recentSearches: List<String>
-): List<com.inferno.gallery.data.db.PersonEntity> {
+): List<PersonEntity> {
     // Pair of (recentSearchIndex, matchTier) where tier 0 = exact name match, 1 = partial/word match
-    val recencyKey: (com.inferno.gallery.data.db.PersonEntity) -> Pair<Int, Int> = { person ->
+    val recencyKey: (PersonEntity) -> Pair<Int, Int> = { person ->
         val name = person.name?.trim()
         if (name.isNullOrEmpty()) {
             Int.MAX_VALUE to Int.MAX_VALUE
@@ -5110,8 +1375,10 @@ internal fun filterMatchingSearchPeople(
                 if (trimmedRecent.isEmpty()) continue
                 val tier = when {
                     trimmedRecent.equals(name, ignoreCase = true) -> 0
+
                     (trimmedRecent.length >= 2 && name.contains(trimmedRecent, ignoreCase = true)) ||
                         nameBoundaryRegex.containsMatchIn(trimmedRecent) -> 1
+
                     else -> Int.MAX_VALUE
                 }
                 if (tier < Int.MAX_VALUE) {
@@ -5123,7 +1390,7 @@ internal fun filterMatchingSearchPeople(
             bestIndex to bestTier
         }
     }
-    val recencyComparator = compareBy<com.inferno.gallery.data.db.PersonEntity>(
+    val recencyComparator = compareBy<PersonEntity>(
         { recencyKey(it).first },
         { recencyKey(it).second }
     )
@@ -5141,4 +1408,3 @@ internal fun filterMatchingSearchPeople(
             .sortedWith(recencyComparator)
     }
 }
-

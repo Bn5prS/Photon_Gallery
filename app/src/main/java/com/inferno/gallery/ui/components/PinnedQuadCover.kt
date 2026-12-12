@@ -93,9 +93,11 @@ fun PinnedQuadCover(
                         }
                     }
                 }
+
                 1 -> {
                     MiniThumbnail(uri = covers[0], modifier = Modifier.fillMaxSize())
                 }
+
                 2 -> {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -105,6 +107,7 @@ fun PinnedQuadCover(
                         MiniThumbnail(uri = covers[1], modifier = Modifier.weight(1f).fillMaxHeight())
                     }
                 }
+
                 3 -> {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -120,6 +123,7 @@ fun PinnedQuadCover(
                         }
                     }
                 }
+
                 else -> {
                     // 4 items: 2x2 quad
                     Column(
