@@ -2350,12 +2350,31 @@ fun MainAppLayout(
 
             val launchMultiDelete: (Boolean) -> Unit = { isPermanent ->
                 val rawSelected = selectedUris.toList()
+                val shouldMoveCloudTrash = viewModel.sessionMoveToCloudTrash
                 if (rawSelected.isNotEmpty()) {
                     coroutineScope.launch(Dispatchers.IO) {
                         var resolvedTargetStrings = rawSelected
                         try {
                             resolvedTargetStrings = viewModel.resolveDeletionUris(rawSelected, arePhotoStacksCollapsed)
-                            val parsedUris = resolvedTargetStrings.map { Uri.parse(it) }
+                            val (cloudOnlyStrings, localStrings) = resolvedTargetStrings.partition {
+                                com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(it)
+                            }
+                            if (shouldMoveCloudTrash) {
+                                viewModel.moveItemsToCloudTrash(uriStrings = resolvedTargetStrings)
+                            }
+                            if (localStrings.isEmpty()) {
+                                withContext(Dispatchers.Main) {
+                                    viewModel.clearSelection()
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (shouldMoveCloudTrash) "Moved ${cloudOnlyStrings.size} item(s) to Cloud Trash (.Trash)"
+                                        else "Cloud-only items: enable 'Also move to Cloud Trash' to move on server",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                return@launch
+                            }
+                            val parsedUris = localStrings.map { Uri.parse(it) }
                             val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
                             if (partition.ghostUris.isNotEmpty()) {
                                 val ghostStrings = partition.ghostUris.flatMap {
@@ -2418,6 +2437,11 @@ fun MainAppLayout(
             if (showMultiDeleteConfirmDialog) {
                 var dialogSkipConfirm by remember { mutableStateOf(viewModel.sessionSkipDeleteConfirmation) }
                 var dialogSkipRecycleBin by remember { mutableStateOf(viewModel.sessionSkipRecycleBin) }
+                val isCloudEnabled by viewModel.cloudEnabled.collectAsState()
+                val hasCloudOnlySelection = selectedUris.any { com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(it) }
+                var dialogMoveToCloudTrash by remember {
+                    mutableStateOf(if (hasCloudOnlySelection) true else viewModel.sessionMoveToCloudTrash)
+                }
                 val isPermanent = dialogSkipRecycleBin
 
                 val count = if (selectionStackSummary.totalPhotoCount > 0) {
@@ -2486,7 +2510,7 @@ fun MainAppLayout(
                     isDanger = isPermanent,
                     onConfirm = {
                         showMultiDeleteConfirmDialog = false
-                        viewModel.setTrashSessionOptions(dialogSkipConfirm, dialogSkipRecycleBin)
+                        viewModel.setTrashSessionOptions(dialogSkipConfirm, dialogSkipRecycleBin, dialogMoveToCloudTrash)
                         if (dialogSkipConfirm) {
                             android.widget.Toast.makeText(
                                 context,
@@ -2549,7 +2573,10 @@ fun MainAppLayout(
                                 skipConfirm = dialogSkipConfirm,
                                 onSkipConfirmChange = { dialogSkipConfirm = it },
                                 skipRecycleBin = dialogSkipRecycleBin,
-                                onSkipRecycleBinChange = { dialogSkipRecycleBin = it }
+                                onSkipRecycleBinChange = { dialogSkipRecycleBin = it },
+                                showCloudTrashOption = isCloudEnabled,
+                                moveToCloudTrash = dialogMoveToCloudTrash,
+                                onMoveToCloudTrashChange = { dialogMoveToCloudTrash = it }
                             )
                         }
                     }

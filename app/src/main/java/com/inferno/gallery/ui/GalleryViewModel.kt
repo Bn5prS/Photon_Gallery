@@ -214,6 +214,61 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptySet()
     )
+    private val cloudSettingsRepo = com.inferno.gallery.data.cloud.CloudSettingsRepository.getInstance(application)
+    private val cloudSyncManager = com.inferno.gallery.data.cloud.CloudSyncManager.getInstance(application)
+
+    val cloudEnabled: StateFlow<Boolean> = cloudSettingsRepo.settingsFlow
+        .map { it.enabled }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
+    val showCloudSyncBanner: StateFlow<Boolean> = cloudSettingsRepo.settingsFlow
+        .map { it.enabled && it.showGallerySyncBanner }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
+    val cloudSyncProgress: StateFlow<com.inferno.gallery.data.cloud.CloudSyncProgress> =
+        cloudSyncManager.progress
+
+    fun cancelCloudSync() {
+        cloudSyncManager.cancelActiveSync()
+    }
+
+    fun retryCloudSync() {
+        cloudSyncManager.triggerInitialSetupSync()
+    }
+
+    val cloudBadges: StateFlow<Map<Long, com.inferno.gallery.data.cloud.CloudBadgeState>> = combine(
+        cloudSettingsRepo.settingsFlow,
+        cloudSyncManager.observeBadgeMap()
+    ) { settings, badges ->
+        if (settings.enabled && settings.showStatusBadges) badges else emptyMap()
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyMap()
+    )
+
+    fun toggleCloudPin(mediaId: String) {
+        val numericId = mediaId.toLongOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = database.cloudMediaDao().getByAnyMediaId(numericId)
+            val newPinned = !(current?.isPinned ?: false)
+            cloudSyncManager.setItemPinned(numericId, newPinned)
+        }
+    }
+
+    fun toggleAlbumCloudPin(bucketName: String, pinned: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudSyncManager.setAlbumPinned(bucketName, pinned)
+        }
+    }
     private val database = DatabaseProvider.getDatabase(application)
     val faceQualityByMediaId: StateFlow<Map<String, Float>> = database.faceDao()
         .observeMediaFaceQualities()
@@ -271,9 +326,30 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     var sessionSkipRecycleBin by mutableStateOf(false)
         private set
 
-    fun setTrashSessionOptions(skipConfirm: Boolean, skipRecycleBin: Boolean) {
+    var sessionMoveToCloudTrash by mutableStateOf(false)
+        private set
+
+    fun setTrashSessionOptions(
+        skipConfirm: Boolean,
+        skipRecycleBin: Boolean,
+        moveToCloudTrash: Boolean = sessionMoveToCloudTrash
+    ) {
         sessionSkipDeleteConfirmation = skipConfirm
         sessionSkipRecycleBin = skipRecycleBin
+        sessionMoveToCloudTrash = moveToCloudTrash
+    }
+
+    fun moveItemsToCloudTrash(
+        mediaIds: List<Long> = emptyList(),
+        uriStrings: List<String> = emptyList(),
+        onComplete: (Int) -> Unit = {}
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val moved = cloudSyncManager.moveItemsToCloudTrash(mediaIds, uriStrings)
+            withContext(Dispatchers.Main) {
+                onComplete(moved)
+            }
+        }
     }
 
     // ── On This Day Memories State ──
@@ -727,6 +803,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         initialValue = emptyList()
     )
 
+    // -- Homepage Albums Filter (Fotos tab only; other albums remain in Albums tab) --
+    val homepageAlbums: StateFlow<Set<String>> = settingsRepository.homepageAlbumsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptySet()
+    )
+
+    fun updateHomepageAlbums(albums: Set<String>) {
+        viewModelScope.launch {
+            settingsRepository.updateHomepageAlbums(albums)
+        }
+    }
     fun toggleExcludedFolder(bucketName: String) {
         viewModelScope.launch {
             val current = excludedFolders.value.toMutableSet()
@@ -1558,8 +1646,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 combine(_currentBucket, selectedFilterIndex, sortOrder, albumMediaFilter) { b, f, o, af ->
                     Triple(b, f, Pair(o, af))
                 },
-                combine(viewMode, timelineGroupBy, excludedFolders, excludedPathRules, favoritesManager.favoritesFlow) { m, g, e, ep, fav ->
-                    listOf(m, g, e, ep, fav)
+                combine(
+                    combine(viewMode, timelineGroupBy, excludedFolders, excludedPathRules) { m, g, e, ep ->
+                        listOf(m, g, e, ep)
+                    },
+                    favoritesManager.favoritesFlow,
+                    homepageAlbums
+                ) { base, fav, home ->
+                    base + listOf(fav, home)
                 },
                 combine(ftsSearchResults, smartSearchResults) { fts, smart -> Pair(fts, smart) }
             ) { (b, f, orderAndFilter), viewConfig, (fts, smart) ->
@@ -1572,6 +1666,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val ep = viewConfig[3] as List<com.inferno.gallery.data.ExcludedPathRule>
                 @Suppress("UNCHECKED_CAST")
                 val fav = viewConfig[4] as Set<String>
+                @Suppress("UNCHECKED_CAST")
+                val home = viewConfig[5] as Set<String>
                 nativeTimelineRepository.updatePipeline(
                     bucket = b,
                     filterIndex = f,
@@ -1583,7 +1679,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     ftsIds = fts.map { it.id },
                     smartIds = smart.map { it.id },
                     albumMediaFilter = af,
-                    excludedPaths = ep
+                    excludedPaths = ep,
+                    homepageAlbums = home
                 )
             }.collect()
         }

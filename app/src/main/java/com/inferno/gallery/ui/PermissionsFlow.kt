@@ -65,6 +65,9 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import com.inferno.gallery.ui.theme.WavyProgressTokens
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -84,6 +87,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -329,9 +333,9 @@ fun PermissionOnboardingScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OnboardingStepIndicator(currentStep = currentStep, totalSteps = 4)
+                    OnboardingStepIndicator(currentStep = currentStep, totalSteps = 5)
                     Text(
-                        text = stringResource(R.string.onboarding_step_counter, currentStep + 1, 4),
+                        text = stringResource(R.string.onboarding_step_counter, currentStep + 1, 5),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Medium
@@ -428,6 +432,16 @@ fun PermissionOnboardingScreen(
                             previousStep = 3
                             currentStep = 2
                         },
+                        onFinish = {
+                            previousStep = 3
+                            currentStep = 4
+                        }
+                    )
+                    4 -> SetupCloudStoragePage(
+                        onBack = {
+                            previousStep = 4
+                            currentStep = 3
+                        },
                         onFinish = onContinueClick
                     )
                 }
@@ -494,6 +508,7 @@ private fun OnboardingCornerWatermark(
             1 -> R.drawable.ic_ms_shield_lock
             2 -> R.drawable.ic_ms_palette
             3 -> R.drawable.ic_ms_search_sparkle
+            4 -> R.drawable.ic_ms_thin_cloud
             else -> null
         }
         if (iconRes != null) {
@@ -1734,8 +1749,8 @@ private fun SetupAiPage(
             OnboardingNavigationDock(
                 onBack = onBack,
                 onNext = onFinish,
-                nextText = stringResource(R.string.onboarding_action_finish),
-                nextIconRes = R.drawable.ic_ms_check
+                nextText = stringResource(R.string.onboarding_action_next),
+                nextIconRes = R.drawable.ic_ms_chevron_right
             )
 
             if (!canExplore && !isDownloading && !isFaceDownloading && !isOcrDownloading) {
@@ -2770,5 +2785,446 @@ private fun AiModelDownloadArea(
                 )
             }
         }
+    }
+}
+
+/**
+ * Step 5 (Optional): Cloud & Storage Setup.
+ * Allows connecting a self-hosted Copyparty server right during first-time setup.
+ * If enabled, immediately starts skeleton remote indexing + last-30-days-first sync.
+ * Completely optional - tapping "Skip & Finish" keeps Photon Gallery 100% local.
+ */
+@Composable
+private fun SetupCloudStoragePage(
+    onBack: () -> Unit,
+    onFinish: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val cloudSettingsRepo = remember { com.inferno.gallery.data.cloud.CloudSettingsRepository.getInstance(context) }
+    val credStore = remember { com.inferno.gallery.data.cloud.CloudCredentialStore.getInstance(context) }
+    val syncManager = remember { com.inferno.gallery.data.cloud.CloudSyncManager.getInstance(context) }
+
+    val existingSettings by cloudSettingsRepo.settingsFlow.collectAsState(
+        initial = com.inferno.gallery.data.cloud.CloudSettings()
+    )
+    val existingCreds = remember { credStore.loadCredentials() }
+
+    var enabled by remember(existingSettings.enabled) { mutableStateOf(existingSettings.enabled) }
+    var serverUrl by remember(existingSettings.serverUrl) { mutableStateOf(existingSettings.serverUrl) }
+    var remoteDir by remember(existingSettings.remoteBaseDir) { mutableStateOf(existingSettings.remoteBaseDir) }
+    var username by remember { mutableStateOf(existingCreds.username) }
+    var password by remember { mutableStateOf(existingCreds.password) }
+    var allowSelfSigned by remember(existingSettings.allowSelfSignedCerts) { mutableStateOf(existingSettings.allowSelfSignedCerts) }
+    var useServerPreviews by remember(existingSettings.useCopypartyPreviews) { mutableStateOf(existingSettings.useCopypartyPreviews) }
+    var wifiOnly by remember(existingSettings.wifiOnly) { mutableStateOf(existingSettings.wifiOnly) }
+    var showPassword by remember { mutableStateOf(false) }
+    var remoteDownloadDays by remember(existingSettings.remoteDownloadTimeframeDays) {
+        mutableIntStateOf(existingSettings.remoteDownloadTimeframeDays)
+    }
+    var isTesting by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<com.inferno.gallery.data.cloud.ConnectionTestResult?>(null) }
+
+    // Discover device albums directly from MediaStore so the list is populated immediately during first-time setup
+    var deviceAlbums by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedAlbums by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var albumRemoteFolders by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    LaunchedEffect(Unit) {
+        val discovered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val names = LinkedHashSet<String>()
+            try {
+                val uris = listOf(
+                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                )
+                for (u in uris) {
+                    context.contentResolver.query(
+                        u,
+                        arrayOf(android.provider.MediaStore.MediaColumns.BUCKET_DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        val col = cursor.getColumnIndex(android.provider.MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                        while (cursor.moveToNext()) {
+                            val name = if (col >= 0) cursor.getString(col)?.trim() else null
+                            if (!name.isNullOrBlank() && !name.equals("Trash", ignoreCase = true)) {
+                                names.add(name)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Throwable) {}
+            names.sortedWith(compareByDescending<String> { it.equals("Camera", ignoreCase = true) }.thenBy { it.lowercase() })
+        }
+        deviceAlbums = discovered
+        if (existingSettings.selectedAlbums.isNotEmpty()) {
+            selectedAlbums = existingSettings.selectedAlbums
+        } else {
+            // Safe default: only pre-select Camera so WhatsApp/Screenshots aren't synced unless chosen
+            val cameraAlbum = discovered.firstOrNull { it.equals("Camera", ignoreCase = true) }
+            selectedAlbums = if (cameraAlbum != null) setOf(cameraAlbum) else emptySet()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = SpacingTokens.XL)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(SpacingTokens.M)
+        ) {
+            Spacer(Modifier.height(SpacingTokens.S))
+            Text(
+                text = "Cloud & Storage",
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Optionally connect a self-hosted cloud server for offline-first backups, instant WebP previews, and storage optimization.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Surface(
+                shape = ShapeExtraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SpacingTokens.L, vertical = SpacingTokens.M),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_cloud),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.width(SpacingTokens.M))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Enable Cloud Sync",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Text(
+                            text = "Syncs last 30 days first & shows instant skeletons for older remote photos",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(SpacingTokens.S))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(visible = enabled) {
+                Surface(
+                    shape = ShapeExtraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(SpacingTokens.L),
+                        verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = serverUrl,
+                            onValueChange = { serverUrl = it },
+                            label = { Text("Server URL (${existingSettings.providerType.fullLabel})") },
+                            placeholder = { Text("https://files.example.com") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                                autoCorrectEnabled = false,
+                                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = remoteDir,
+                            onValueChange = { remoteDir = it },
+                            label = { Text("Remote folder") },
+                            placeholder = { Text("/Photos") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii,
+                                autoCorrectEnabled = false,
+                                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+                        ) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = username,
+                                onValueChange = { username = it },
+                                label = { Text("Username") },
+                                singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii,
+                                    autoCorrectEnabled = false,
+                                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("Password") },
+                                singleLine = true,
+                                visualTransformation = if (showPassword) {
+                                    androidx.compose.ui.text.input.VisualTransformation.None
+                                } else {
+                                    androidx.compose.ui.text.input.PasswordVisualTransformation()
+                                },
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                                    autoCorrectEnabled = false,
+                                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Show password", style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = showPassword, onCheckedChange = { showPassword = it })
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Wi-Fi only transfers", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "Never sync or download previews on mobile data",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = wifiOnly, onCheckedChange = { wifiOnly = it })
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(existingSettings.providerType.serverPreviewToggleTitle, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "Fast ?th=w WebP thumbnails with local fallback",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = useServerPreviews, onCheckedChange = { useServerPreviews = it })
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Remote photos to download", style = MaterialTheme.typography.bodyMedium)
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                val options = listOf(7 to "7d", 30 to "30d", 90 to "90d", 0 to "All")
+                                options.forEachIndexed { idx, (days, label) ->
+                                    SegmentedButton(
+                                        selected = remoteDownloadDays == days,
+                                        onClick = { remoteDownloadDays = days },
+                                        shape = SegmentedButtonDefaults.itemShape(idx, options.size)
+                                    ) { Text(label) }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Allow self-signed TLS cert", style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = allowSelfSigned, onCheckedChange = { allowSelfSigned = it })
+                        }
+
+                        testResult?.let { res ->
+                            Surface(
+                                shape = ShapeMedium,
+                                color = if (res.success) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = res.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (res.success) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                scope.launch {
+                                    isTesting = true
+                                    testResult = null
+                                    cloudSettingsRepo.setServerConfig(serverUrl, remoteDir, allowSelfSigned)
+                                    credStore.saveCredentials(username, password)
+                                    testResult = syncManager.testConnection()
+                                    isTesting = false
+                                }
+                            },
+                            enabled = !isTesting && serverUrl.isNotBlank(),
+                            shape = ShapeFull,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isTesting) "Testing connection…" else "Test Connection")
+                        }
+
+                        if (deviceAlbums.isNotEmpty()) {
+                            Spacer(Modifier.height(SpacingTokens.S))
+                            Text(
+                                text = "Albums to Sync & Target Folders",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Text(
+                                text = "Each selected album syncs to its own folder on your cloud server (e.g. $remoteDir/Camera). Uncheck albums like WhatsApp Images to keep them local-only.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                deviceAlbums.forEach { album ->
+                                    val isChecked = album in selectedAlbums
+                                    val defaultPath = com.inferno.gallery.data.cloud.CloudUriContract.resolveAlbumRemoteDir(remoteDir, album)
+                                    val customFolder = albumRemoteFolders[album] ?: ""
+                                    Surface(
+                                        shape = ShapeMedium,
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        selectedAlbums = if (isChecked) selectedAlbums - album else selectedAlbums + album
+                                                    },
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                androidx.compose.material3.Checkbox(
+                                                    checked = isChecked,
+                                                    onCheckedChange = { checked ->
+                                                        selectedAlbums = if (checked) selectedAlbums + album else selectedAlbums - album
+                                                    }
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(album, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                                                    Text(
+                                                        text = if (isChecked) "→ ${customFolder.ifBlank { defaultPath }}" else "Not synced",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            if (isChecked) {
+                                                androidx.compose.material3.OutlinedTextField(
+                                                    value = customFolder,
+                                                    onValueChange = { albumRemoteFolders = albumRemoteFolders + (album to it) },
+                                                    label = { Text("Remote folder (optional)") },
+                                                    placeholder = { Text(defaultPath) },
+                                                    singleLine = true,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(SpacingTokens.L))
+        }
+
+        OnboardingNavigationDock(
+            onBack = onBack,
+            onNext = {
+                scope.launch {
+                    if (enabled && serverUrl.isNotBlank()) {
+                        cloudSettingsRepo.setServerConfig(serverUrl, remoteDir, allowSelfSigned)
+                        credStore.saveCredentials(username, password)
+                        cloudSettingsRepo.setPreviewSettings(
+                            existingSettings.previewMaxDimensionPx,
+                            existingSettings.previewCompressionMode,
+                            existingSettings.previewTargetSizeKb,
+                            existingSettings.previewFixedQuality,
+                            useCopypartyPreviews = useServerPreviews
+                        )
+                        cloudSettingsRepo.setSyncSettings(
+                            autoSyncEnabled = existingSettings.autoSyncEnabled,
+                            wifiOnly = wifiOnly,
+                            requireCharging = existingSettings.requireCharging,
+                            minBatteryPercent = existingSettings.minBatteryPercent,
+                            transferConcurrency = existingSettings.transferConcurrency,
+                            autoRetryEnabled = existingSettings.autoRetryEnabled,
+                            showStatusBadges = existingSettings.showStatusBadges
+                        )
+                        cloudSettingsRepo.setRemoteDownloadTimeframeDays(remoteDownloadDays)
+                        if (remoteDownloadDays > 0) {
+                            cloudSettingsRepo.setInitialSyncRecentDays(remoteDownloadDays)
+                        }
+                        if (selectedAlbums.isNotEmpty()) {
+                            cloudSettingsRepo.setSelectedAlbums(selectedAlbums)
+                        }
+                        // Persist per-album sync & custom remote folder rules
+                        val db = com.inferno.gallery.data.db.DatabaseProvider.getDatabase(context)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            for (album in deviceAlbums) {
+                                val existingRule = db.cloudAlbumRuleDao().getRule(album)
+                                val customDir = albumRemoteFolders[album]?.trim()?.takeIf { it.isNotBlank() }
+                                db.cloudAlbumRuleDao().upsert(
+                                    (existingRule ?: com.inferno.gallery.data.cloud.CloudAlbumRuleEntity(bucketName = album)).copy(
+                                        syncEnabled = album in selectedAlbums,
+                                        remoteFolderOverride = customDir
+                                    )
+                                )
+                            }
+                        }
+                        cloudSettingsRepo.setEnabled(true)
+                        syncManager.refreshScheduling()
+                        // Kick off instant skeleton import + last-30-days-first sync
+                        syncManager.triggerInitialSetupSync()
+                    } else {
+                        cloudSettingsRepo.setEnabled(false)
+                    }
+                    onFinish()
+                }
+            },
+            nextText = if (enabled && serverUrl.isNotBlank()) "Connect & Finish" else stringResource(R.string.onboarding_action_finish),
+            nextIconRes = R.drawable.ic_ms_check
+        )
     }
 }

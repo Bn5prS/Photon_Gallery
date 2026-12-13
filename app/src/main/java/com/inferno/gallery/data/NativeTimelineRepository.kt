@@ -98,6 +98,9 @@ class NativeTimelineRepository(
     private val _excludedPathRules = MutableStateFlow<List<ExcludedPathRule>>(emptyList())
     val excludedPathRules: StateFlow<List<ExcludedPathRule>> = _excludedPathRules.asStateFlow()
 
+    private val _homepageAlbums = MutableStateFlow<Set<String>>(emptySet())
+    val homepageAlbums: StateFlow<Set<String>> = _homepageAlbums.asStateFlow()
+
     private val _favIds = MutableStateFlow<Set<String>>(emptySet())
     val favIds: StateFlow<Set<String>> = _favIds.asStateFlow()
 
@@ -207,7 +210,8 @@ class NativeTimelineRepository(
         ftsIds: List<String> = _ftsIds.value,
         smartIds: List<String> = _smartIds.value,
         albumMediaFilter: AlbumMediaFilter = _albumMediaFilter.value,
-        excludedPaths: List<ExcludedPathRule> = _excludedPathRules.value
+        excludedPaths: List<ExcludedPathRule> = _excludedPathRules.value,
+        homepageAlbums: Set<String> = _homepageAlbums.value
     ) {
         if (_currentBucket.value == bucket &&
             _filterIndex.value == filterIndex &&
@@ -219,7 +223,8 @@ class NativeTimelineRepository(
             _favIds.value == favIds &&
             _ftsIds.value == ftsIds &&
             _smartIds.value == smartIds &&
-            _albumMediaFilter.value == albumMediaFilter) {
+            _albumMediaFilter.value == albumMediaFilter &&
+            _homepageAlbums.value == homepageAlbums) {
             return
         }
         if (_filterIndex.value != filterIndex ||
@@ -228,7 +233,8 @@ class NativeTimelineRepository(
             _groupBy.value != groupBy ||
             _excludedFolders.value != excluded ||
             _excludedPathRules.value != excludedPaths ||
-            _albumMediaFilter.value != albumMediaFilter) {
+            _albumMediaFilter.value != albumMediaFilter ||
+            _homepageAlbums.value != homepageAlbums) {
             bucketCache.clear()
         }
         _currentBucket.value = bucket
@@ -242,6 +248,7 @@ class NativeTimelineRepository(
         _ftsIds.value = ftsIds
         _smartIds.value = smartIds
         _albumMediaFilter.value = albumMediaFilter
+        _homepageAlbums.value = homepageAlbums
         reloadJob?.cancel()
         reloadJob = scope.launch(ioDispatcher) {
             reload()
@@ -347,7 +354,8 @@ class NativeTimelineRepository(
         smartIds: List<String> = _smartIds.value,
         albumMediaFilter: AlbumMediaFilter = _albumMediaFilter.value,
         groupBy: TimelineGroupBy = _groupBy.value,
-        excludedPaths: List<ExcludedPathRule> = _excludedPathRules.value
+        excludedPaths: List<ExcludedPathRule> = _excludedPathRules.value,
+        homepageAlbums: Set<String> = _homepageAlbums.value
     ): List<NativeTimelineItem> = withContext(ioDispatcher) {
         val db = database ?: return@withContext emptyList()
         val qc = MediaQueryBuilder.buildMediaConditions(
@@ -358,7 +366,8 @@ class NativeTimelineRepository(
             ftsIds = ftsIds,
             smartIds = smartIds,
             albumMediaFilter = albumMediaFilter,
-            excludedPaths = excludedPaths
+            excludedPaths = excludedPaths,
+            homepageAlbums = homepageAlbums
         )
         val whereClause = MediaQueryBuilder.buildWhereClause(qc)
         val orderClause = MediaQueryBuilder.buildOrderClause(sortOrder.name, bucket, smartIds)

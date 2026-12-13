@@ -71,6 +71,11 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
 
         val settingsRepo = SettingsRepository.getInstance(this)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+            // Warm in-memory index of cached cloud originals so opening a downloaded photo skips preview flash
+            runCatching {
+                com.inferno.gallery.data.cloud.OriginalCacheManager.getInstance(this@GalleryApplication).warmIndex()
+            }
+
             // Always run media sync immediately to keep database SSOT fresh
             WorkManager.getInstance(this@GalleryApplication)
                 .enqueueUniqueWork("MediaSyncWorker", androidx.work.ExistingWorkPolicy.KEEP, syncWorkRequest)
@@ -198,6 +203,18 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             if (autoCheckUpdates) {
                 com.inferno.gallery.workers.UpdateCheckWorker.schedulePeriodic(this@GalleryApplication)
             }
+
+            // Optional Copyparty Cloud Sync - no-op when disabled
+            val cloudSettingsRepo = com.inferno.gallery.data.cloud.CloudSettingsRepository.getInstance(this@GalleryApplication)
+            val cloudSettings = cloudSettingsRepo.getSettings()
+            if (cloudSettings.enabled) {
+                val cloudManager = com.inferno.gallery.data.cloud.CloudSyncManager.getInstance(this@GalleryApplication)
+                cloudManager.refreshScheduling()
+                // On first launch after enabling with a server configured, immediately start recent-first remote import + sync
+                if (cloudSettings.serverUrl.isNotBlank() && cloudSettingsRepo.lastSyncedAtFlow.first() == 0L) {
+                    cloudManager.triggerInitialSetupSync()
+                }
+            }
         }
     }
 
@@ -206,6 +223,9 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
         return ImageLoader.Builder(context)
             .coroutineContext(Dispatchers.IO.limitedParallelism(decodeParallelism))
             .components {
+                // Instant offline persistent WebP previews for cloud-backed media
+                add(com.inferno.gallery.data.cloud.CloudPreviewFetcher.Factory(context))
+                add(com.inferno.gallery.data.cloud.CloudPreviewFetcher.AndroidUriFactory(context))
                 // Support high-performance system thumbnails for local MediaStore items
                 add(MediaStoreThumbnailFetcher.Factory(context))
                 add(MediaStoreThumbnailFetcher.AndroidUriFactory(context))

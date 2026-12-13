@@ -94,6 +94,7 @@ private const val PAYLOAD_SELECTION_ONLY = 2
 private const val PAYLOAD_FAVORITE_ONLY = 3
 private const val PAYLOAD_SPAN_COUNT = 4
 private const val PAYLOAD_CORNER_RADIUS = 5
+private const val PAYLOAD_CLOUD_BADGE_ONLY = 6
 
 /**
  * Extension mapper to convert [NativeTimelineItem.Media] to standard [GalleryItem].
@@ -175,6 +176,7 @@ fun NativePhotonGrid(
     isSelectionMode: Boolean = false,
     selectedUris: Set<String> = emptySet(),
     favoriteIds: Set<String> = emptySet(),
+    cloudBadges: Map<Long, com.inferno.gallery.data.cloud.CloudBadgeState> = emptyMap(),
     onMediaClick: (GalleryItem) -> Unit = {},
     onToggleSelection: ((NativeTimelineItem.Media) -> Unit)? = null,
     onToggleDateGroup: ((List<String>) -> Unit)? = null,
@@ -708,6 +710,7 @@ fun NativePhotonGrid(
                 adapter.updateSelectionMode(isSelectionMode)
                 adapter.updateSelection(selectedUris)
                 adapter.updateFavorites(favoriteIds)
+                adapter.updateCloudBadges(cloudBadges)
 
                 val isKeyChanged = (lastSubmittedKey != scrollToTopKey)
                 if (isKeyChanged) {
@@ -832,6 +835,7 @@ fun NativePhotonGrid(
     isSelectionMode: Boolean = false,
     selectedUris: StableUriSet,
     favoriteIds: Set<String> = emptySet(),
+    cloudBadges: Map<Long, com.inferno.gallery.data.cloud.CloudBadgeState> = emptyMap(),
     onMediaClick: (GalleryItem) -> Unit = {},
     onToggleSelection: ((NativeTimelineItem.Media) -> Unit)? = null,
     onToggleDateGroup: ((List<String>) -> Unit)? = null,
@@ -860,6 +864,7 @@ fun NativePhotonGrid(
     isSelectionMode = isSelectionMode,
     selectedUris = selectedUris.uris,
     favoriteIds = favoriteIds,
+    cloudBadges = cloudBadges,
     onMediaClick = onMediaClick,
     onToggleSelection = onToggleSelection,
     onToggleDateGroup = onToggleDateGroup,
@@ -917,6 +922,7 @@ private class NativePhotonAdapter(
     var selectedUris: Set<String> = initialSelectedUris
         private set
     var favoriteIds: Set<String> = initialFavoriteIds
+    var cloudBadges: Map<Long, com.inferno.gallery.data.cloud.CloudBadgeState> = emptyMap()
         private set
 
     var headerContent: (@Composable () -> Unit)? = null
@@ -1098,6 +1104,16 @@ private class NativePhotonAdapter(
         }
     }
 
+    fun updateCloudBadges(newBadges: Map<Long, com.inferno.gallery.data.cloud.CloudBadgeState>) {
+        if (cloudBadges == newBadges) return
+        cloudBadges = newBadges
+        val list = activeItems
+        if (list.isNotEmpty()) {
+            val start = if (hasHeader) 1 else 0
+            notifyItemRangeChanged(start, list.size, PAYLOAD_CLOUD_BADGE_ONLY)
+        }
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (viewType) {
             VIEW_TYPE_COMPOSE_HEADER -> {
@@ -1224,6 +1240,7 @@ private class NativePhotonAdapter(
                     item = item,
                     isSelected = selectedUris.contains(item.uriString),
                     isFavorite = favoriteIds.contains(item.id),
+                    cloudBadge = item.id.toLongOrNull()?.let { cloudBadges[it] } ?: com.inferno.gallery.data.cloud.CloudBadgeState.NONE,
                     spanCount = currentSpanCount,
                     thumbnailCornerRadius = thumbnailCornerRadius
                 )
@@ -1256,6 +1273,11 @@ private class NativePhotonAdapter(
                     }
                     PAYLOAD_FAVORITE_ONLY -> {
                         holder.updateFavorite(favoriteIds.contains(item.id))
+                    }
+                    PAYLOAD_CLOUD_BADGE_ONLY -> {
+                        val badge = item.id.toLongOrNull()?.let { cloudBadges[it] }
+                            ?: com.inferno.gallery.data.cloud.CloudBadgeState.NONE
+                        holder.updateCloudBadge(badge, currentSpanCount)
                     }
                     PAYLOAD_SPAN_COUNT -> {
                         holder.updateSpan(currentSpanCount)
@@ -1466,6 +1488,7 @@ private class MediaViewHolder(
         item: NativeTimelineItem.Media,
         isSelected: Boolean,
         isFavorite: Boolean,
+        cloudBadge: com.inferno.gallery.data.cloud.CloudBadgeState = com.inferno.gallery.data.cloud.CloudBadgeState.NONE,
         spanCount: Int,
         thumbnailCornerRadius: Float
     ) {
@@ -1486,6 +1509,7 @@ private class MediaViewHolder(
 
         updateSelection(isSelected)
         updateFavorite(isFavorite)
+        updateCloudBadge(cloudBadge, spanCount)
         updateStackBadge(item.stackCount, isSelected)
 
         if (item.isVideo) {
@@ -1564,6 +1588,32 @@ private class MediaViewHolder(
 
     fun updateFavorite(isFavorite: Boolean) {
         components.favoriteBadgeContainer.visibility = if (isFavorite) View.VISIBLE else View.GONE
+    }
+
+    fun updateCloudBadge(badge: com.inferno.gallery.data.cloud.CloudBadgeState, spanCount: Int) {
+        if (badge == com.inferno.gallery.data.cloud.CloudBadgeState.NONE ||
+            badge == com.inferno.gallery.data.cloud.CloudBadgeState.LOCAL_ONLY ||
+            spanCount >= 7
+        ) {
+            components.cloudBadgeContainer.visibility = View.GONE
+            return
+        }
+        val iconRes = when (badge) {
+            com.inferno.gallery.data.cloud.CloudBadgeState.PINNED -> R.drawable.ic_ms_pin
+            com.inferno.gallery.data.cloud.CloudBadgeState.CACHED -> R.drawable.ic_ms_download
+            com.inferno.gallery.data.cloud.CloudBadgeState.SYNCED -> R.drawable.ic_ms_check_circle
+            else -> R.drawable.ic_ms_thin_cloud
+        }
+        val tint = when (badge) {
+            com.inferno.gallery.data.cloud.CloudBadgeState.PINNED -> 0xFFFFD54F.toInt()
+            com.inferno.gallery.data.cloud.CloudBadgeState.SYNCED -> 0xFF81C784.toInt()
+            com.inferno.gallery.data.cloud.CloudBadgeState.ERROR -> 0xFFEF9A9A.toInt()
+            else -> Color.WHITE
+        }
+        val ctx = components.cloudBadgeView.context
+        components.cloudBadgeView.setImageDrawable(ContextCompat.getDrawable(ctx, iconRes))
+        components.cloudBadgeView.setColorFilter(tint)
+        components.cloudBadgeContainer.visibility = View.VISIBLE
     }
 
     fun applyCornerRadius(radiusDp: Float) {
@@ -1728,6 +1778,7 @@ private class MediaViewHolder(
             return
         }
 
+        val isCloudUri = com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(item.uriString)
         // Fast-path 1: Instant synchronous RAM cache hit (0ms latency, zero IPC, zero blanking)
         val memKey = coil3.memory.MemoryCache.Key(cacheKey)
         val cached = imageLoader.memoryCache?.get(memKey)
@@ -1736,6 +1787,7 @@ private class MediaViewHolder(
             currentDisposable = null
             loadedUri = item.uri
             loadedTargetPx = targetPx
+            components.cloudSkeletonView.visibility = View.GONE
             val bitmap = (cached.image as? coil3.BitmapImage)?.bitmap
             if (bitmap != null) {
                 components.thumbnailView.setImageBitmap(bitmap)
@@ -1752,6 +1804,7 @@ private class MediaViewHolder(
         if (!isSameItem) {
             loadedTargetPx = 0
             components.thumbnailView.setImageDrawable(null)
+            components.cloudSkeletonView.visibility = if (isCloudUri) View.VISIBLE else View.GONE
         }
 
         val loadUri = if (item.uri != Uri.EMPTY) item.uri else Uri.parse("file://${item.path}")
@@ -1767,6 +1820,7 @@ private class MediaViewHolder(
             .target(
                 onSuccess = { image ->
                     loadedTargetPx = targetPx
+                    components.cloudSkeletonView.visibility = View.GONE
                     val bitmap = (image as? coil3.BitmapImage)?.bitmap
                     if (bitmap != null) {
                         components.thumbnailView.setImageBitmap(bitmap)
@@ -1778,6 +1832,7 @@ private class MediaViewHolder(
                     if (!isSameItem) {
                         loadedTargetPx = 0
                         components.thumbnailView.setImageDrawable(null)
+                        components.cloudSkeletonView.visibility = if (isCloudUri) View.VISIBLE else View.GONE
                     }
                 }
             )
@@ -1792,6 +1847,7 @@ private class MediaViewHolder(
         loadedUri = null
         loadedTargetPx = 0
         components.thumbnailView.setImageDrawable(null)
+        components.cloudSkeletonView.visibility = View.GONE
     }
 }
 
@@ -1818,6 +1874,9 @@ private data class MediaViewComponents(
     val durationText: TextView,
     val favoriteBadgeContainer: FrameLayout,
     val favoriteBadgeView: ImageView,
+    val cloudBadgeContainer: FrameLayout,
+    val cloudBadgeView: ImageView,
+    val cloudSkeletonView: ImageView,
     val mediaTypeBadgeText: TextView,
     val motionPhotoBadge: FrameLayout,
     val motionPhotoIcon: ImageView,
@@ -1931,6 +1990,42 @@ private fun createMediaViewComponents(context: Context): MediaViewComponents {
     favoriteBadgeContainer.addView(favoriteBadgeView)
     container.addView(favoriteBadgeContainer)
 
+    // Subtle Cloud Status Badge (Top-End) - hidden when cloud sync is disabled
+    val cloudBadgeContainer = FrameLayout(context).apply {
+        val size = (18 * density).toInt()
+        val margin = (4 * density).toInt()
+        layoutParams = FrameLayout.LayoutParams(size, size).apply {
+            gravity = Gravity.TOP or Gravity.END
+            setMargins(0, margin, margin, 0)
+        }
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0x66000000)
+        }
+        visibility = View.GONE
+    }
+    val cloudBadgeView = ImageView(context).apply {
+        val size = (11 * density).toInt()
+        layoutParams = FrameLayout.LayoutParams(size, size).apply {
+            gravity = Gravity.CENTER
+        }
+    }
+    cloudBadgeContainer.addView(cloudBadgeView)
+    container.addView(cloudBadgeContainer)
+
+    // Subtle skeleton placeholder icon for remote cloud items whose preview is still downloading
+    val cloudSkeletonView = ImageView(context).apply {
+        val size = (28 * density).toInt()
+        layoutParams = FrameLayout.LayoutParams(size, size).apply {
+            gravity = Gravity.CENTER
+        }
+        setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_ms_thin_cloud))
+        setColorFilter(Color.GRAY)
+        alpha = 0.45f
+        visibility = View.GONE
+    }
+    container.addView(cloudSkeletonView)
+
     // Media Type Text Badge (Bottom-End): RAW / GIF / PANO
     val mediaTypeBadgeText = TextView(context).apply {
         val margin = (4 * density).toInt()
@@ -2038,6 +2133,9 @@ private fun createMediaViewComponents(context: Context): MediaViewComponents {
         durationText = durationText,
         favoriteBadgeContainer = favoriteBadgeContainer,
         favoriteBadgeView = favoriteBadgeView,
+        cloudBadgeContainer = cloudBadgeContainer,
+        cloudBadgeView = cloudBadgeView,
+        cloudSkeletonView = cloudSkeletonView,
         mediaTypeBadgeText = mediaTypeBadgeText,
         motionPhotoBadge = motionPhotoBadge,
         motionPhotoIcon = motionPhotoIcon,

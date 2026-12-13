@@ -62,7 +62,8 @@ fun BoxScope.PhotonGridThumbnail(
     videoIconVector: ImageVector?,
     contentScale: ContentScale = ContentScale.Crop,
     isFavorite: Boolean = false,
-    targetPxOverride: Int? = null
+    targetPxOverride: Int? = null,
+    cloudBadge: com.inferno.gallery.data.cloud.CloudBadgeState = com.inferno.gallery.data.cloud.CloudBadgeState.NONE
 ) {
     val context = LocalContext.current
     val targetDimensionPx = remember(gridCellsCount, targetPxOverride) {
@@ -275,6 +276,43 @@ fun BoxScope.PhotonGridThumbnail(
                     )
                 )
             }
+        }
+    }
+
+    // Subtle cloud sync/offline status badge (Top-End) when cloud sync is enabled
+    if (cloudBadge != com.inferno.gallery.data.cloud.CloudBadgeState.NONE &&
+        cloudBadge != com.inferno.gallery.data.cloud.CloudBadgeState.LOCAL_ONLY &&
+        gridCellsCount < 7
+    ) {
+        val badgeIconRes = when (cloudBadge) {
+            com.inferno.gallery.data.cloud.CloudBadgeState.PINNED -> com.inferno.gallery.R.drawable.ic_ms_pin
+            com.inferno.gallery.data.cloud.CloudBadgeState.CACHED -> com.inferno.gallery.R.drawable.ic_ms_download
+            com.inferno.gallery.data.cloud.CloudBadgeState.SYNCED -> com.inferno.gallery.R.drawable.ic_ms_check_circle
+            else -> com.inferno.gallery.R.drawable.ic_ms_thin_cloud
+        }
+        val badgeTint = when (cloudBadge) {
+            com.inferno.gallery.data.cloud.CloudBadgeState.PINNED -> androidx.compose.ui.graphics.Color(0xFFFFD54F)
+            com.inferno.gallery.data.cloud.CloudBadgeState.SYNCED -> androidx.compose.ui.graphics.Color(0xFF81C784)
+            com.inferno.gallery.data.cloud.CloudBadgeState.ERROR -> androidx.compose.ui.graphics.Color(0xFFEF9A9A)
+            else -> androidx.compose.ui.graphics.Color.White
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(if (gridCellsCount <= 4) 4.dp else 2.dp)
+                .size(if (gridCellsCount <= 4) 18.dp else 14.dp)
+                .background(
+                    color = androidx.compose.ui.graphics.Color(0x66000000),
+                    shape = androidx.compose.foundation.shape.CircleShape
+                )
+        ) {
+            Icon(
+                imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(badgeIconRes),
+                contentDescription = null,
+                tint = badgeTint,
+                modifier = Modifier.size(if (gridCellsCount <= 4) 11.dp else 9.dp)
+            )
         }
     }
 }

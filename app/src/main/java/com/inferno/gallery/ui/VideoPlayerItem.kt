@@ -117,7 +117,11 @@ class SharedVideoPlayerHolder(private val appContext: android.content.Context) {
             }
     }
 
-    fun prepareUri(uri: Uri, autoPlay: Boolean = true): ExoPlayer {
+    fun prepareUri(
+        uri: Uri,
+        autoPlay: Boolean = true,
+        httpHeaders: Map<String, String> = emptyMap()
+    ): ExoPlayer {
         val exo = getOrCreate()
         val uriKey = uri.toString()
         if (currentUri != uri || exo.playbackState == androidx.media3.common.Player.STATE_IDLE) {
@@ -126,12 +130,20 @@ class SharedVideoPlayerHolder(private val appContext: android.content.Context) {
             exo.playWhenReady = false
             exo.stop()
             exo.clearMediaItems()
-            exo.setMediaItem(
-                MediaItem.Builder()
-                    .setUri(uri)
-                    .setMediaId(uriKey)
-                    .build()
-            )
+            val mediaItem = MediaItem.Builder()
+                .setUri(uri)
+                .setMediaId(uriKey)
+                .build()
+            if (httpHeaders.isNotEmpty() && (uri.scheme == "http" || uri.scheme == "https")) {
+                val dataSourceFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                    .setDefaultRequestProperties(httpHeaders)
+                    .setAllowCrossProtocolRedirects(true)
+                val mediaSource = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dataSourceFactory)
+                    .createMediaSource(mediaItem)
+                exo.setMediaSource(mediaSource)
+            } else {
+                exo.setMediaItem(mediaItem)
+            }
             exo.prepare()
             exo.playWhenReady = autoPlay
         } else if (autoPlay) {
@@ -239,8 +251,33 @@ fun VideoPlayerItem(
     onScrubbingChanged: ((Boolean) -> Unit)? = null,
     onScaleChanged: ((Float) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val isCloudUri = remember(uri) {
+        com.inferno.gallery.data.cloud.CloudUriContract.isCloudUri(uri.toString())
+    }
+    var cloudSource by remember(uri) {
+        mutableStateOf<com.inferno.gallery.data.cloud.CloudVideoPlaybackSource?>(
+            if (isCloudUri) null else com.inferno.gallery.data.cloud.CloudVideoPlaybackSource(uri = uri)
+        )
+    }
+    LaunchedEffect(uri, isCurrentPage) {
+        if (isCloudUri && isCurrentPage && cloudSource == null) {
+            cloudSource = com.inferno.gallery.data.cloud.CloudMediaResolver.resolveVideoPlaybackSource(context, uri)
+        }
+    }
+    val resolved = cloudSource
+    if (resolved == null) {
+        VideoPosterFallback(
+            uri = uri,
+            placeholderCacheKey = placeholderCacheKey,
+            showPlayBadge = true,
+            modifier = modifier
+        )
+        return
+    }
     VideoPlayerItemWithResolvedUri(
-        uri = uri,
+        uri = resolved.uri,
+        httpHeaders = resolved.httpHeaders,
         isCurrentPage = isCurrentPage,
         showControls = showControls,
         modifier = modifier,
@@ -315,6 +352,7 @@ private fun VideoPosterFallback(
 @Composable
 fun VideoPlayerItemWithResolvedUri(
     uri: Uri,
+    httpHeaders: Map<String, String> = emptyMap(),
     isCurrentPage: Boolean,
     showControls: Boolean,
     modifier: Modifier = Modifier,
@@ -342,9 +380,9 @@ fun VideoPlayerItemWithResolvedUri(
     val context = LocalContext.current
     val isPooledPlayer = sharedPlayerHolder != null
     val uriKey = remember(uri) { uri.toString() }
-    val exoPlayer = remember(uri, sharedPlayerHolder) {
+    val exoPlayer = remember(uri, httpHeaders, sharedPlayerHolder) {
         if (sharedPlayerHolder != null) {
-            sharedPlayerHolder.prepareUri(uri, autoPlay = true)
+            sharedPlayerHolder.prepareUri(uri, autoPlay = true, httpHeaders = httpHeaders)
         } else {
             val renderersFactory = androidx.media3.exoplayer.DefaultRenderersFactory(context)
                 .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -355,12 +393,21 @@ fun VideoPlayerItemWithResolvedUri(
                 .build()
                 .apply {
                     ActiveVideoPlayerCoordinator.registerAndClaim(this)
-                    setMediaItem(
-                        MediaItem.Builder()
-                            .setUri(uri)
-                            .setMediaId(uriKey)
-                            .build()
-                    )
+                    val mediaItem = MediaItem.Builder()
+                        .setUri(uri)
+                        .setMediaId(uriKey)
+                        .build()
+                    if (httpHeaders.isNotEmpty() && (uri.scheme == "http" || uri.scheme == "https")) {
+                        val dsFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                            .setDefaultRequestProperties(httpHeaders)
+                            .setAllowCrossProtocolRedirects(true)
+                        setMediaSource(
+                            androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
+                                .createMediaSource(mediaItem)
+                        )
+                    } else {
+                        setMediaItem(mediaItem)
+                    }
                     prepare()
                     playWhenReady = true
                 }
