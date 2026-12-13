@@ -475,24 +475,24 @@ class GalleryViewModel(application: Application) : GalleryStateBase(application)
 
         if (showEmpty) {
             val existingNames = buckets.map { it.bucketName }.toSet()
-            val emptyDirs = scanEmptyAlbumDirectories(showHidden, existingNames)
-            for (dir in emptyDirs) {
-                if (!excludedKeywords.contains(dir.name) &&
-                    !excluded.contains(dir.name) &&
-                    (showHidden || !dir.name.startsWith("."))
+            val emptyAlbums = loadEmptyAlbums(showHidden, existingNames)
+            for (entry in emptyAlbums) {
+                if (!excludedKeywords.contains(entry.name) &&
+                    !excluded.contains(entry.name) &&
+                    (showHidden || !entry.name.startsWith("."))
                 ) {
-                    val customUriString = customCovers[dir.name]
+                    val customUriString = customCovers[entry.name]
                     val customUri = if (customUriString != null && isCoverValid(customUriString)) {
                         Uri.parse(customUriString)
                     } else null
 
                     existingBuckets.add(
                         AlbumBucket(
-                            bucketName = dir.name,
+                            bucketName = entry.name,
                             coverUri = customUri ?: Uri.EMPTY,
                             itemCount = 0,
                             totalSizeBytes = 0L,
-                            maxDate = dir.lastModified() / 1000L,
+                            maxDate = entry.createdAtSec,
                             defaultCoverUri = Uri.EMPTY
                         )
                     )
@@ -560,8 +560,8 @@ class GalleryViewModel(application: Application) : GalleryStateBase(application)
             .toMutableSet()
 
         if (showEmpty) {
-            val emptyDirs = scanEmptyAlbumDirectories(showHidden, bucketNames)
-            emptyDirs.forEach { bucketNames.add(it.name) }
+            val emptyAlbums = loadEmptyAlbums(showHidden, bucketNames)
+            emptyAlbums.forEach { bucketNames.add(it.name) }
         }
 
         bucketNames.distinct().sorted()

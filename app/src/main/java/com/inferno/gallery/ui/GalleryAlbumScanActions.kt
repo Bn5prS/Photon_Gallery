@@ -1,80 +1,111 @@
 package com.inferno.gallery.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.paging.filter
-import androidx.paging.map
-import java.io.File
-import kotlinx.coroutines.flow.map
+import android.app.Application
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal data class EmptyAlbumEntry(
+    val name: String,
+    val createdAtSec: Long
+)
+
+private const val EMPTY_ALBUMS_PREFS = "photon_empty_albums"
+private const val KEY_ENTRIES = "entries"
+
+private fun readEmptyAlbumEntries(context: Context): MutableList<EmptyAlbumEntry> {
+    val prefs = context.getSharedPreferences(EMPTY_ALBUMS_PREFS, Context.MODE_PRIVATE)
+    val raw = prefs.getString(KEY_ENTRIES, null) ?: return mutableListOf()
+    val result = mutableListOf<EmptyAlbumEntry>()
+    runCatching {
+        val array = JSONArray(raw)
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val name = obj.optString("name", "").trim()
+            val createdAt = obj.optLong("createdAtSec", 0L)
+            if (name.isNotEmpty()) {
+                result.add(EmptyAlbumEntry(name = name, createdAtSec = createdAt))
+            }
+        }
+    }
+    return result
+}
+
+private fun writeEmptyAlbumEntries(context: Context, entries: List<EmptyAlbumEntry>) {
+    val array = JSONArray()
+    for (entry in entries) {
+        array.put(
+            JSONObject().apply {
+                put("name", entry.name)
+                put("createdAtSec", entry.createdAtSec)
+            }
+        )
+    }
+    context.getSharedPreferences(EMPTY_ALBUMS_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_ENTRIES, array.toString())
+        .apply()
+}
+
+internal fun addEmptyAlbum(context: Context, name: String) {
+    val clean = name.trim()
+    if (clean.isEmpty()) return
+    val current = readEmptyAlbumEntries(context)
+    if (current.any { it.name.equals(clean, ignoreCase = true) }) return
+    current.add(EmptyAlbumEntry(name = clean, createdAtSec = System.currentTimeMillis() / 1000L))
+    writeEmptyAlbumEntries(context, current)
+}
+
+internal fun removeEmptyAlbum(context: Context, name: String) {
+    val clean = name.trim()
+    if (clean.isEmpty()) return
+    val current = readEmptyAlbumEntries(context)
+    val filtered = current.filterNot { it.name.equals(clean, ignoreCase = true) }
+    if (filtered.size != current.size) {
+        writeEmptyAlbumEntries(context, filtered)
+    }
+}
+
+internal fun renameEmptyAlbum(context: Context, oldName: String, newName: String): Boolean {
+    val cleanOld = oldName.trim()
+    val cleanNew = newName.trim()
+    if (cleanOld.isEmpty() || cleanNew.isEmpty()) return false
+    val current = readEmptyAlbumEntries(context)
+    var found = false
+    val updated = current.map { entry ->
+        if (entry.name.equals(cleanOld, ignoreCase = true)) {
+            found = true
+            entry.copy(name = cleanNew)
+        } else {
+            entry
+        }
+    }
+    if (found) {
+        writeEmptyAlbumEntries(context, updated)
+    }
+    return found
+}
+
+internal fun hasEmptyAlbum(context: Context, name: String): Boolean {
+    val clean = name.trim()
+    if (clean.isEmpty()) return false
+    return readEmptyAlbumEntries(context).any { it.name.equals(clean, ignoreCase = true) }
+}
 
 internal fun GalleryViewModel.refreshEmptyAlbums() {
     _emptyAlbumsRefreshTrigger.value = System.currentTimeMillis()
 }
 
-internal fun GalleryViewModel.scanEmptyAlbumDirectories(
+internal fun GalleryViewModel.loadEmptyAlbums(
     showHidden: Boolean,
     existingBucketNames: Set<String>
-): List<File> {
-    val results = mutableListOf<File>()
-    val seenNames = existingBucketNames.map { it.lowercase() }.toMutableSet()
-
-    val mediaRoots = listOfNotNull(
-        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES),
-        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM),
-        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES)
-    ).filter { it.exists() && it.isDirectory }
-
-    val mediaExtensions = setOf(
-        "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "dng",
-        "mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v"
-    )
-
-    fun hasMediaFiles(dir: File): Boolean {
-        val files = dir.listFiles() ?: return false
-        return files.any { f ->
-            f.isFile && mediaExtensions.contains(f.extension.lowercase())
-        }
+): List<EmptyAlbumEntry> {
+    val context = getApplication<Application>()
+    val existingLower = existingBucketNames.map { it.lowercase() }.toSet()
+    val stored = readEmptyAlbumEntries(context)
+    val pruned = stored.filterNot { existingLower.contains(it.name.lowercase()) }
+    if (pruned.size != stored.size) {
+        writeEmptyAlbumEntries(context, pruned)
     }
-
-    val ignoredDirNames = setOf(
-        "thumbnails", ".thumbnails", "cache", ".cache", "android", "lost.dir",
-        "system volume information", ".gallery"
-    )
-
-    for (root in mediaRoots) {
-        val subDirs = root.listFiles { file ->
-            file.isDirectory &&
-                (showHidden || (!file.name.startsWith(".") && !File(file, ".nomedia").exists())) &&
-                !ignoredDirNames.contains(file.name.lowercase())
-        } ?: continue
-
-        for (subDir in subDirs) {
-            val nameLower = subDir.name.lowercase()
-            if (!seenNames.contains(nameLower)) {
-                if (!hasMediaFiles(subDir)) {
-                    results.add(subDir)
-                    seenNames.add(nameLower)
-                }
-            }
-
-            // Also scan 1 level deeper in Pictures and DCIM
-            val nestedDirs = subDir.listFiles { file ->
-                file.isDirectory &&
-                    (showHidden || (!file.name.startsWith(".") && !File(file, ".nomedia").exists())) &&
-                    !ignoredDirNames.contains(file.name.lowercase())
-            } ?: continue
-
-            for (nested in nestedDirs) {
-                val nestedLower = nested.name.lowercase()
-                if (!seenNames.contains(nestedLower)) {
-                    if (!hasMediaFiles(nested)) {
-                        results.add(nested)
-                        seenNames.add(nestedLower)
-                    }
-                }
-            }
-        }
-    }
-
-    return results
+    return pruned.filter { showHidden || !it.name.startsWith(".") }
 }

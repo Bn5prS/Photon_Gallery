@@ -110,10 +110,10 @@ import com.inferno.gallery.ui.components.MediaTransitionRegistry
 import com.inferno.gallery.ui.components.gridColumnPinchZoom
 import com.inferno.gallery.ui.components.rememberGridPinchScaleState
 import com.inferno.gallery.ui.copyMedia
-import com.inferno.gallery.ui.copyMediaToPath
+import com.inferno.gallery.ui.copyMediaToTreeUri
 import com.inferno.gallery.ui.hideMedia
 import com.inferno.gallery.ui.moveMedia
-import com.inferno.gallery.ui.moveMediaToPath
+import com.inferno.gallery.ui.moveMediaToTreeUri
 import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.LocalHarmonizedColors
 import com.inferno.gallery.ui.theme.MotionTokens
@@ -685,7 +685,6 @@ fun PersonDetailScreen(
             itemCount = uris.size,
             albums = allAlbumsList,
             showPrivateSpaceOption = false,
-            confirmPathButtonText = stringResource(R.string.sheet_copy_here),
             onDismissRequest = { showCopySheet = false },
             onSelectAlbum = { bucket ->
                 showCopySheet = false
@@ -693,9 +692,9 @@ fun PersonDetailScreen(
                     selectedMediaIds = emptySet()
                 }
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 showCopySheet = false
-                galleryViewModel.copyMediaToPath(uris, path) {
+                galleryViewModel.copyMediaToTreeUri(uris, treeUri) {
                     selectedMediaIds = emptySet()
                 }
             }
@@ -710,7 +709,6 @@ fun PersonDetailScreen(
             itemCount = uris.size,
             albums = allAlbumsList,
             showPrivateSpaceOption = false,
-            confirmPathButtonText = stringResource(R.string.sheet_move_here),
             onDismissRequest = { showMoveSheet = false },
             onSelectAlbum = { bucket ->
                 showMoveSheet = false
@@ -718,9 +716,9 @@ fun PersonDetailScreen(
                     selectedMediaIds = emptySet()
                 }
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 showMoveSheet = false
-                galleryViewModel.moveMediaToPath(uris, path) {
+                galleryViewModel.moveMediaToTreeUri(uris, treeUri) {
                     selectedMediaIds = emptySet()
                 }
             },

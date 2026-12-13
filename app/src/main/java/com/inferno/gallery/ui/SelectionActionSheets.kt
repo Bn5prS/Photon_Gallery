@@ -35,15 +35,14 @@ internal fun SelectionMoveCopySheets(
             title = stringResource(R.string.sheet_move_to_album),
             itemCount = selectedUris.size,
             albums = albums,
-            confirmPathButtonText = stringResource(R.string.sheet_move_here),
             onDismissRequest = { onDismissMove() },
             onSelectAlbum = { album ->
                 onDismissMove()
                 viewModel.moveSelectedMedia(album)
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 onDismissMove()
-                viewModel.moveSelectedMediaToPath(path)
+                viewModel.moveSelectedMediaToTreeUri(treeUri)
             }
         )
     }
@@ -54,15 +53,14 @@ internal fun SelectionMoveCopySheets(
             title = stringResource(R.string.sheet_copy_to_album),
             itemCount = selectedUris.size,
             albums = albums,
-            confirmPathButtonText = stringResource(R.string.sheet_copy_here),
             onDismissRequest = { onDismissCopy() },
             onSelectAlbum = { album ->
                 onDismissCopy()
                 viewModel.copySelectedMedia(album)
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 onDismissCopy()
-                viewModel.copySelectedMediaToPath(path)
+                viewModel.copySelectedMediaToTreeUri(treeUri)
             }
         )
     }

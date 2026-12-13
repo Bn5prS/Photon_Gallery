@@ -274,6 +274,26 @@ fun MainAppLayout(
     }
 
     var pendingTrashUris by remember { mutableStateOf<List<String>>(emptyList()) }
+    var activeMediaConsent by remember { mutableStateOf<GalleryStateBase.PendingMediaConsent?>(null) }
+
+    val mediaConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = activeMediaConsent
+        activeMediaConsent = null
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            pending?.onApproved?.invoke()
+        } else {
+            pending?.onDenied?.invoke()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.mediaConsentEvent.collect { consent ->
+            activeMediaConsent = consent
+            mediaConsentLauncher.launch(IntentSenderRequest.Builder(consent.intentSender).build())
+        }
+    }
 
     val trashLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()

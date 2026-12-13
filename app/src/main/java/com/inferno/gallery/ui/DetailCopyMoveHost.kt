@@ -30,15 +30,14 @@ internal fun DetailCopyMoveHost(
             itemCount = 1,
             albums = allAlbumsList,
             showPrivateSpaceOption = false,
-            confirmPathButtonText = stringResource(R.string.sheet_copy_here),
             onDismissRequest = { onDismissCopy() },
             onSelectAlbum = { bucket ->
                 onDismissCopy()
                 viewModel.copyMedia(listOf(currentItem.uri), bucket)
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 onDismissCopy()
-                viewModel.copyMediaToPath(listOf(currentItem.uri), path)
+                viewModel.copyMediaToTreeUri(listOf(currentItem.uri), treeUri)
             }
         )
     }
@@ -50,15 +49,14 @@ internal fun DetailCopyMoveHost(
             itemCount = 1,
             albums = allAlbumsList,
             showPrivateSpaceOption = true,
-            confirmPathButtonText = stringResource(R.string.sheet_move_here),
             onDismissRequest = { onDismissMove() },
             onSelectAlbum = { bucket ->
                 onDismissMove()
                 viewModel.moveMedia(listOf(currentItem.uri), bucket)
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 onDismissMove()
-                viewModel.moveMediaToPath(listOf(currentItem.uri), path)
+                viewModel.moveMediaToTreeUri(listOf(currentItem.uri), treeUri)
             },
             onSelectPrivateSpace = {
                 onDismissMove()

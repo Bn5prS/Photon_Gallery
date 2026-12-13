@@ -1,6 +1,7 @@
 package com.inferno.gallery.ui
 
 import android.app.Application
+import android.content.IntentSender
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -55,9 +56,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -307,6 +311,29 @@ abstract class GalleryStateBase(application: Application) : AndroidViewModel(app
 
     internal val _pendingVaultHideDelete = MutableStateFlow<PendingVaultHideDelete?>(null)
     val pendingVaultHideDelete: StateFlow<PendingVaultHideDelete?> = _pendingVaultHideDelete.asStateFlow()
+
+    data class PendingMediaConsent(
+        val intentSender: IntentSender,
+        val onApproved: () -> Unit,
+        val onDenied: () -> Unit = {}
+    )
+
+    internal val _mediaConsentEvent = MutableSharedFlow<PendingMediaConsent>(extraBufferCapacity = 1)
+    val mediaConsentEvent: SharedFlow<PendingMediaConsent> = _mediaConsentEvent.asSharedFlow()
+
+    internal fun requestMediaConsent(
+        intentSender: IntentSender,
+        onApproved: () -> Unit,
+        onDenied: () -> Unit = {}
+    ) {
+        _mediaConsentEvent.tryEmit(
+            PendingMediaConsent(
+                intentSender = intentSender,
+                onApproved = onApproved,
+                onDenied = onDenied
+            )
+        )
+    }
 
     internal val _sortOrder = MutableStateFlow(SortOrder.NewToOld)
     val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()

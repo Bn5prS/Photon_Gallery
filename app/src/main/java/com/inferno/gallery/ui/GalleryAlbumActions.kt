@@ -3,23 +3,18 @@ package com.inferno.gallery.ui
 import android.app.Application
 import android.net.Uri
 import android.util.Log
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
-import androidx.paging.filter
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import com.inferno.gallery.R
 import com.inferno.gallery.data.BucketNames
 import com.inferno.gallery.data.MediaUriUtils
+import com.inferno.gallery.data.media.ScopedStorageFolders
 import com.inferno.gallery.data.removeAlbumCustomCover
 import com.inferno.gallery.data.removeAlbumCustomShape
 import com.inferno.gallery.data.setAlbumCustomCover
 import com.inferno.gallery.data.setAlbumCustomShape
-import com.inferno.gallery.workers.MediaSyncWorker
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -99,8 +94,9 @@ internal fun GalleryViewModel.renameAlbum(
     onComplete: ((Boolean, String?) -> Unit)? = null
 ) {
     val trimmed = newBucketName.trim()
+    val app = getApplication<Application>()
     if (trimmed.isEmpty()) {
-        showToast(getApplication<Application>().getString(R.string.toast_album_name_empty))
+        showToast(app.getString(R.string.toast_album_name_empty))
         onComplete?.invoke(false, null)
         return
     }
@@ -109,7 +105,7 @@ internal fun GalleryViewModel.renameAlbum(
         return
     }
     if (!BucketNames.isRenameableAlbum(oldBucketName)) {
-        showToast(getApplication<Application>().getString(R.string.toast_album_cannot_rename))
+        showToast(app.getString(R.string.toast_album_cannot_rename))
         onComplete?.invoke(false, null)
         return
     }
@@ -118,147 +114,60 @@ internal fun GalleryViewModel.renameAlbum(
         try {
             val entities = database.mediaDao().getMediaByBucket(oldBucketName)
             if (entities.isEmpty()) {
-                withContext(Dispatchers.Main) {
-                    showToast(getApplication<Application>().getString(R.string.toast_album_no_media, oldBucketName))
-                    onComplete?.invoke(false, null)
+                if (renameEmptyAlbum(app, oldBucketName, trimmed)) {
+                    migrateAlbumMetadataOnRename(oldBucketName, trimmed)
+                    refreshEmptyAlbums()
+                    withContext(Dispatchers.Main) {
+                        showToast(app.getString(R.string.toast_album_renamed, trimmed))
+                        onComplete?.invoke(true, trimmed)
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        showToast(app.getString(R.string.toast_album_no_media, oldBucketName))
+                        onComplete?.invoke(false, null)
+                    }
                 }
                 return@launch
             }
 
-            val movedPaths = mutableListOf<String>()
-            val oldPaths = mutableListOf<String>()
-
-            // Locate directory on disk
-            val firstFile = entities.firstNotNullOfOrNull {
-                val f = File(it.filePath)
-                if (f.exists()) f else null
-            }
-            val oldDir = firstFile?.parentFile
-
-            if (oldDir != null && oldDir.exists() && oldDir.isDirectory) {
-                val targetDir = File(oldDir.parentFile, trimmed)
-                val renamed = oldDir.renameTo(targetDir)
-                if (!renamed) {
-                    if (!targetDir.exists()) {
-                        targetDir.mkdirs()
-                    }
-                    for (entity in entities) {
-                        val src = File(entity.filePath)
-                        if (src.exists()) {
-                            val dst = File(targetDir, src.name)
-                            if (src.renameTo(dst)) {
-                                oldPaths.add(src.absolutePath)
-                                movedPaths.add(dst.absolutePath)
-                                database.mediaDao().updatePathAndBucket(
-                                    id = entity.id,
-                                    newPath = dst.absolutePath,
-                                    newBucket = trimmed,
-                                    newName = dst.name
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    // Entire folder directory was atomically renamed
-                    val oldDirPath = oldDir.absolutePath
-                    val targetDirPath = targetDir.absolutePath
-                    for (entity in entities) {
-                        val oldPath = entity.filePath
-                        val newPath = if (oldPath.startsWith(oldDirPath)) {
-                            targetDirPath + oldPath.substring(oldDirPath.length)
-                        } else {
-                            File(targetDir, File(oldPath).name).absolutePath
-                        }
-                        oldPaths.add(oldPath)
-                        movedPaths.add(newPath)
-                        database.mediaDao().updatePathAndBucket(
-                            id = entity.id,
-                            newPath = newPath,
-                            newBucket = trimmed,
-                            newName = entity.name
-                        )
-                    }
-                }
-            } else {
-                database.mediaDao().updateBucketName(oldBucketName, trimmed)
-            }
-
-            // Update MediaStore BUCKET_DISPLAY_NAME
-            try {
-                val resolver = getApplication<android.app.Application>().contentResolver
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.MediaColumns.BUCKET_DISPLAY_NAME, trimmed)
-                }
-                for (entity in entities) {
-                    if (entity.uriString.startsWith("content://")) {
-                        try {
-                            resolver.update(android.net.Uri.parse(entity.uriString), values, null, null)
-                        } catch (_: Exception) {}
-                    }
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("GalleryViewModel", "Error updating MediaStore for album rename: ${e.message}")
-            }
-
-            // Trigger MediaScanner for new and old paths
-            if (movedPaths.isNotEmpty()) {
-                android.media.MediaScannerConnection.scanFile(
-                    getApplication(),
-                    movedPaths.toTypedArray(),
-                    null,
-                    null
-                )
-            }
-            if (oldPaths.isNotEmpty()) {
-                android.media.MediaScannerConnection.scanFile(
-                    getApplication(),
-                    oldPaths.toTypedArray(),
-                    null,
-                    null
-                )
-            }
-
-            // Update pinned folders preference
-            settingsRepository.renamePinnedFolder(oldBucketName, trimmed)
-
-            // Update custom album shape
-            val shape = albumCustomShapes.value[oldBucketName]
-            if (shape != null) {
-                removeAlbumCustomShape(oldBucketName)
-                setAlbumCustomShape(trimmed, shape)
-            }
-
-            // Update custom album cover
-            val cover = albumCustomCovers.value[oldBucketName]
-            if (cover != null) {
-                removeAlbumCustomCover(oldBucketName)
-                setAlbumCustomCover(trimmed, cover)
-            }
-
-            // If currently viewing this bucket, update current bucket
-            if (_currentBucket.value == oldBucketName) {
-                _currentBucket.value = trimmed
-            }
-
-            // Schedule background media sync
-            val syncWorkRequest = OneTimeWorkRequestBuilder<MediaSyncWorker>().build()
-            WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-                "MediaSyncWorker",
-                ExistingWorkPolicy.REPLACE,
-                syncWorkRequest
+            val targetRelativePath = ScopedStorageFolders.resolveRenamedAlbumRelativePath(
+                sampleFilePath = entities.firstOrNull()?.filePath,
+                newAlbumName = trimmed
             )
-
-            withContext(Dispatchers.Main) {
-                showToast(getApplication<Application>().getString(R.string.toast_album_renamed, trimmed))
-                onComplete?.invoke(true, trimmed)
-            }
+            moveUrisWithConsent(
+                uris = entities.map { Uri.parse(it.uriString) },
+                relativePath = targetRelativePath,
+                targetBucket = trimmed,
+                onFinished = {
+                    migrateAlbumMetadataOnRename(oldBucketName, trimmed)
+                    withContext(Dispatchers.Main) {
+                        showToast(app.getString(R.string.toast_album_renamed, trimmed))
+                        onComplete?.invoke(true, trimmed)
+                    }
+                },
+                onDenied = {
+                    withContext(Dispatchers.Main) { onComplete?.invoke(false, null) }
+                },
+                onNothingToDo = {
+                    withContext(Dispatchers.Main) {
+                        showToast(app.getString(R.string.toast_album_no_media, oldBucketName))
+                        onComplete?.invoke(false, null)
+                    }
+                },
+                onFailed = { _, message ->
+                    withContext(Dispatchers.Main) {
+                        showToast(app.getString(R.string.toast_error_renaming_album, message))
+                        onComplete?.invoke(false, null)
+                    }
+                }
+            )
         } catch (e: Exception) {
-            android.util.Log.e("GalleryViewModel", "Error renaming album: ${e.message}", e)
+            Log.e("GalleryViewModel", "Error renaming album: ${e.message}", e)
             withContext(Dispatchers.Main) {
                 showToast(
-                    getApplication<Application>().getString(
+                    app.getString(
                         R.string.toast_error_renaming_album,
-                        e.message ?: getApplication<Application>().getString(R.string.err_unknown)
+                        e.message ?: app.getString(R.string.err_unknown)
                     )
                 )
                 onComplete?.invoke(false, null)
@@ -267,103 +176,64 @@ internal fun GalleryViewModel.renameAlbum(
     }
 }
 
+private suspend fun GalleryViewModel.migrateAlbumMetadataOnRename(
+    oldBucketName: String,
+    newBucketName: String
+) {
+    settingsRepository.renamePinnedFolder(oldBucketName, newBucketName)
+    val shape = albumCustomShapes.value[oldBucketName]
+    if (shape != null) {
+        removeAlbumCustomShape(oldBucketName)
+        setAlbumCustomShape(newBucketName, shape)
+    }
+    val cover = albumCustomCovers.value[oldBucketName]
+    if (cover != null) {
+        removeAlbumCustomCover(oldBucketName)
+        setAlbumCustomCover(newBucketName, cover)
+    }
+    if (_currentBucket.value == oldBucketName) {
+        _currentBucket.value = newBucketName
+    }
+}
+
 internal fun GalleryViewModel.deleteAlbum(
     bucketName: String,
     onComplete: ((Boolean) -> Unit)? = null
 ) {
+    val app = getApplication<Application>()
     if (!BucketNames.isRenameableAlbum(bucketName)) {
-        showToast(getApplication<Application>().getString(R.string.toast_album_cannot_delete))
+        showToast(app.getString(R.string.toast_album_cannot_delete))
         onComplete?.invoke(false)
         return
     }
 
     viewModelScope.launch(Dispatchers.IO) {
         try {
-            val context = getApplication<android.app.Application>()
-            val resolver = context.contentResolver
             val entities = database.mediaDao().getMediaByBucket(bucketName)
-
-            val candidateDirs = linkedSetOf<File>()
-            val deletedUris = mutableListOf<String>()
-
-            for (entity in entities) {
-                val file = File(entity.filePath)
-                file.parentFile?.let { candidateDirs.add(it) }
-
-                var deletedOnDisk = false
-                if (file.exists()) {
-                    deletedOnDisk = runCatching { file.delete() }.getOrDefault(false)
-                }
-                val deletedInStore = runCatching {
-                    resolver.delete(android.net.Uri.parse(entity.uriString), null, null) > 0
-                }.getOrDefault(false)
-
-                if (deletedOnDisk || deletedInStore || !file.exists()) {
-                    deletedUris.add(entity.uriString)
-                    MediaUriUtils.normalizeUriString(entity.uriString)
-                        .takeIf { it != entity.uriString }
-                        ?.let { deletedUris.add(it) }
-                }
+            if (entities.isEmpty()) {
+                finishAlbumDeleteCleanup(bucketName, emptyList(), onComplete)
+                return@launch
             }
 
-            // Also check Pictures/<bucketName> in case it was an empty album folder
-            val picturesDir = android.os.Environment.getExternalStoragePublicDirectory(
-                android.os.Environment.DIRECTORY_PICTURES
-            )
-            val emptyAlbumDir = File(picturesDir, bucketName)
-            if (emptyAlbumDir.exists() && emptyAlbumDir.isDirectory) {
-                candidateDirs.add(emptyAlbumDir)
-            }
-
-            // Remove emptied directories (including any .nomedia file inside)
-            for (dir in candidateDirs) {
-                if (dir.exists() && dir.isDirectory) {
-                    val children = dir.listFiles() ?: emptyArray()
-                    if (children.isEmpty() || children.all { it.name == ".nomedia" }) {
-                        children.forEach { runCatching { it.delete() } }
-                        runCatching { dir.delete() }
+            val rawUriStrings = entities.map { it.uriString }
+            deletePermanentlyWithConsent(
+                uris = entities.map { Uri.parse(it.uriString) },
+                onDeleted = { finishAlbumDeleteCleanup(bucketName, rawUriStrings, onComplete) },
+                onDenied = { withContext(Dispatchers.Main) { onComplete?.invoke(false) } },
+                onFailed = { message ->
+                    withContext(Dispatchers.Main) {
+                        showToast(app.getString(R.string.toast_error_deleting_album, message))
+                        onComplete?.invoke(false)
                     }
                 }
-            }
-
-            if (deletedUris.isNotEmpty()) {
-                database.mediaDao().deleteByUrisChunked(deletedUris.distinct())
-            }
-
-            // Clean up album metadata & preferences
-            if (albumCustomShapes.value.containsKey(bucketName)) {
-                removeAlbumCustomShape(bucketName)
-            }
-            if (albumCustomCovers.value.containsKey(bucketName)) {
-                removeAlbumCustomCover(bucketName)
-            }
-            if (userPinnedAlbums.value.any { it.bucketName == bucketName }) {
-                settingsRepository.togglePinnedFolder(bucketName)
-            }
-
-            refreshEmptyAlbums()
-            if (_currentBucket.value == bucketName) {
-                _currentBucket.value = null
-            }
-
-            val syncWorkRequest = OneTimeWorkRequestBuilder<MediaSyncWorker>().build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "MediaSyncWorker",
-                ExistingWorkPolicy.REPLACE,
-                syncWorkRequest
             )
-
-            withContext(Dispatchers.Main) {
-                showToast(getApplication<Application>().getString(R.string.toast_album_deleted, bucketName))
-                onComplete?.invoke(true)
-            }
         } catch (e: Exception) {
-            android.util.Log.e("GalleryViewModel", "Error deleting album: ${e.message}", e)
+            Log.e("GalleryViewModel", "Error deleting album: ${e.message}", e)
             withContext(Dispatchers.Main) {
                 showToast(
-                    getApplication<Application>().getString(
+                    app.getString(
                         R.string.toast_error_deleting_album,
-                        e.message ?: getApplication<Application>().getString(R.string.err_unknown)
+                        e.message ?: app.getString(R.string.err_unknown)
                     )
                 )
                 onComplete?.invoke(false)
@@ -372,39 +242,67 @@ internal fun GalleryViewModel.deleteAlbum(
     }
 }
 
+private suspend fun GalleryViewModel.finishAlbumDeleteCleanup(
+    bucketName: String,
+    rawUriStrings: List<String>,
+    onComplete: ((Boolean) -> Unit)?
+) {
+    val app = getApplication<Application>()
+    if (rawUriStrings.isNotEmpty()) {
+        val uriVariants = MediaUriUtils.expandUriVariants(rawUriStrings)
+        database.mediaDao().deleteByUrisChunked(uriVariants)
+    }
+    removeEmptyAlbum(app, bucketName)
+
+    if (albumCustomShapes.value.containsKey(bucketName)) {
+        removeAlbumCustomShape(bucketName)
+    }
+    if (albumCustomCovers.value.containsKey(bucketName)) {
+        removeAlbumCustomCover(bucketName)
+    }
+    if (userPinnedAlbums.value.any { it.bucketName == bucketName }) {
+        settingsRepository.togglePinnedFolder(bucketName)
+    }
+
+    refreshEmptyAlbums()
+    if (_currentBucket.value == bucketName) {
+        _currentBucket.value = null
+    }
+    enqueueBackgroundMediaSync()
+
+    withContext(Dispatchers.Main) {
+        showToast(app.getString(R.string.toast_album_deleted, bucketName))
+        onComplete?.invoke(true)
+    }
+}
+
 internal fun GalleryViewModel.createAlbum(albumName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
     viewModelScope.launch(Dispatchers.IO) {
+        val app = getApplication<Application>()
         try {
-            val picturesDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)
-            val newFolder = File(picturesDir, albumName)
-            if (newFolder.exists()) {
+            val trimmed = albumName.trim()
+            if (!ScopedStorageFolders.isValidFolderName(trimmed)) {
                 withContext(Dispatchers.Main) {
-                    onError(getApplication<Application>().getString(R.string.err_album_exists))
+                    onError(app.getString(R.string.err_create_dir_perms))
                 }
                 return@launch
             }
-            val success = newFolder.mkdirs()
-            if (success) {
-                android.media.MediaScannerConnection.scanFile(
-                    getApplication(),
-                    arrayOf(newFolder.absolutePath),
-                    null
-                ) { _, _ -> }
-
-                settingsRepository.updateShowEmptyAlbums(true)
-                refreshEmptyAlbums()
-
+            val existingBuckets = database.mediaDao().observeAllBucketNames().first()
+            if (existingBuckets.any { it.equals(trimmed, ignoreCase = true) } || hasEmptyAlbum(app, trimmed)) {
                 withContext(Dispatchers.Main) {
-                    onSuccess()
+                    onError(app.getString(R.string.err_album_exists))
                 }
-            } else {
-                withContext(Dispatchers.Main) {
-                    onError(getApplication<Application>().getString(R.string.err_create_dir_perms))
-                }
+                return@launch
+            }
+            addEmptyAlbum(app, trimmed)
+            settingsRepository.updateShowEmptyAlbums(true)
+            refreshEmptyAlbums()
+            withContext(Dispatchers.Main) {
+                onSuccess()
             }
         } catch (e: Exception) {
             withContext(Dispatchers.Main) {
-                onError(e.message ?: getApplication<Application>().getString(R.string.err_unknown))
+                onError(e.message ?: app.getString(R.string.err_unknown))
             }
         }
     }
