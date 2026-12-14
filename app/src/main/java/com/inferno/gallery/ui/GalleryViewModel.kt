@@ -2752,7 +2752,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
 
         sortedBuckets
-    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // All bucket names for the Settings "Excluded Folders" UI (includes all folders)
     val folderTreeNodes: StateFlow<List<com.inferno.gallery.data.FolderTreeNode>> = database.mediaDao().observeBuckets()
@@ -2803,7 +2803,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
 
         bucketNames.distinct().sorted()
-    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val duplicates: StateFlow<List<DuplicateGroup>> = combine(
         database.mediaDao().observeExactDuplicates(),
@@ -3243,7 +3243,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         list
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val documentBuckets: StateFlow<List<AlbumBucket>> = combine(
         listOf(
@@ -3281,7 +3281,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         list
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
 
     // User-pinned folders (from Settings, not the hardcoded system buckets)
@@ -3302,7 +3302,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         } else {
             filtered
         }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun togglePinAlbum(bucketName: String, onResult: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -4832,7 +4832,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         androidx.sqlite.db.SimpleSQLiteQuery(queryString, qc.args.toTypedArray())
     }.flatMapLatest { query ->
         database.mediaDao().observeCountRaw(query)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     private val rawPagerFlow: Flow<PagingData<com.inferno.gallery.data.db.CoreMediaProjection>> = combine(
         combine(_currentBucket, selectedFilterIndex, sortOrder, albumMediaFilter) { b, f, o, af ->
