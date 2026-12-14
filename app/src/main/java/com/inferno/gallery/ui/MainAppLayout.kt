@@ -290,17 +290,8 @@ fun MainAppLayout(
         }
     }
 
-    fun checkAllFilesPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            true
-        }
-    }
-
     var photosGranted by remember { mutableStateOf(checkPhotosPermission()) }
     var videosGranted by remember { mutableStateOf(checkVideosPermission()) }
-    var allFilesGranted by remember { mutableStateOf(checkAllFilesPermission()) }
     var hasRequestedMediaOnce by remember { mutableStateOf(false) }
 
     val triggerSync = {
@@ -317,7 +308,6 @@ fun MainAppLayout(
         val wasMediaGranted = photosGranted
         photosGranted = checkPhotosPermission()
         videosGranted = checkVideosPermission()
-        allFilesGranted = checkAllFilesPermission()
         if (!wasMediaGranted && photosGranted) {
             viewModel.runFastInitialSync()
             triggerSync()
@@ -424,7 +414,6 @@ fun MainAppLayout(
         PermissionOnboardingScreen(
             photosGranted = photosGranted,
             videosGranted = videosGranted,
-            allFilesGranted = allFilesGranted,
             initialStep = initialStep,
             onGrantMediaClick = {
                 val activity = context as? android.app.Activity
@@ -466,12 +455,6 @@ fun MainAppLayout(
                         )
                     }
                 }
-            },
-            onGrantAllFilesClick = {
-                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                }
-                intentLauncher.launch(intent)
             },
             onContinueClick = {
                 onboardingFinishedLocally = true

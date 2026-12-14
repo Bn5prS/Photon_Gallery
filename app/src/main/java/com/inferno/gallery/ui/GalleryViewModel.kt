@@ -2257,10 +2257,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
 
                     val file = if (!filePath.isNullOrBlank()) File(filePath) else null
-                    val hasAllFilesAccess = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()
-                    val canWriteDirectly = file != null && file.exists() && (hasAllFilesAccess || file.canWrite())
+                    val canWriteDirectly = file != null && file.exists() && file.canWrite()
 
-                    if (canWriteDirectly && file != null) {
+                    if (canWriteDirectly) {
                         try {
                             val exif = androidx.exifinterface.media.ExifInterface(file)
                             val currentOrient = exif.getAttributeInt(

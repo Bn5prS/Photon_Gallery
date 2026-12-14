@@ -125,7 +125,8 @@ Network requests only occur for these optional features:
 | `READ_MEDIA_VIDEO` | Media | Play videos on Android 13+. |
 | `READ_MEDIA_VISUAL_USER_SELECTED` | Media | Supports selected-photos-only access on Android 14+. |
 | `READ_EXTERNAL_STORAGE` | Media | Read media on Android 12. |
-| `MANAGE_EXTERNAL_STORAGE` | File Management | Move, rename, and delete files across albums/SD cards, and move items into Private Space. |
+| `ACCESS_MEDIA_LOCATION` | Media | Read EXIF location metadata for Places and Photo Map. |
+| `MANAGE_MEDIA` | Media (Optional) | Optional Android media-management access for promptless trash, delete, rename, and edits via MediaStore. |
 | `INTERNET` | Network | Map tiles, one-time model pack downloads, and update checks. |
 | `ACCESS_NETWORK_STATE` | Network | Checks connectivity before update or model downloads. |
 | `REQUEST_INSTALL_PACKAGES` | Updater | Lets Android install a downloaded APK update after confirmation. |
