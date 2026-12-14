@@ -81,6 +81,7 @@ import com.inferno.gallery.ui.GalleryViewModel
 import com.inferno.gallery.ui.StableUriSet
 import com.inferno.gallery.ui.formatDuration
 import com.inferno.gallery.ui.theme.MotionTokens
+import com.inferno.gallery.ui.utils.FirstImageReporter
 import com.inferno.gallery.ui.theme.ShapeFull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -1766,6 +1767,7 @@ private class MediaViewHolder(
             .crossfade(false)
             .target(
                 onSuccess = { image ->
+                    FirstImageReporter.report(itemView.context)
                     loadedTargetPx = targetPx
                     val bitmap = (image as? coil3.BitmapImage)?.bitmap
                     if (bitmap != null) {
