@@ -270,4 +270,28 @@ class LocalMediaRepositoryTest {
             NoMediaUtils.isDirectoryHiddenByNoMedia(java.io.File("/storage/emulated/0/.trash-storage/.Secret"))
         )
     }
+
+    @Test
+    fun `buildMediaSyncSelection includes trashed rows for all-media sync`() {
+        val allSelection = LocalMediaRepository.buildMediaSyncSelection(null)
+        org.junit.Assert.assertTrue(allSelection != null && allSelection.contains(MediaStore.MediaColumns.IS_TRASHED))
+        assertNull(LocalMediaRepository.buildMediaSyncSelection("Trash"))
+        val folderSelection = LocalMediaRepository.buildMediaSyncSelection("Camera")
+        org.junit.Assert.assertTrue(folderSelection != null && !folderSelection.contains(MediaStore.MediaColumns.IS_TRASHED))
+    }
+
+    @Test
+    fun `trashed rw2 pef srw raw photos with reset mediaType 0 are classified as images`() {
+        for (ext in listOf("rw2", "pef", "srw")) {
+            assertEquals(
+                false,
+                LocalMediaRepository.classifyTrashedMedia(
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_NONE,
+                    null,
+                    ".trashed-1731690000-raw.$ext",
+                    ""
+                )
+            )
+        }
+    }
 }
