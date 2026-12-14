@@ -51,6 +51,13 @@ object NoMediaUtils {
 
             traversedDirs.add(path)
 
+            // Android 16+ stores trashed MediaStore items under /storage/emulated/0/.trash-storage/...
+            // Allow that system root while still treating any dot-prefixed subfolders inside it as hidden.
+            if (curr.name == ".trash-storage") {
+                current = curr.parentFile
+                continue
+            }
+
             // Check if directory name starts with dot (e.g. .GalleryVault)
             if (curr.name.startsWith(".")) {
                 traversedDirs.forEach { cache?.put(it, true) }

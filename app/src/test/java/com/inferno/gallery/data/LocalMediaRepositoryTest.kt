@@ -260,4 +260,14 @@ class LocalMediaRepositoryTest {
         assertEquals("IMG_20260101.jpg", MediaUriUtils.stripTrashedPrefix(".trashed-1767225600-IMG_20260101.jpg"))
         assertNull(MediaUriUtils.stripTrashedPrefix("IMG_20260101.jpg"))
     }
+
+    @Test
+    fun `NoMediaUtils allows system trash storage root while keeping dot subfolders hidden`() {
+        org.junit.Assert.assertFalse(
+            NoMediaUtils.isDirectoryHiddenByNoMedia(java.io.File("/storage/emulated/0/.trash-storage/Download"))
+        )
+        org.junit.Assert.assertTrue(
+            NoMediaUtils.isDirectoryHiddenByNoMedia(java.io.File("/storage/emulated/0/.trash-storage/.Secret"))
+        )
+    }
 }
