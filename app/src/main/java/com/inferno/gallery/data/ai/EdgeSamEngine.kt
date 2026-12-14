@@ -336,7 +336,9 @@ class EdgeSamEngine private constructor(private val context: Context) {
                 val masksIdx = if (lowResIdx >= 0) lowResIdx else {
                     outputNames.indexOfFirst { it.contains("mask", ignoreCase = true) }.coerceAtLeast(0)
                 }
-                val iouIdx = outputNames.indexOfFirst { it.contains("iou", ignoreCase = true) }
+                val iouIdx = outputNames.indexOfFirst {
+                    it.contains("iou", ignoreCase = true) || it.contains("score", ignoreCase = true)
+                }
 
                 val maskTensor = result[masksIdx] as? OnnxTensor ?: return null
                 val maskShape = maskTensor.info.shape
@@ -345,29 +347,54 @@ class EdgeSamEngine private constructor(private val context: Context) {
                 val maskH = maskShape[2].toInt()
                 val maskW = maskShape[3].toInt()
 
-                val bestMaskIdx = if (iouIdx >= 0 && numMasks > 1) {
-                    val iouTensor = result[iouIdx] as? OnnxTensor
-                    val iouBuf = iouTensor?.floatBuffer
-                    var best = 0
-                    var bestScore = Float.NEGATIVE_INFINITY
-                    if (iouBuf != null) {
-                        for (i in 0 until min(numMasks, iouBuf.remaining())) {
-                            val score = iouBuf.get()
-                            if (score > bestScore) {
-                                bestScore = score
-                                best = i
-                            }
-                        }
-                    }
-                    best
-                } else {
-                    0
-                }
-
                 val maskFb = maskTensor.floatBuffer
                 val allMasks = FloatArray(maskFb.remaining())
                 maskFb.get(allMasks)
                 val maskStride = maskH * maskW
+
+                val scores = FloatArray(numMasks) { 1f }
+                if (iouIdx >= 0) {
+                    val iouTensor = result[iouIdx] as? OnnxTensor
+                    val iouBuf = iouTensor?.floatBuffer
+                    if (iouBuf != null) {
+                        for (i in 0 until min(numMasks, iouBuf.remaining())) {
+                            scores[i] = iouBuf.get()
+                        }
+                    }
+                }
+
+                val validW = ((embedding.resizedWidth.toFloat() / SAM_INPUT_SIZE.toFloat()) * maskW).roundToInt().coerceIn(1, maskW)
+                val validH = ((embedding.resizedHeight.toFloat() / SAM_INPUT_SIZE.toFloat()) * maskH).roundToInt().coerceIn(1, maskH)
+                val validPixels = (validW * validH).coerceAtLeast(1)
+                val areaRatios = FloatArray(numMasks)
+                for (m in 0 until numMasks) {
+                    val base = m * maskStride
+                    if (base + maskStride > allMasks.size) continue
+                    var fg = 0
+                    for (y in 0 until validH) {
+                        val row = base + y * maskW
+                        for (x in 0 until validW) {
+                            if (allMasks[row + x] > 0f) fg++
+                        }
+                    }
+                    areaRatios[m] = fg.toFloat() / validPixels.toFloat()
+                }
+
+                // SAM/EdgeSAM outputs multiple granularity masks (sub-part -> part -> whole object).
+                // Pick the largest plausible whole-object mask among high-confidence candidates so
+                // tapping a shirt/face/wheel selects the whole person/object instead of a single part.
+                val bestMaskIdx = if (numMasks > 1) {
+                    val maxScore = scores.maxOrNull() ?: 1f
+                    val wholeCandidates = (0 until numMasks).filter { i ->
+                        areaRatios[i] in 0.003f..0.72f && scores[i] >= maxScore - 0.15f
+                    }
+                    wholeCandidates.maxByOrNull { areaRatios[it] }
+                        ?: (0 until numMasks).maxByOrNull { scores[it] }
+                        ?: 0
+                } else {
+                    0
+                }
+
                 val offset = bestMaskIdx * maskStride
                 if (offset + maskStride > allMasks.size) return null
 
@@ -431,7 +458,7 @@ class EdgeSamEngine private constructor(private val context: Context) {
                     (v01 * (1f - wx) + v11 * wx) * wy
 
                 // Soft anti-aliased edge around logit = 0
-                val alpha = ((logit + 0.6f) / 1.2f).coerceIn(0f, 1f)
+                val alpha = ((logit + 0.35f) / 0.70f).coerceIn(0f, 1f)
                 val aInt = (alpha * 255f).roundToInt()
                 alphaFull[y * srcW + x] = aInt
                 if (aInt >= 128) {
