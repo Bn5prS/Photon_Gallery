@@ -290,14 +290,9 @@ class OcrModelDownloadWorker(
             val enabled = settingsRepo.ocrIndexingEnabledFlow.first()
             if (!enabled) return
 
-            val request = OneTimeWorkRequestBuilder<OcrIndexWorker>()
-                .setConstraints(
-                    com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildBackgroundAiConstraints(requireCharging = true)
-                )
-                .setInputData(
-                    workDataOf(com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true)
-                )
-                .build()
+            val aiSchedule = SettingsRepository.getInstance(context).aiIndexingScheduleFlow.first()
+            val request = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                .buildBackgroundAiWorkRequest<OcrIndexWorker>(aiSchedule)
             WorkManager.getInstance(context).enqueueUniqueWork(
                 "OcrIndexWorker",
                 ExistingWorkPolicy.KEEP,

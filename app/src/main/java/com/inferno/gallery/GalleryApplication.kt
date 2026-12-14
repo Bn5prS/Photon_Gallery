@@ -82,6 +82,8 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             val db = DatabaseProvider.getDatabase(this@GalleryApplication)
             val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(this@GalleryApplication)
 
+            val aiSchedule = settingsRepo.aiIndexingScheduleFlow.first()
+
             val ocrEnabled = settingsRepo.ocrIndexingEnabledFlow.first()
             val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(this@GalleryApplication)
             if (ocrEnabled && ocrEngine.isModelDownloaded() &&
@@ -90,16 +92,8 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                         com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleOcrLayoutBackfillCount(db, aiConfig, galleryExcluded) > 0
                     )
             ) {
-                val ocrConstraints = com.inferno.gallery.workers.utils.AiWorkerCoordinator
-                    .buildBackgroundAiConstraints(requireCharging = true)
-                val ocrIndexRequest = androidx.work.OneTimeWorkRequestBuilder<OcrIndexWorker>()
-                    .setConstraints(ocrConstraints)
-                    .setInputData(
-                        androidx.work.workDataOf(
-                            com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true
-                        )
-                    )
-                    .build()
+                val ocrIndexRequest = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                    .buildBackgroundAiWorkRequest<OcrIndexWorker>(aiSchedule)
                 WorkManager.getInstance(this@GalleryApplication)
                     .enqueueUniqueWork("OcrIndexWorker", androidx.work.ExistingWorkPolicy.REPLACE, ocrIndexRequest)
             }
@@ -128,16 +122,8 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                     galleryExcluded
                 ) > 0
                 if (unindexedFaces) {
-                    val faceConstraints = com.inferno.gallery.workers.utils.AiWorkerCoordinator
-                        .buildBackgroundAiConstraints(requireCharging = true)
-                    val faceRequest = OneTimeWorkRequestBuilder<FaceIndexWorker>()
-                        .setConstraints(faceConstraints)
-                        .setInputData(
-                            androidx.work.workDataOf(
-                                com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true
-                            )
-                        )
-                        .build()
+                    val faceRequest = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                        .buildBackgroundAiWorkRequest<FaceIndexWorker>(aiSchedule)
                     WorkManager.getInstance(this@GalleryApplication)
                         .enqueueUniqueWork("FaceIndexWorker", androidx.work.ExistingWorkPolicy.REPLACE, faceRequest)
                 }
@@ -160,7 +146,7 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
             )
             
 
-            // Geocode photos to populate Places clusters (Wi-Fi + battery not low only)
+            // Geocode photos to populate Places clusters (any active network + battery not low)
             val geocodeConstraints = ReverseGeocodeWorker.buildConstraints()
             val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
                 .setConstraints(geocodeConstraints)

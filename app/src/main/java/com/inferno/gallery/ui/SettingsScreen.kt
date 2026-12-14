@@ -268,6 +268,7 @@ fun SettingsScreen(
     val smartSearchModelDownloaded by viewModel.smartSearchModelDownloaded.collectAsState()
     val unindexedSmartSearchCount by viewModel.unindexedSmartSearchCount.collectAsState()
     val smartSearchAutoIndex by viewModel.smartSearchAutoIndex.collectAsState()
+    val aiIndexingSchedule by viewModel.aiIndexingSchedule.collectAsState()
 
     val faceRecognitionEnabled by viewModel.faceRecognitionEnabled.collectAsState()
     val faceModelDownloaded by viewModel.faceModelDownloaded.collectAsState()
@@ -2837,6 +2838,60 @@ fun SettingsScreen(
                                 links = listOf(
                                     ModelLinkItem("MobileCLIP2 ONNX (HF)", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
                                     ModelLinkItem("Model Card (Apple)", "https://huggingface.co/apple/MobileCLIP2-S2")
+                                )
+                            )
+
+                            SettingsGroupCard(
+                                title = stringResource(R.string.ai_indexing_schedule_title),
+                                items = listOf(
+                                    {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            SingleChoiceSegmentedButtonRow(
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                val schedules = listOf(
+                                                    com.inferno.gallery.data.AiIndexingSchedule.ANYTIME to stringResource(R.string.ai_indexing_schedule_anytime),
+                                                    com.inferno.gallery.data.AiIndexingSchedule.CHARGING_ONLY to stringResource(R.string.ai_indexing_schedule_charging),
+                                                    com.inferno.gallery.data.AiIndexingSchedule.AT_NIGHT to stringResource(R.string.ai_indexing_schedule_night)
+                                                )
+                                                schedules.forEachIndexed { index, (schedule, label) ->
+                                                    SegmentedButton(
+                                                        shape = SegmentedButtonDefaults.itemShape(
+                                                            index = index,
+                                                            count = schedules.size
+                                                        ),
+                                                        onClick = { viewModel.setAiIndexingSchedule(schedule) },
+                                                        selected = aiIndexingSchedule == schedule,
+                                                        label = {
+                                                            Text(
+                                                                text = label,
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = when (aiIndexingSchedule) {
+                                                    com.inferno.gallery.data.AiIndexingSchedule.ANYTIME ->
+                                                        stringResource(R.string.ai_indexing_schedule_anytime_sub)
+                                                    com.inferno.gallery.data.AiIndexingSchedule.CHARGING_ONLY ->
+                                                        stringResource(R.string.ai_indexing_schedule_charging_sub)
+                                                    com.inferno.gallery.data.AiIndexingSchedule.AT_NIGHT ->
+                                                        stringResource(R.string.ai_indexing_schedule_night_sub)
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 )
                             )
 

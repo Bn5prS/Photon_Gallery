@@ -146,6 +146,62 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    val aiIndexingSchedule: StateFlow<com.inferno.gallery.data.AiIndexingSchedule> =
+        repository.aiIndexingScheduleFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = com.inferno.gallery.data.AiIndexingSchedule.ANYTIME
+        )
+
+    fun setAiIndexingSchedule(schedule: com.inferno.gallery.data.AiIndexingSchedule) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateAiIndexingSchedule(schedule)
+            val app = getApplication<Application>()
+            val wm = WorkManager.getInstance(app)
+            val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(app)
+
+            if (repository.ocrIndexingEnabledFlow.first() &&
+                com.inferno.gallery.data.ai.OcrEngine.getInstance(app).isModelDownloaded() &&
+                (
+                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(db, aiConfig, galleryExcluded) > 0 ||
+                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleOcrLayoutBackfillCount(db, aiConfig, galleryExcluded) > 0
+                    )
+            ) {
+                wm.enqueueUniqueWork(
+                    "OcrIndexWorker",
+                    ExistingWorkPolicy.REPLACE,
+                    com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                        .buildBackgroundAiWorkRequest<com.inferno.gallery.workers.OcrIndexWorker>(schedule)
+                )
+            }
+
+            if (repository.faceRecognitionEnabledFlow.first() &&
+                repository.faceAutoIndexFlow.first() &&
+                com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(app).isModelDownloaded() &&
+                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedFaceCount(db, aiConfig, galleryExcluded) > 0
+            ) {
+                wm.enqueueUniqueWork(
+                    "FaceIndexWorker",
+                    ExistingWorkPolicy.REPLACE,
+                    com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                        .buildBackgroundAiWorkRequest<com.inferno.gallery.workers.FaceIndexWorker>(schedule)
+                )
+            }
+
+            if (repository.smartSearchAutoIndexFlow.first() &&
+                com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(app).isModelDownloaded() &&
+                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(db, aiConfig, galleryExcluded) > 0
+            ) {
+                wm.enqueueUniqueWork(
+                    "SmartSearchIndexWorker",
+                    ExistingWorkPolicy.REPLACE,
+                    com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                        .buildBackgroundAiWorkRequest<com.inferno.gallery.workers.SmartSearchIndexWorker>(schedule)
+                )
+            }
+        }
+    }
+
     val timelineLayoutMode: StateFlow<com.inferno.gallery.data.TimelineLayoutMode> = repository.timelineLayoutModeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),

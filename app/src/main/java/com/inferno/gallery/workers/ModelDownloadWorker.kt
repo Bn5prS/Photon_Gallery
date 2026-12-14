@@ -277,16 +277,10 @@ class ModelDownloadWorker(
             }
 
             if (shouldAutoIndex) {
-                val indexRequest = androidx.work.OneTimeWorkRequestBuilder<SmartSearchIndexWorker>()
-                    .setConstraints(
-                        com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildBackgroundAiConstraints(requireCharging = true)
-                    )
-                    .setInputData(
-                        androidx.work.workDataOf(
-                            com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true
-                        )
-                    )
-                    .build()
+                val aiSchedule = com.inferno.gallery.data.SettingsRepository
+                    .getInstance(applicationContext).aiIndexingScheduleFlow.first()
+                val indexRequest = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                    .buildBackgroundAiWorkRequest<SmartSearchIndexWorker>(aiSchedule)
                 androidx.work.WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                     "SmartSearchIndexWorker",
                     androidx.work.ExistingWorkPolicy.KEEP,

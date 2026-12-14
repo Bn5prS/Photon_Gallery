@@ -26,6 +26,7 @@ enum class DockPosition { BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT }
 enum class PillLabelMode { ICONS_ONLY, ACTIVE_LABEL, ALL_LABELS }
 enum class TimelineLayoutMode { STANDARD_GRID, EDITORIAL_MOSAIC }
 enum class AlbumLayoutMode { GRID, LIST }
+enum class AiIndexingSchedule { ANYTIME, CHARGING_ONLY, AT_NIGHT }
 enum class MemoriesCarouselStyle(val id: String) {
     STORIES("stories"),
     SPOTLIGHT("spotlight");
@@ -146,6 +147,7 @@ class SettingsRepository private constructor(private val context: Context) {
             AiIndexingFeature.FACE_RECOGNITION to AiFeatureKeys(AI_FACE_FOLDER_MODE, AI_FACE_EXCLUDED_FOLDERS, AI_FACE_INCLUDED_FOLDERS),
             AiIndexingFeature.OCR_TEXT to AiFeatureKeys(AI_OCR_FOLDER_MODE, AI_OCR_EXCLUDED_FOLDERS, AI_OCR_INCLUDED_FOLDERS)
         )
+        val AI_INDEXING_SCHEDULE = stringPreferencesKey("ai_indexing_schedule")
         val HDR_DISPLAY_ENABLED = booleanPreferencesKey("hdr_display_enabled")
         const val MAX_PINNED_FOLDERS = 15
         val PINNED_FOLDERS = stringPreferencesKey("pinned_folders")
@@ -914,6 +916,21 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateTimelineGroupBy(groupBy: String) {
         context.dataStore.edit { preferences ->
             preferences[TIMELINE_GROUP_BY] = groupBy
+        }
+    }
+
+    val aiIndexingScheduleFlow: Flow<AiIndexingSchedule> = context.dataStore.data
+        .map { preferences ->
+            when (preferences[AI_INDEXING_SCHEDULE]) {
+                AiIndexingSchedule.CHARGING_ONLY.name -> AiIndexingSchedule.CHARGING_ONLY
+                AiIndexingSchedule.AT_NIGHT.name -> AiIndexingSchedule.AT_NIGHT
+                else -> AiIndexingSchedule.ANYTIME
+            }
+        }
+
+    suspend fun updateAiIndexingSchedule(schedule: AiIndexingSchedule) {
+        context.dataStore.edit { preferences ->
+            preferences[AI_INDEXING_SCHEDULE] = schedule.name
         }
     }
 

@@ -27,7 +27,7 @@ class ReverseGeocodeWorker(
 
         fun buildConstraints(): androidx.work.Constraints = androidx.work.Constraints.Builder()
             .setRequiresBatteryNotLow(true)
-            .setRequiredNetworkType(androidx.work.NetworkType.UNMETERED)
+            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
             .build()
     }
 

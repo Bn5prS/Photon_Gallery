@@ -261,14 +261,9 @@ class FaceModelDownloadWorker(
                 ) > 0
             }
             if (shouldAutoIndex) {
-                val indexRequest = OneTimeWorkRequestBuilder<FaceIndexWorker>()
-                    .setConstraints(
-                        com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildBackgroundAiConstraints(requireCharging = true)
-                    )
-                    .setInputData(
-                        workDataOf(com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING to true)
-                    )
-                    .build()
+                val aiSchedule = SettingsRepository.getInstance(context).aiIndexingScheduleFlow.first()
+                val indexRequest = com.inferno.gallery.workers.utils.AiWorkerCoordinator
+                    .buildBackgroundAiWorkRequest<FaceIndexWorker>(aiSchedule)
                 WorkManager.getInstance(context).enqueueUniqueWork(
                     "FaceIndexWorker",
                     ExistingWorkPolicy.KEEP,

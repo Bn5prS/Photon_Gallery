@@ -2178,6 +2178,13 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="viewer_ocr_sheet_downloading">Downloading offline model…</string>
     <string name="setting_viewer_text_selection_title">Text selection in photo viewer</string>
     <string name="setting_viewer_text_selection_sub">Show offline text recognition button in the photo viewer</string>
+    <string name="ai_indexing_schedule_title">Background indexing</string>
+    <string name="ai_indexing_schedule_anytime">Anytime</string>
+    <string name="ai_indexing_schedule_charging">While charging</string>
+    <string name="ai_indexing_schedule_night">At night</string>
+    <string name="ai_indexing_schedule_anytime_sub">Indexes new photos in the background as they arrive.</string>
+    <string name="ai_indexing_schedule_charging_sub">Waits until your device is plugged in before indexing.</string>
+    <string name="ai_indexing_schedule_night_sub">Waits until nighttime (22:00 – 06:00) before indexing.</string>
     <string name="section_utilities_spaces">Utilities</string>
     <string name="section_tools">Tools</string>
 </resources>
