@@ -272,7 +272,7 @@ class DateGridHeroMosaicTest {
 
     @Test
     fun `handles short days mid-day nulls and all column counts 2 through 6 with aligned spans`() {
-        for (cols in listOf(1, 2, 3, 4, 5, 6, 8)) {
+        for (cols in listOf(1, 2, 3, 4, 5, 6)) {
             val clampedCols = cols.coerceIn(2, 6)
             val feed: List<GalleryListItem?> = buildList {
                 add(GalleryListItem.Header("ShortDay"))
@@ -305,19 +305,23 @@ class DateGridHeroMosaicTest {
             for (d in display) {
                 when (d) {
                     is MosaicDisplayItem.HeaderItem -> colCursor = 0
+
                     is MosaicDisplayItem.BigTileItem -> {
                         assertTrue("BigTileItem overflowed row at colCursor=$colCursor for cols=$clampedCols", colCursor + d.span <= clampedCols)
                         colCursor = (colCursor + d.span) % clampedCols
                     }
+
                     is MosaicDisplayItem.QuadTileItem -> {
                         val span = 2.coerceAtMost(clampedCols)
                         assertTrue("QuadTileItem overflowed row at colCursor=$colCursor for cols=$clampedCols", colCursor + span <= clampedCols)
                         colCursor = (colCursor + span) % clampedCols
                     }
+
                     is MosaicDisplayItem.PairTileItem -> {
                         assertTrue("PairTileItem must sit inside hero row for cols=$clampedCols", colCursor + 1 <= clampedCols)
                         colCursor = (colCursor + 1) % clampedCols
                     }
+
                     is MosaicDisplayItem.SingleItem -> {
                         colCursor = (colCursor + 1) % clampedCols
                     }
@@ -328,6 +332,57 @@ class DateGridHeroMosaicTest {
             assertEquals(46, emittedUris.size)
             assertEquals(46, emittedUris.distinct().size)
         }
+    }
+
+    @Test
+    fun `eight column days keep heroes on a full row without overflow`() {
+        val feed: List<GalleryListItem?> = buildList {
+            add(GalleryListItem.Header("FullDay"))
+            for (i in 1..30) add(item("f$i"))
+        }
+        val display = buildDateGridHeroItems(
+            totalCount = feed.size,
+            itemAt = { feed[it] },
+            columns = 8,
+            favoriteIds = setOf("f3", "f28")
+        )
+
+        val heroes = display.filterIsInstance<MosaicDisplayItem.BigTileItem>()
+        assertTrue("Eight column days should still promote a hero", heroes.isNotEmpty())
+        heroes.forEach { hero ->
+            assertEquals(2, hero.span)
+            assertEquals(1.0f, hero.aspectRatio, 1e-4f)
+        }
+
+        var colCursor = 0
+        for (entry in display) {
+            when (entry) {
+                is MosaicDisplayItem.HeaderItem -> colCursor = 0
+
+                is MosaicDisplayItem.BigTileItem -> {
+                    assertTrue("BigTileItem overflowed an 8-column row", colCursor + entry.span <= 8)
+                    colCursor = (colCursor + entry.span) % 8
+                }
+
+                is MosaicDisplayItem.QuadTileItem -> {
+                    assertTrue("QuadTileItem overflowed an 8-column row", colCursor + 2 <= 8)
+                    colCursor = (colCursor + 2) % 8
+                }
+
+                is MosaicDisplayItem.PairTileItem -> {
+                    assertTrue("PairTileItem overflowed an 8-column row", colCursor + 1 <= 8)
+                    colCursor = (colCursor + 1) % 8
+                }
+
+                is MosaicDisplayItem.SingleItem -> {
+                    colCursor = (colCursor + 1) % 8
+                }
+            }
+        }
+
+        val emittedUris = display.flatMap { it.uris }
+        assertEquals(30, emittedUris.size)
+        assertEquals(30, emittedUris.distinct().size)
     }
 
     @Test
