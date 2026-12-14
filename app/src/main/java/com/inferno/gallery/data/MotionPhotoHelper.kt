@@ -154,7 +154,12 @@ object MotionPhotoHelper {
 
         // 2. Embedded Video in JPEG
         try {
-            val totalFileSize = if (file != null && exists) file.length() else item.size
+            val totalFileSize = when {
+                file != null && exists -> file.length()
+                item.size > 0L -> item.size
+                // Photos opened from another app arrive without a size.
+                else -> context.contentResolver.openFileDescriptor(item.uri, "r")?.use { it.statSize } ?: 0L
+            }
             if (totalFileSize > 100_000) {
                 val inputStream: InputStream? = if (file != null && exists) {
                     FileInputStream(file)
@@ -387,7 +392,9 @@ object MotionPhotoHelper {
         }
 
         val cacheDir = File(context.cacheDir, "motion_cache").apply { mkdirs() }
-        val cacheFile = File(cacheDir, "motion_${item.id}_${info.videoOffset}.mp4")
+        // Photos opened from another app use their content URI as id, which is not a valid file name.
+        val cacheKey = item.id.toLongOrNull() ?: item.id.hashCode()
+        val cacheFile = File(cacheDir, "motion_${cacheKey}_${info.videoOffset}.mp4")
 
         if (cacheFile.exists() && cacheFile.length() == info.videoLength) {
             return@withContext cacheFile
