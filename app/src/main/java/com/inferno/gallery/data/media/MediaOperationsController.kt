@@ -419,19 +419,14 @@ class MediaOperationsController internal constructor(
     }
 
     companion object {
+        private val EXTERNAL_VOLUME_PREFIX = Regex("^/storage/(?:emulated/\\d+|[^/]+)(?:/|$)")
+
         fun albumRelativePath(bucketName: String): String =
             "${Environment.DIRECTORY_PICTURES}/$bucketName"
 
         fun toRelativePath(directoryPath: String): String {
-            val externalRoot = runCatching {
-                Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
-            }.getOrNull()
             val trimmed = directoryPath.trim()
-            val relative = if (!externalRoot.isNullOrEmpty() && trimmed.startsWith("$externalRoot/")) {
-                trimmed.removePrefix("$externalRoot/")
-            } else {
-                trimmed.trimStart('/')
-            }
+            val relative = trimmed.replaceFirst(EXTERNAL_VOLUME_PREFIX, "").trimStart('/')
             return normalizeRelativePath(relative)
         }
 

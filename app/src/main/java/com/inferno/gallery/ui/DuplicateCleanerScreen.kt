@@ -102,6 +102,7 @@ import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import com.inferno.gallery.R
+import com.inferno.gallery.data.media.MediaOpResult
 import com.inferno.gallery.ui.components.ExpressiveFilledIconButton
 import com.inferno.gallery.ui.components.PhotonEmptyState
 import com.inferno.gallery.ui.theme.IconSizeTokens
@@ -271,24 +272,35 @@ fun DuplicateCleanerScreen(
     }
 
     fun executeTrashSelected() {
-        val urisToDelete = selectedItemsList.map {
-            com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(it.uri)
-        }
+        val urisToDelete = selectedItemsList.map { it.uri }
         pendingCleanerTrashUris = urisToDelete.map { it.toString() }
         if (urisToDelete.isNotEmpty()) {
             coroutineScope.launch(Dispatchers.IO) {
-                try {
-                    val trashIntent = MediaStore.createTrashRequest(
-                        context.contentResolver,
-                        urisToDelete,
-                        true
-                    )
-                    val request = IntentSenderRequest.Builder(trashIntent.intentSender).build()
-                    withContext(Dispatchers.Main) {
-                        trashLauncher.launch(request)
+                when (val result = viewModel.mediaOps.trash(urisToDelete, trashed = true)) {
+                    is MediaOpResult.Completed -> {
+                        val toTrash = pendingCleanerTrashUris
+                        if (toTrash.isNotEmpty()) {
+                            viewModel.trashSelectedMedia(toTrash)
+                        }
+                        withContext(Dispatchers.Main) {
+                            selectedItemIds.clear()
+                            comparingGroup = null
+                            inspectingPhoto = null
+                            viewModel.scanForDuplicates()
+                        }
+                        pendingCleanerTrashUris = emptyList()
                     }
-                } catch (e: Exception) {
-                    e.printStackTrace()
+
+                    is MediaOpResult.NeedsConsent -> {
+                        val request = IntentSenderRequest.Builder(result.intentSender).build()
+                        withContext(Dispatchers.Main) {
+                            trashLauncher.launch(request)
+                        }
+                    }
+
+                    else -> {
+                        pendingCleanerTrashUris = emptyList()
+                    }
                 }
             }
         }
