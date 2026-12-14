@@ -11,17 +11,28 @@ import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
 import coil3.ImageLoader
 import coil3.asImage
+import coil3.decode.ContentMetadata
 import coil3.decode.DataSource
+import coil3.decode.ImageSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
+import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import coil3.size.Dimension
+import coil3.size.Size
+import coil3.toCoilUri
 import com.inferno.gallery.data.db.DatabaseProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
+import okio.buffer
+import okio.source
 import java.io.File
+import java.io.FileInputStream
+import java.nio.channels.FileChannel
 import java.util.Locale
 
 internal data class RawOrientationMetadata(
@@ -32,7 +43,8 @@ internal data class RawOrientationMetadata(
 
 /**
  * Helper and Coil 3 Fetcher for high-performance camera RAW image decoding:
- * - Native Android ImageDecoder for DNG / RAW (Android 12+, minSdk 31) with explicit EXIF/MediaStore
+ * - DNG: embedded JPEG preview first, then a size-capped BitmapFactory decode (see [RawImageHelper.decodeDngBitmap])
+ * - Native Android ImageDecoder for other RAW (Android 12+, minSdk 31) with explicit EXIF/MediaStore
  *   orientation correction (Android's SkRawCodec frequently leaves SubIFD RAW buffers unrotated)
  * - ExifInterface TIFF/IFD embedded preview JPEG extraction for proprietary
  *   DSLR/mirrorless formats (Canon CR2/CR3, Nikon NEF/NRW, Sony ARW, Fuji RAF, Olympus ORF, etc.)
@@ -68,6 +80,12 @@ object RawImageHelper {
         "image/x-raw"
     )
 
+    const val DNG_MIME_TYPE = "image/x-adobe-dng"
+    private val DNG_MIME_TYPES = setOf(DNG_MIME_TYPE, "image/dng")
+
+    /** Longest side allowed when the platform has to develop RAW data itself. */
+    private const val MAX_DECODE_SIDE = 4096
+
     private val rawUriCache = android.util.LruCache<Uri, Boolean>(4096)
 
     internal fun isRawExtension(ext: String): Boolean {
@@ -87,6 +105,45 @@ object RawImageHelper {
         if (mime.isNullOrBlank()) return false
         val normalized = mime.lowercase(Locale.ROOT).trim()
         return RAW_MIME_TYPES.contains(normalized)
+    }
+
+    internal fun isDng(mime: String?, vararg namesOrPaths: String?): Boolean =
+        mime?.lowercase(Locale.ROOT)?.trim() in DNG_MIME_TYPES ||
+            namesOrPaths.any { name ->
+                name != null && name.substringBefore('?').substringBefore('#').endsWith(".dng", ignoreCase = true)
+            }
+
+    internal fun targetDim(size: Size): Int {
+        val width = (size.width as? Dimension.Pixels)?.px
+        val height = (size.height as? Dimension.Pixels)?.px
+        // For ORIGINAL or unbounded size requests, clamp to 3840px max to prevent OutOfMemoryError on 50MP RAW sensors
+        return if (width != null && height != null) maxOf(width, height) else 3840
+    }
+
+    /** Largest power of two that keeps the long side at or above [targetDim], capped at [MAX_DECODE_SIDE]. */
+    internal fun computeSampleSize(width: Int, height: Int, targetDim: Int?): Int {
+        val maxDim = maxOf(width, height)
+        var sampleSize = 1
+        if (targetDim != null && targetDim > 0) {
+            while (maxDim / (sampleSize * 2) >= targetDim) sampleSize *= 2
+        }
+        while (maxDim / sampleSize > MAX_DECODE_SIDE) sampleSize *= 2
+        return sampleSize
+    }
+
+    /** Developing RAW at full size takes about 3x as long as half size, so accept up to 25% below [targetDim]. */
+    internal fun developDim(targetDim: Int?): Int? = targetDim?.let { it * 3 / 4 }
+
+    /** Runs [attempts] in order until one yields a result; a failed or out-of-memory attempt moves on to the next. */
+    internal fun <T : Any> firstSuccessful(vararg attempts: () -> T?): T? {
+        for (attempt in attempts) {
+            try {
+                attempt()?.let { return it }
+            } catch (_: Exception) {
+            } catch (_: OutOfMemoryError) {
+            }
+        }
+        return null
     }
 
     internal fun degreesToExifOrientation(degrees: Int): Int {
@@ -181,18 +238,31 @@ object RawImageHelper {
         return isRaw
     }
 
-    private fun checkIsRaw(context: Context, uri: Uri): Boolean {
-        if (isRawFilename(uri.path ?: "")) return true
+    private fun checkIsRaw(context: Context, uri: Uri): Boolean =
+        matchesNameOrMime(context, uri) { mime, name -> isRawMimeType(mime) || isRawFilename(name ?: "") }
+
+    fun isDngUri(context: Context, uri: Uri): Boolean =
+        matchesNameOrMime(context, uri) { mime, name -> isDng(mime, name) }
+
+    /** Same check for indexed media: the known path avoids a provider query per photo. */
+    fun isDngMedia(context: Context, filePath: String, uri: Uri): Boolean =
+        if (filePath.isNotBlank()) isDng(null, filePath) else isDngUri(context, uri)
+
+    private fun matchesNameOrMime(
+        context: Context,
+        uri: Uri,
+        matches: (mime: String?, name: String?) -> Boolean
+    ): Boolean {
+        if (matches(null, uri.path)) return true
 
         if (uri.scheme == "content") {
             try {
                 val mime = context.contentResolver.getType(uri)
-                if (isRawMimeType(mime)) return true
+                if (matches(mime, null)) return true
 
                 context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
-                        val name = cursor.getString(0) ?: ""
-                        if (isRawFilename(name)) return true
+                        if (matches(null, cursor.getString(0))) return true
                     }
                 }
             } catch (_: Exception) { }
@@ -282,12 +352,15 @@ object RawImageHelper {
     }
 
     /**
-     * Decode a RAW image bitmap with explicit orientation correction and graceful fallbacks:
+     * Decode a RAW image bitmap with explicit orientation correction and graceful fallbacks.
+     * DNGs are handled by [decodeDngBitmap]; other formats use:
      * 1. Native ImageDecoder (API 31+) with post-decode EXIF orientation check
      * 2. ExifInterface embedded preview (full resolution or scaled)
      * 3. BitmapFactory stream fallback with EXIF orientation check
      */
     fun decodeRawBitmap(context: Context, uri: Uri, targetDim: Int? = null): Bitmap? {
+        if (isDngUri(context, uri)) return decodeDngBitmap(context, uri, targetDim)
+
         val orientationMetadata = readRawOrientationMetadata(context, uri)
 
         // Strategy 1: Native ImageDecoder
@@ -323,6 +396,79 @@ object RawImageHelper {
 
         // Strategy 3: BitmapFactory stream fallback for non-ImageDecoder formats
         return decodeStreamFallback(context, uri, targetDim, orientationMetadata)
+    }
+
+    /**
+     * Decodes a DNG without developing sensor data whenever it has a usable embedded preview.
+     * Previews too small to stand in for the photo are only used if the size-capped decode fails.
+     */
+    fun decodeDngBitmap(context: Context, uri: Uri, targetDim: Int?): Bitmap? {
+        val orientation = readRawOrientationMetadata(context, uri)
+        val preview = firstSuccessful({
+            withChannel(context, uri) { channel ->
+                DngPreviewReader.selectPreview(DngPreviewReader.findPreviews(channel), targetDim)
+            }
+        })
+        val decodePreview = {
+            preview?.let { selected ->
+                withChannel(context, uri) { DngPreviewReader.readBytes(it, selected) }
+                    ?.let { decodeSampledBitmapFromByteArray(it, targetDim, orientation) }
+            }
+        }
+        val decodeCapped = { decodeStreamFallback(context, uri, targetDim, orientation, developDim(targetDim)) }
+        return if (DngPreviewReader.isDetailedEnough(preview, targetDim)) {
+            firstSuccessful(decodePreview, decodeCapped)
+        } else {
+            firstSuccessful(
+                decodeCapped,
+                decodePreview,
+                { decodeExifEmbeddedPreview(context, uri, targetDim, orientation) }
+            )
+        }
+    }
+
+    /** JPEG bytes and clockwise rotation for tiled zoom, or null when the DNG has no full-size preview. */
+    internal fun readDngZoomPreview(context: Context, uri: Uri): Pair<ByteArray, Int>? = firstSuccessful({
+        withChannel(context, uri) { channel ->
+            DngPreviewReader.selectPreview(DngPreviewReader.findPreviews(channel), null)
+                ?.takeIf { DngPreviewReader.isDetailedEnough(it, null) }
+                ?.let { preview ->
+                    val metadata = readRawOrientationMetadata(context, uri)
+                    val rotation = if (shouldApplyExifOrientation(preview.width, preview.height, metadata)) {
+                        when (metadata.exifOrientation) {
+                            ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                            ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                            ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                            else -> return@withChannel null // Tiles cannot be mirrored
+                        }
+                    } else {
+                        0
+                    }
+                    DngPreviewReader.readBytes(channel, preview) to rotation
+                }
+        }
+    })
+
+    private fun <T> withChannel(context: Context, uri: Uri, block: (FileChannel) -> T?): T? =
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            FileInputStream(pfd.fileDescriptor).use { block(it.channel) }
+        }
+
+    private fun decodeOptions(
+        width: Int,
+        height: Int,
+        targetDim: Int?,
+        minDim: Int? = targetDim
+    ) = BitmapFactory.Options().apply {
+        inSampleSize = computeSampleSize(width, height, minDim)
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+        // Scale the remainder during decode so the result is target-sized, not up to 2x larger.
+        val sampledDim = maxOf(width, height) / inSampleSize
+        if (targetDim != null && targetDim in 1 until sampledDim) {
+            inScaled = true
+            inDensity = sampledDim
+            inTargetDensity = targetDim
+        }
     }
 
     private fun decodeExifEmbeddedPreview(
@@ -365,19 +511,11 @@ object RawImageHelper {
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(data, 0, data.size, boundsOpts)
 
-            var sampleSize = 1
-            if (targetDim != null && targetDim > 0 && boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
-                val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
-                while ((maxDim / (sampleSize * 2)) >= targetDim) {
-                    sampleSize *= 2
-                }
-            }
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
 
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
+            val decodeOpts = decodeOptions(boundsOpts.outWidth, boundsOpts.outHeight, targetDim)
             val rawBitmap = BitmapFactory.decodeByteArray(data, 0, data.size, decodeOpts) ?: return null
+            rawBitmap.density = Bitmap.DENSITY_NONE
             if (shouldApplyExifOrientation(rawBitmap.width, rawBitmap.height, orientationMetadata)) {
                 rotateBitmapIfNeeded(rawBitmap, orientationMetadata.exifOrientation)
             } else {
@@ -392,7 +530,8 @@ object RawImageHelper {
         context: Context,
         uri: Uri,
         targetDim: Int?,
-        orientationMetadata: RawOrientationMetadata
+        orientationMetadata: RawOrientationMetadata,
+        minDim: Int? = targetDim
     ): Bitmap? {
         return try {
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -403,21 +542,11 @@ object RawImageHelper {
             val outH = boundsOpts.outHeight
             if (outW <= 0 || outH <= 0) return null
 
-            var sampleSize = 1
-            if (targetDim != null && targetDim > 0) {
-                val maxDim = maxOf(outW, outH)
-                while ((maxDim / (sampleSize * 2)) >= targetDim) {
-                    sampleSize *= 2
-                }
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
+            val decodeOpts = decodeOptions(outW, outH, targetDim, minDim)
             val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: return null
+            rawBitmap.density = Bitmap.DENSITY_NONE
 
             if (shouldApplyExifOrientation(rawBitmap.width, rawBitmap.height, orientationMetadata)) {
                 rotateBitmapIfNeeded(rawBitmap, orientationMetadata.exifOrientation)
@@ -461,7 +590,8 @@ object RawImageHelper {
 }
 
 /**
- * Coil 3 Fetcher for camera RAW images (DNG, CR2, CR3, NEF, ARW, ORF, RAF, RW2).
+ * Coil 3 Fetcher for camera RAW images (CR2, CR3, NEF, ARW, ORF, RAF, RW2).
+ * DNGs are passed on as a source for [DngDecoder].
  */
 class RawImageFetcher(
     private val uri: Uri,
@@ -472,15 +602,9 @@ class RawImageFetcher(
     override suspend fun fetch(): FetchResult? = withContext(Dispatchers.IO) {
         coroutineContext.ensureActive()
 
-        val reqWidth = (options.size.width as? Dimension.Pixels)?.px
-        val reqHeight = (options.size.height as? Dimension.Pixels)?.px
-        val targetDim = if (reqWidth != null && reqHeight != null) {
-            maxOf(reqWidth, reqHeight)
-        } else {
-            // For ORIGINAL or unbounded size requests, clamp to 3840px max to prevent OutOfMemoryError on 50MP RAW sensors
-            3840
-        }
+        if (RawImageHelper.isDngUri(context, uri)) return@withContext openDngSource()
 
+        val targetDim = RawImageHelper.targetDim(options.size)
         val bitmap = RawImageHelper.decodeRawBitmap(context, uri, targetDim) ?: return@withContext null
         coroutineContext.ensureActive()
         bitmap.prepareToDraw()
@@ -490,6 +614,20 @@ class RawImageFetcher(
             isSampled = targetDim < 3840,
             dataSource = DataSource.DISK
         )
+    }
+
+    private fun openDngSource(): FetchResult? {
+        val source = if (uri.scheme == "file") {
+            ImageSource(File(uri.path ?: return null).toOkioPath(), FileSystem.SYSTEM)
+        } else {
+            val descriptor = context.contentResolver.openAssetFileDescriptor(uri, "r") ?: return null
+            ImageSource(
+                source = descriptor.createInputStream().source().buffer(),
+                fileSystem = FileSystem.SYSTEM,
+                metadata = ContentMetadata(uri.toCoilUri(), descriptor)
+            )
+        }
+        return SourceFetchResult(source, RawImageHelper.DNG_MIME_TYPE, DataSource.DISK)
     }
 
     class Factory(private val context: Context) : Fetcher.Factory<coil3.Uri> {
