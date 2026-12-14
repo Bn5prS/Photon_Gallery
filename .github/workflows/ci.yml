@@ -47,6 +47,9 @@ jobs:
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug
 
+      - name: Compile Macrobenchmark Module
+        run: ./gradlew :benchmark:assembleNonMinifiedRelease
+
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
