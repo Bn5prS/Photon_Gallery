@@ -2185,6 +2185,27 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="ai_indexing_schedule_anytime_sub">Indexes new photos in the background as they arrive.</string>
     <string name="ai_indexing_schedule_charging_sub">Waits until your device is plugged in before indexing.</string>
     <string name="ai_indexing_schedule_night_sub">Waits until nighttime (22:00 – 06:00) before indexing.</string>
+    <string name="ai_engine_cutout_title">Subject Cutout &amp; Stickers</string>
+    <string name="ai_engine_cutout_sub">Tap &amp; hold people or objects in the photo viewer</string>
+    <string name="ai_cutout_ready_status">Ready · Runs on tap in photo viewer</string>
+    <string name="ai_cutout_paused_status">Disabled in photo viewer</string>
+    <string name="dialog_delete_cutout_model_title">Delete Subject Cutout model?</string>
+    <string name="dialog_delete_cutout_model_msg">This frees 38 MB of storage. Any stickers you already saved stay in your gallery, and you can re-download the model anytime.</string>
+    <string name="worker_cutout_dl_channel_name">Subject Cutout Model</string>
+    <string name="worker_cutout_dl_channel_desc">Downloads the Subject Cutout model</string>
+    <string name="worker_cutout_dl_notif_title">Downloading Subject Cutout model</string>
+    <string name="worker_cutout_dl_preparing">Preparing download…</string>
+    <string name="viewer_cutout_copy">Copy</string>
+    <string name="viewer_cutout_sticker">Make Sticker</string>
+    <string name="viewer_cutout_share">Share</string>
+    <string name="viewer_cutout_sticker_border">White border</string>
+    <string name="viewer_cutout_copied_toast">Cutout copied to clipboard</string>
+    <string name="viewer_cutout_sticker_saved_toast">Sticker saved to Pictures/Stickers</string>
+    <string name="viewer_cutout_failed_toast">Could not isolate a subject at that spot</string>
+    <string name="viewer_cutout_sheet_title">Download Subject Cutout</string>
+    <string name="viewer_cutout_sheet_subtitle">Tap and hold any person or object to copy or save as a sticker.</string>
+    <string name="viewer_cutout_sheet_download">Download · 38 MB</string>
+    <string name="viewer_cutout_sheet_downloading">Downloading model…</string>
     <string name="section_utilities_spaces">Utilities</string>
     <string name="section_tools">Tools</string>
 </resources>

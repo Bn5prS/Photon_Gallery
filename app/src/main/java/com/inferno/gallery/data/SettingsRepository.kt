@@ -160,6 +160,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val VIEWER_FILMSTRIP_ENABLED = booleanPreferencesKey("viewer_filmstrip_enabled")
         val VIEWER_ZOOM_MINIMAP_ENABLED = booleanPreferencesKey("viewer_zoom_minimap_enabled")
         val VIEWER_TEXT_SELECTION_ENABLED = booleanPreferencesKey("viewer_text_selection_enabled")
+        val VIEWER_SUBJECT_CUTOUT_ENABLED = booleanPreferencesKey("viewer_subject_cutout_enabled")
         val ALBUM_CUSTOM_COVERS = stringPreferencesKey("album_custom_covers")
         val ALBUM_CUSTOM_SHAPES = stringPreferencesKey("album_custom_shapes")
         val SHOW_ALBUM_SIZE = booleanPreferencesKey("show_album_size")
@@ -1529,6 +1530,17 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateViewerTextSelectionEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[VIEWER_TEXT_SELECTION_ENABLED] = enabled
+        }
+    }
+
+    val viewerSubjectCutoutEnabledFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[VIEWER_SUBJECT_CUTOUT_ENABLED] ?: true
+        }
+
+    suspend fun updateViewerSubjectCutoutEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[VIEWER_SUBJECT_CUTOUT_ENABLED] = enabled
         }
     }
 

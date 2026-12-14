@@ -224,6 +224,9 @@ fun SettingsScreen(
     val ocrIndexingEnabled by viewModel.ocrIndexingEnabled.collectAsState()
     val ocrModelDownloaded by viewModel.ocrModelDownloaded.collectAsState()
     val ocrModelDownloadWorkInfo by viewModel.ocrModelDownloadWorkInfo.collectAsState(initial = null)
+    val viewerSubjectCutoutEnabled by viewModel.viewerSubjectCutoutEnabled.collectAsState()
+    val cutoutModelDownloaded by viewModel.cutoutModelDownloaded.collectAsState()
+    val cutoutModelDownloadWorkInfo by viewModel.cutoutModelDownloadWorkInfo.collectAsState(initial = null)
     val clipProgressState by viewModel.clipProgress.collectAsState()
     val modelDownloadWorkInfo by viewModel.modelDownloadWorkInfo.collectAsState(initial = null)
     val totalImagesCount by viewModel.totalImagesCount.collectAsState()
@@ -329,6 +332,7 @@ fun SettingsScreen(
     var showRescanFacesConfirm by remember { mutableStateOf(false) }
     var showDeleteFaceModelConfirm by remember { mutableStateOf(false) }
     var showDeleteOcrModelConfirm by remember { mutableStateOf(false) }
+    var showDeleteCutoutModelConfirm by remember { mutableStateOf(false) }
     var showRebuildOcrConfirm by remember { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -639,6 +643,34 @@ fun SettingsScreen(
         )
     }
 
+    if (showDeleteCutoutModelConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteCutoutModelConfirm = false },
+            title = { Text(stringResource(R.string.dialog_delete_cutout_model_title), style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    text = stringResource(R.string.dialog_delete_cutout_model_msg),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteCutoutModelConfirm = false
+                        viewModel.deleteCutoutModel()
+                    }
+                ) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteCutoutModelConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
     if (showDeleteOcrModelConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteOcrModelConfirm = false },
@@ -799,6 +831,25 @@ fun SettingsScreen(
                 links = listOf(
                     ModelLinkItem("MobileCLIP2 ONNX (HF)", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
                     ModelLinkItem("Model Card (Apple)", "https://huggingface.co/apple/MobileCLIP2-S2")
+                )
+            )
+            AiEngineSheetType.CUTOUT -> AiEngineSheetSpec(
+                title = stringResource(R.string.ai_engine_cutout_title),
+                modelName = "EdgeSAM 3x (encoder + decoder)",
+                isBusy = false,
+                primaryActionLabel = null,
+                onPrimaryAction = null,
+                secondaryActionLabel = null,
+                onSecondaryAction = null,
+                deleteActionLabel = stringResource(R.string.ai_sheet_delete_model_size, "38 MB"),
+                onDeleteAction = { showDeleteCutoutModelConfirm = true },
+                specs = listOf(
+                    stringResource(R.string.ai_spec_architecture) to "EdgeSAM 3x (CNN + Mask Decoder)",
+                    stringResource(R.string.ai_spec_size) to "38 MB",
+                    stringResource(R.string.ai_spec_license) to "S-Lab License 1.0"
+                ),
+                links = listOf(
+                    ModelLinkItem("EdgeSAM ONNX (HF)", "https://huggingface.co/tonyyang2000/EdgeSAM")
                 )
             )
         }
@@ -2841,6 +2892,47 @@ fun SettingsScreen(
                                 )
                             )
 
+                            val isCutoutDownloading = cutoutModelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+                                cutoutModelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
+                            val cutoutDownloadProgress = cutoutModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
+
+                            // ── Engine 4: Subject Cutout & Stickers (EdgeSAM 3x) ──
+                            AiEngineSettingsCard(
+                                title = stringResource(R.string.ai_engine_cutout_title),
+                                subtitle = stringResource(R.string.ai_engine_cutout_sub),
+                                icon = ImageVector.vectorResource(R.drawable.ic_ms_auto_fix_high),
+                                modelSizeText = "38 MB",
+                                enabled = viewerSubjectCutoutEnabled,
+                                downloaded = cutoutModelDownloaded,
+                                downloading = isCutoutDownloading,
+                                downloadProgress = cutoutDownloadProgress,
+                                isActive = false,
+                                isQueued = false,
+                                indexedCount = 0,
+                                totalCount = 0,
+                                pendingCount = 0,
+                                currentItemName = null,
+                                onToggleEnabled = { viewModel.setViewerSubjectCutoutEnabled(!viewerSubjectCutoutEnabled) },
+                                onStartDownload = { viewModel.startCutoutModelDownload() },
+                                onCancelDownload = { viewModel.cancelCutoutModelDownload() },
+                                onStartScan = {},
+                                onPauseScan = {},
+                                onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.CUTOUT },
+                                specs = listOf(
+                                    stringResource(R.string.ai_spec_architecture) to "EdgeSAM 3x (CNN + Mask Decoder)",
+                                    stringResource(R.string.ai_spec_size) to "38 MB",
+                                    stringResource(R.string.ai_spec_license) to "S-Lab License 1.0"
+                                ),
+                                links = listOf(
+                                    ModelLinkItem("EdgeSAM ONNX (HF)", "https://huggingface.co/tonyyang2000/EdgeSAM")
+                                ),
+                                showIndexingProgress = false,
+                                onDemandStatusText = stringResource(
+                                    if (viewerSubjectCutoutEnabled) R.string.ai_cutout_ready_status
+                                    else R.string.ai_cutout_paused_status
+                                )
+                            )
+
                             SettingsGroupCard(
                                 title = stringResource(R.string.ai_indexing_schedule_title),
                                 items = listOf(
@@ -3621,14 +3713,14 @@ private data class ModelLinkItem(
     val icon: ImageVector? = null
 )
 
-private enum class AiEngineSheetType { TEXT, FACES, VISUAL }
+private enum class AiEngineSheetType { TEXT, FACES, VISUAL, CUTOUT }
 
 private data class AiEngineSheetSpec(
     val title: String,
     val modelName: String,
     val isBusy: Boolean,
-    val primaryActionLabel: String,
-    val onPrimaryAction: () -> Unit,
+    val primaryActionLabel: String?,
+    val onPrimaryAction: (() -> Unit)?,
     val secondaryActionLabel: String?,
     val onSecondaryAction: (() -> Unit)?,
     val deleteActionLabel: String,
@@ -3661,7 +3753,9 @@ private fun AiEngineSettingsCard(
     onOpenOverflow: () -> Unit,
     specs: List<Pair<String, String>>,
     links: List<ModelLinkItem>,
-    extraItems: List<@Composable () -> Unit> = emptyList()
+    extraItems: List<@Composable () -> Unit> = emptyList(),
+    showIndexingProgress: Boolean = true,
+    onDemandStatusText: String? = null
 ) {
     val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
     var specsExpanded by remember { mutableStateOf(false) }
@@ -3897,6 +3991,30 @@ private fun AiEngineSettingsCard(
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                } else if (!showIndexingProgress) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = onDemandStatusText ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onOpenOverflow,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -4225,41 +4343,45 @@ private fun AiEngineOverflowModalSheet(
                 )
             }
 
-            if (!spec.isBusy) {
+            if (!spec.isBusy && (spec.primaryActionLabel != null || spec.secondaryActionLabel != null)) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onDismiss()
-                                    spec.onPrimaryAction()
-                                }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = spec.primaryActionLabel,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        if (spec.primaryActionLabel != null && spec.onPrimaryAction != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onDismiss()
+                                        spec.onPrimaryAction()
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = spec.primaryActionLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
 
                         if (spec.secondaryActionLabel != null && spec.onSecondaryAction != null) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
-                            )
+                            if (spec.primaryActionLabel != null) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                                )
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

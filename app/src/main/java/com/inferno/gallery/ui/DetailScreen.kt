@@ -369,6 +369,7 @@ fun DetailScreen(
     val viewerBlurEffect by settingsRepo.viewerBlurEffectFlow.collectAsState(initial = false)
     val viewerZoomMinimapEnabled by settingsRepo.viewerZoomMinimapEnabledFlow.collectAsState(initial = true)
     val viewerTextSelectionEnabled by settingsRepo.viewerTextSelectionEnabledFlow.collectAsState(initial = true)
+    val viewerSubjectCutoutEnabled by settingsRepo.viewerSubjectCutoutEnabledFlow.collectAsState(initial = true)
     val isOcrSupported = remember { com.inferno.gallery.data.ai.OcrEngine.isSupported() }
     val viewerFilmstripEnabled = false // Feature backed up: re-bind to settingsRepo.viewerFilmstripEnabledFlow when requested
 
@@ -716,6 +717,31 @@ fun DetailScreen(
     val isOcrDownloading = activeOcrWork?.state == androidx.work.WorkInfo.State.RUNNING ||
         activeOcrWork?.state == androidx.work.WorkInfo.State.ENQUEUED
     val ocrDownloadProgress = (activeOcrWork?.progress?.getInt("progress", 0) ?: 0) / 100f
+
+    var isSubjectSegmenting by remember { mutableStateOf(false) }
+    var activeCutoutResult by remember { mutableStateOf<com.inferno.gallery.data.ai.SubjectCutoutResult?>(null) }
+    var cutoutOwnerMediaId by remember { mutableStateOf<String?>(null) }
+    var cutoutSourceWidth by remember { mutableStateOf(0) }
+    var cutoutSourceHeight by remember { mutableStateOf(0) }
+    var cutoutWhiteBorder by remember { mutableStateOf(true) }
+    var showCutoutDownloadSheet by remember { mutableStateOf(false) }
+    var cutoutJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    val cutoutWorkInfos by remember(context) {
+        androidx.work.WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(com.inferno.gallery.workers.EdgeSamModelDownloadWorker.UNIQUE_WORK_NAME)
+    }.collectAsState(initial = emptyList())
+    val activeCutoutWork = cutoutWorkInfos.firstOrNull()
+    val isCutoutDownloading = activeCutoutWork?.state == androidx.work.WorkInfo.State.RUNNING ||
+        activeCutoutWork?.state == androidx.work.WorkInfo.State.ENQUEUED
+    val cutoutDownloadProgress = (activeCutoutWork?.progress?.getInt("progress", 0) ?: 0) / 100f
+
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage) {
+        cutoutJob?.cancel()
+        isSubjectSegmenting = false
+        activeCutoutResult = null
+        cutoutOwnerMediaId = null
+    }
 
     val runViewerTextRecognition: () -> Unit = {
         val targetItem = currentItem
@@ -2107,6 +2133,7 @@ fun DetailScreen(
                                             }
                                         },
                                         onLongPress = { pressOffset ->
+                                            var handledByText = false
                                             if (!isFilmstripOverview && latestTextSelectionActive) {
                                                 val imgSize = latestOcrImgSize
                                                 val words = latestOcrWords
@@ -2134,6 +2161,73 @@ fun DetailScreen(
                                                         textSelectionRange = com.inferno.gallery.ui.components.findLineWordRange(words, hitWord)
                                                         isDraggingTextSelection = false
                                                         textOverlayHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                        handledByText = true
+                                                    }
+                                                }
+                                            }
+                                            if (!handledByText && !isFilmstripOverview && viewerSubjectCutoutEnabled && !item.isVideo && item.localExists) {
+                                                textOverlayHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                val edgeSam = com.inferno.gallery.data.ai.EdgeSamEngine.getInstance(context)
+                                                if (!edgeSam.isModelDownloaded()) {
+                                                    showCutoutDownloadSheet = true
+                                                } else {
+                                                    val stageW = size.width.toFloat()
+                                                    val stageH = size.height.toFloat()
+                                                    val snapScale = scale.floatValue
+                                                    val snapOffX = offsetX.floatValue
+                                                    val snapOffY = offsetY.floatValue
+                                                    cutoutJob?.cancel()
+                                                    isSubjectSegmenting = true
+                                                    activeCutoutResult = null
+                                                    cutoutOwnerMediaId = item.id
+                                                    cutoutJob = coroutineScope.launch {
+                                                        val targetUri = resolvedCurrentUri ?: item.uri
+                                                        val decoded = withContext(Dispatchers.IO) {
+                                                            com.inferno.gallery.data.ai.FaceScanHelper.decodeSampledBitmap(
+                                                                context = context,
+                                                                filePath = "",
+                                                                uri = targetUri,
+                                                                maxDimension = 1600
+                                                            )
+                                                        }
+                                                        if (decoded == null) {
+                                                            isSubjectSegmenting = false
+                                                            return@launch
+                                                        }
+                                                        val proj = com.inferno.gallery.ui.components.computeOcrStageProjection(
+                                                            stageWidth = stageW,
+                                                            stageHeight = stageH,
+                                                            imageWidth = decoded.width.toFloat(),
+                                                            imageHeight = decoded.height.toFloat(),
+                                                            zoomScale = snapScale,
+                                                            offsetX = snapOffX,
+                                                            offsetY = snapOffY
+                                                        )
+                                                        if (proj == null) {
+                                                            if (!decoded.isRecycled) decoded.recycle()
+                                                            isSubjectSegmenting = false
+                                                            return@launch
+                                                        }
+                                                        val imgPt = proj.screenToImage(pressOffset.x, pressOffset.y)
+                                                        val result = edgeSam.segmentAtPoint(
+                                                            sourceBitmap = decoded,
+                                                            imageX = imgPt.x,
+                                                            imageY = imgPt.y,
+                                                            cacheKey = item.id
+                                                        )
+                                                        cutoutSourceWidth = decoded.width
+                                                        cutoutSourceHeight = decoded.height
+                                                        if (!decoded.isRecycled) decoded.recycle()
+                                                        isSubjectSegmenting = false
+                                                        if (result != null) {
+                                                            activeCutoutResult = result
+                                                        } else {
+                                                            Toast.makeText(
+                                                                context,
+                                                                resources.getString(R.string.viewer_cutout_failed_toast),
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
                                                     }
                                                 }
                                             }
@@ -2505,6 +2599,93 @@ fun DetailScreen(
                                     }
                                 }
                             }
+                        }
+
+                        if (page == pagerState.currentPage &&
+                            (isSubjectSegmenting || (activeCutoutResult != null && cutoutOwnerMediaId == item.id))
+                        ) {
+                            com.inferno.gallery.ui.components.SubjectCutoutOverlay(
+                                isSegmenting = isSubjectSegmenting,
+                                result = activeCutoutResult,
+                                sourceWidth = cutoutSourceWidth,
+                                sourceHeight = cutoutSourceHeight,
+                                zoomScale = scale.floatValue,
+                                offsetX = offsetX.floatValue,
+                                offsetY = offsetY.floatValue,
+                                whiteStickerBorder = cutoutWhiteBorder,
+                                onToggleWhiteBorder = { cutoutWhiteBorder = !cutoutWhiteBorder },
+                                onCopy = {
+                                    val cutout = activeCutoutResult?.cutoutBitmap ?: return@SubjectCutoutOverlay
+                                    coroutineScope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            com.inferno.gallery.data.ai.EdgeSamEngine.getInstance(context)
+                                                .copyCutoutToClipboard(cutout)
+                                        }
+                                        if (ok) {
+                                            Toast.makeText(
+                                                context,
+                                                resources.getString(R.string.viewer_cutout_copied_toast),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                onMakeSticker = {
+                                    val cutout = activeCutoutResult?.cutoutBitmap ?: return@SubjectCutoutOverlay
+                                    val border = cutoutWhiteBorder
+                                    coroutineScope.launch {
+                                        val savedUri = withContext(Dispatchers.IO) {
+                                            val engine = com.inferno.gallery.data.ai.EdgeSamEngine.getInstance(context)
+                                            val stickerBmp = engine.createStickerBitmap(cutout, border)
+                                            val uri = engine.saveStickerToGallery(stickerBmp)
+                                            if (stickerBmp !== cutout && !stickerBmp.isRecycled) {
+                                                stickerBmp.recycle()
+                                            }
+                                            uri
+                                        }
+                                        if (savedUri != null) {
+                                            Toast.makeText(
+                                                context,
+                                                resources.getString(R.string.viewer_cutout_sticker_saved_toast),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            activeCutoutResult = null
+                                        }
+                                    }
+                                },
+                                onShare = {
+                                    val cutout = activeCutoutResult?.cutoutBitmap ?: return@SubjectCutoutOverlay
+                                    val border = cutoutWhiteBorder
+                                    coroutineScope.launch {
+                                        val shareUri = withContext(Dispatchers.IO) {
+                                            val engine = com.inferno.gallery.data.ai.EdgeSamEngine.getInstance(context)
+                                            val exportBmp = engine.createStickerBitmap(cutout, border)
+                                            val uri = engine.writeCutoutPngToCache(exportBmp)
+                                            if (exportBmp !== cutout && !exportBmp.isRecycled) {
+                                                exportBmp.recycle()
+                                            }
+                                            uri
+                                        }
+                                        if (shareUri != null) {
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "image/png"
+                                                putExtra(Intent.EXTRA_STREAM, shareUri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent.createChooser(shareIntent, resources.getString(R.string.action_share))
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                onDismiss = {
+                                    cutoutJob?.cancel()
+                                    isSubjectSegmenting = false
+                                    activeCutoutResult = null
+                                }
+                            )
                         }
 
                         if (page == pagerState.currentPage &&
@@ -3766,6 +3947,29 @@ fun DetailScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             }
+        )
+    }
+
+    if (showCutoutDownloadSheet) {
+        com.inferno.gallery.ui.components.SubjectCutoutDownloadSheet(
+            isDownloading = isCutoutDownloading,
+            progress = cutoutDownloadProgress,
+            onStartDownload = {
+                val request = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.EdgeSamModelDownloadWorker>()
+                    .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
+                    .build()
+                androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+                    com.inferno.gallery.workers.EdgeSamModelDownloadWorker.UNIQUE_WORK_NAME,
+                    androidx.work.ExistingWorkPolicy.KEEP,
+                    request
+                )
+            },
+            onCancelDownload = {
+                androidx.work.WorkManager.getInstance(context).cancelUniqueWork(
+                    com.inferno.gallery.workers.EdgeSamModelDownloadWorker.UNIQUE_WORK_NAME
+                )
+            },
+            onDismiss = { showCutoutDownloadSheet = false }
         )
     }
 

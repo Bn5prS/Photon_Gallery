@@ -799,6 +799,58 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    val viewerSubjectCutoutEnabled: StateFlow<Boolean> = repository.viewerSubjectCutoutEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    val cutoutModelDownloaded: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
+        val engine = com.inferno.gallery.data.ai.EdgeSamEngine.getInstance(getApplication())
+        while (true) {
+            emit(engine.isModelDownloaded())
+            delay(5000)
+        }
+    }.flowOn(Dispatchers.IO).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val cutoutModelDownloadWorkInfo: Flow<WorkInfo?> = WorkManager.getInstance(application)
+        .getWorkInfosForUniqueWorkFlow(com.inferno.gallery.workers.EdgeSamModelDownloadWorker.UNIQUE_WORK_NAME)
+        .map { it.firstOrNull() }
+
+    fun setViewerSubjectCutoutEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateViewerSubjectCutoutEnabled(enabled)
+        }
+    }
+
+    fun startCutoutModelDownload() {
+        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.EdgeSamModelDownloadWorker>()
+            .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
+            .build()
+        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
+            com.inferno.gallery.workers.EdgeSamModelDownloadWorker.UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    fun cancelCutoutModelDownload() {
+        WorkManager.getInstance(getApplication()).cancelUniqueWork(
+            com.inferno.gallery.workers.EdgeSamModelDownloadWorker.UNIQUE_WORK_NAME
+        )
+    }
+
+    fun deleteCutoutModel() {
+        viewModelScope.launch(Dispatchers.IO) {
+            cancelCutoutModelDownload()
+            com.inferno.gallery.data.ai.EdgeSamEngine.getInstance(getApplication()).deleteModels()
+        }
+    }
+
     fun setOcrIndexingEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateOcrIndexingEnabled(enabled)
