@@ -37,7 +37,11 @@ data class CoreMediaEntity(
     // Kept to avoid complex Room DB table-recreation migrations.
     val faceFocalX: Float? = null,
     val faceFocalY: Float? = null
-)
+) {
+    /** False once the file content was edited. Moving or renaming keeps both values. */
+    fun isSameVersion(dateModified: Long, size: Long): Boolean =
+        this.dateModified == dateModified && this.size == size
+}
 
 typealias MediaEntity = CoreMediaEntity
 

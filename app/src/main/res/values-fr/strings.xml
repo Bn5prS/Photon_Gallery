@@ -573,4 +573,7 @@ Vous ne pourrez plus détecter de nouveaux visages sans le retélécharger. Les 
     <string name="toast_vault_deleted">Supprimé définitivement</string>
     <string name="toast_select_at_least_two_photos">Sélectionnez au moins 2 photos</string>
     <string name="toast_share_strip_failed">Impossible de supprimer les métadonnées en toute sécurité ; partage annulé pour protéger votre vie privée</string>
+    <string name="indexing_channel_name">Progression de l’indexation</string>
+    <string name="indexing_channel_desc">Affiche la progression de l’indexation des photos</string>
+    <string name="indexing_progress">Indexation des médias : %1$d / %2$d</string>
 </resources>

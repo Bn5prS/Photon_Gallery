@@ -148,6 +148,8 @@ fun PeopleScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val requestNotificationPermission =
+        com.inferno.gallery.ui.components.rememberNotificationPermissionRequest()
     val resources = androidx.compose.ui.platform.LocalResources.current
     val promotedPeople by viewModel.promotedPersons.collectAsState()
     val allPeople by viewModel.allPersons.collectAsState()
@@ -1063,7 +1065,10 @@ fun PeopleScreen(
                             )
 
                             FilledTonalButton(
-                                onClick = { viewModel.startFaceIndexing(forceRescan = false) },
+                                onClick = {
+                                    requestNotificationPermission()
+                                    viewModel.startFaceIndexing(forceRescan = false)
+                                },
                                 shape = ShapeFull
                             ) {
                                 Text(stringResource(R.string.ai_btn_scan_faces_now))
@@ -1302,7 +1307,10 @@ fun PeopleScreen(
                             )
 
                             FilledTonalButton(
-                                onClick = onStartScan,
+                                onClick = {
+                                    requestNotificationPermission()
+                                    onStartScan()
+                                },
                                 shape = ShapeFull,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,

@@ -116,6 +116,8 @@ fun SearchScreen(
     onPersonClick: (Long) -> Unit = {},
     onOpenSmartSearchSettings: () -> Unit = {}
 ) {
+    val requestNotificationPermission =
+        com.inferno.gallery.ui.components.rememberNotificationPermissionRequest()
     val query by viewModel.searchQuery.collectAsState()
     val searchFilters by viewModel.searchFilters.collectAsState()
     val availablePeople by viewModel.availableSearchPeople.collectAsState()
@@ -331,7 +333,10 @@ fun SearchScreen(
                         viewModel.removeRecentSearch(recent)
                     },
                     onOpenSmartSearchSettings = onOpenSmartSearchSettings,
-                    onStartIndexing = { viewModel.startSmartSearchIndexing() },
+                    onStartIndexing = {
+                        requestNotificationPermission()
+                        viewModel.startSmartSearchIndexing()
+                    },
                     viewModel = viewModel
                 )
                 searchingEmpty -> SearchingState()
@@ -344,7 +349,10 @@ fun SearchScreen(
                         viewModel.clearSearchFilters()
                     },
                     onOpenSmartSearchSettings = onOpenSmartSearchSettings,
-                    onStartIndexing = { viewModel.startSmartSearchIndexing() }
+                    onStartIndexing = {
+                        requestNotificationPermission()
+                        viewModel.startSmartSearchIndexing()
+                    }
                 )
                 else -> SearchResultsList(
                     ftsResults = ftsResults,
@@ -359,7 +367,10 @@ fun SearchScreen(
                     onAlbumClick = onAlbumClick,
                     onPersonClick = onPersonClick,
                     onOpenSmartSearchSettings = onOpenSmartSearchSettings,
-                    onStartIndexing = { viewModel.startSmartSearchIndexing() },
+                    onStartIndexing = {
+                        requestNotificationPermission()
+                        viewModel.startSmartSearchIndexing()
+                    },
                     query = query,
                     viewModel = viewModel
                 )

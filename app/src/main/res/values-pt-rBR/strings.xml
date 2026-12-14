@@ -573,4 +573,7 @@ Você não poderá detectar novos rostos até baixá-lo novamente. As pessoas e 
     <string name="toast_vault_deleted">Excluído permanentemente</string>
     <string name="toast_select_at_least_two_photos">Selecione pelo menos 2 fotos</string>
     <string name="toast_share_strip_failed">Não foi possível remover os metadados com segurança; compartilhamento cancelado para proteger sua privacidade</string>
+    <string name="indexing_channel_name">Progresso da indexação</string>
+    <string name="indexing_channel_desc">Mostra o progresso enquanto as fotos são indexadas</string>
+    <string name="indexing_progress">Indexando mídia: %1$d / %2$d</string>
 </resources>

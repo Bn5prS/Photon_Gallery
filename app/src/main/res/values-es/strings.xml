@@ -596,4 +596,7 @@ No podrás escanear ni agrupar rostros nuevos hasta que lo descargues de nuevo. 
     <string name="person_remove_not_a_face_sub">Descarta esta detección y otras parecidas. Las fotos siguen en tu galería.</string>
     <string name="toast_removed_from_cluster_one">Se ha quitado 1 foto de esta ficha</string>
     <string name="toast_removed_from_cluster_many">Se han quitado %1$d fotos de esta ficha</string>
+    <string name="indexing_channel_name">Progreso de indexación</string>
+    <string name="indexing_channel_desc">Muestra el progreso mientras se indexan las fotos</string>
+    <string name="indexing_progress">Indexando contenido: %1$d / %2$d</string>
 </resources>
