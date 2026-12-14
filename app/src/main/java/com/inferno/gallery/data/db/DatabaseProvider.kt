@@ -492,8 +492,9 @@ object DatabaseProvider {
                 }
             }
 
+            val appContext = context.applicationContext
             val instance = Room.databaseBuilder(
-                context.applicationContext,
+                appContext,
                 GalleryDatabase::class.java,
                 "gallery_database.db"
             )
@@ -512,190 +513,25 @@ object DatabaseProvider {
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
-                    // FTS5 virtual table created via raw SQL callback.
-                    // Intentionally NOT in @Database entities — the @Fts5 annotation has a
-                    // KSP 2.2.x incompatibility ([MissingType] / compile-time validator errors).
-                    // Porter tokenizer enables stemmed searches (run/running/ran all match).
-                    db.execSQL(
-                        """
-                        CREATE VIRTUAL TABLE IF NOT EXISTS image_fts
-                        USING fts4(
-                            mediaId,
-                            extractedText,
-                            generatedTags,
-                            tokenize=porter
-                        )
-                        """.trimIndent()
-                    )
-
-                    // Create trigger to clean up FTS index when core_media is deleted
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_fts_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM image_fts WHERE mediaId = CAST(old.id AS TEXT);
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Photo Spheres classification cache table
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS photo_spheres (
-                            mediaId INTEGER PRIMARY KEY,
-                            isSphere INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_spheres_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM photo_spheres WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Document classifications table
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS document_classifications (
-                            mediaId INTEGER NOT NULL,
-                            category TEXT NOT NULL,
-                            PRIMARY KEY(mediaId, category)
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_category ON document_classifications(category)")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_mediaId ON document_classifications(mediaId)")
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_doc_classifications_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM document_classifications WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS ocr_layouts (
-                            mediaId INTEGER NOT NULL PRIMARY KEY,
-                            dateModified INTEGER NOT NULL,
-                            imageWidth INTEGER NOT NULL,
-                            imageHeight INTEGER NOT NULL,
-                            layoutBlob BLOB NOT NULL,
-                            updatedAtMs INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
+                    ensureAuxiliaryTablesAndTriggers(db)
+                    appContext.getSharedPreferences("photon_db_meta", Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt("on_open_maintenance_version", 31)
+                        .apply()
                 }
 
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
+                    val metaPrefs = appContext.getSharedPreferences("photon_db_meta", Context.MODE_PRIVATE)
+                    if (metaPrefs.getInt("on_open_maintenance_version", 0) >= 31) {
+                        return
+                    }
                     // Normalize any legacy non-standard external_primary URIs to canonical external URIs
                     try {
                         db.execSQL("UPDATE core_media SET uriString = REPLACE(uriString, 'content://media/external_primary/', 'content://media/external/') WHERE uriString LIKE 'content://media/external_primary/%'")
                         db.execSQL("UPDATE vault_media SET originalUri = REPLACE(originalUri, 'content://media/external_primary/', 'content://media/external/') WHERE originalUri LIKE 'content://media/external_primary/%'")
                     } catch (_: Exception) {}
-                    // Create FTS table if it doesn't exist — in onOpen (not just onCreate)
-                    // so that users who upgraded through migrations also get the table.
-                    db.execSQL(
-                        """
-                        CREATE VIRTUAL TABLE IF NOT EXISTS image_fts
-                        USING fts4(
-                            mediaId,
-                            extractedText,
-                            generatedTags,
-                            tokenize=porter
-                        )
-                        """.trimIndent()
-                    )
-                    // Ensure trigger exists for cleaning up FTS index on media deletion
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_fts_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM image_fts WHERE mediaId = CAST(old.id AS TEXT);
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Ensure photo_spheres table and trigger exist
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS photo_spheres (
-                            mediaId INTEGER PRIMARY KEY,
-                            isSphere INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_spheres_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM photo_spheres WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    // Ensure document_classifications table, indices, and trigger exist
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS document_classifications (
-                            mediaId INTEGER NOT NULL,
-                            category TEXT NOT NULL,
-                            PRIMARY KEY(mediaId, category)
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_category ON document_classifications(category)")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_mediaId ON document_classifications(mediaId)")
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_doc_classifications_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM document_classifications WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
-
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS ocr_layouts (
-                            mediaId INTEGER NOT NULL PRIMARY KEY,
-                            dateModified INTEGER NOT NULL,
-                            imageWidth INTEGER NOT NULL,
-                            imageHeight INTEGER NOT NULL,
-                            layoutBlob BLOB NOT NULL,
-                            updatedAtMs INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
-                        AFTER DELETE ON core_media
-                        BEGIN
-                            DELETE FROM ocr_layouts WHERE mediaId = old.id;
-                        END;
-                        """.trimIndent()
-                    )
+                    ensureAuxiliaryTablesAndTriggers(db)
 
                     // Recalculate person face counts to ensure photo counts accurately reflect distinct photos
                     try {
@@ -710,6 +546,7 @@ object DatabaseProvider {
                             ), 0)
                             """.trimIndent()
                         )
+                        metaPrefs.edit().putInt("on_open_maintenance_version", 31).apply()
                     } catch (_: Exception) {}
                 }
             })
@@ -717,6 +554,94 @@ object DatabaseProvider {
             INSTANCE = instance
             instance
         }
+    }
+
+    private fun ensureAuxiliaryTablesAndTriggers(db: SupportSQLiteDatabase) {
+        // FTS4 virtual table created via raw SQL callback.
+        // Intentionally NOT in @Database entities — the @Fts5 annotation has a
+        // KSP 2.2.x incompatibility ([MissingType] / compile-time validator errors).
+        // Porter tokenizer enables stemmed searches (run/running/ran all match).
+        db.execSQL(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS image_fts
+            USING fts4(
+                mediaId,
+                extractedText,
+                generatedTags,
+                tokenize=porter
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TRIGGER IF NOT EXISTS core_media_fts_delete
+            AFTER DELETE ON core_media
+            BEGIN
+                DELETE FROM image_fts WHERE mediaId = CAST(old.id AS TEXT);
+            END;
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS photo_spheres (
+                mediaId INTEGER PRIMARY KEY,
+                isSphere INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TRIGGER IF NOT EXISTS core_media_spheres_delete
+            AFTER DELETE ON core_media
+            BEGIN
+                DELETE FROM photo_spheres WHERE mediaId = old.id;
+            END;
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS document_classifications (
+                mediaId INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                PRIMARY KEY(mediaId, category)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_category ON document_classifications(category)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_document_classifications_mediaId ON document_classifications(mediaId)")
+        db.execSQL(
+            """
+            CREATE TRIGGER IF NOT EXISTS core_media_doc_classifications_delete
+            AFTER DELETE ON core_media
+            BEGIN
+                DELETE FROM document_classifications WHERE mediaId = old.id;
+            END;
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ocr_layouts (
+                mediaId INTEGER NOT NULL PRIMARY KEY,
+                dateModified INTEGER NOT NULL,
+                imageWidth INTEGER NOT NULL,
+                imageHeight INTEGER NOT NULL,
+                layoutBlob BLOB NOT NULL,
+                updatedAtMs INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TRIGGER IF NOT EXISTS core_media_ocr_layouts_delete
+            AFTER DELETE ON core_media
+            BEGIN
+                DELETE FROM ocr_layouts WHERE mediaId = old.id;
+            END;
+            """.trimIndent()
+        )
     }
 
     suspend fun getUncheckedSphereCandidates(db: GalleryDatabase): List<Pair<Long, String>> = withContext(Dispatchers.IO) {

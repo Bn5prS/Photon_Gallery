@@ -78,6 +78,7 @@ import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.toPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import com.inferno.gallery.ui.utils.rememberExistingFile
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -991,9 +992,7 @@ private fun PersonMosaicAvatarTile(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val coverFile = remember(person.coverCropPath) {
-        person.coverCropPath?.let { File(it) }?.takeIf { it.exists() }
-    }
+    val coverFile = rememberExistingFile(person.coverCropPath)
     Box(
         modifier = modifier
             .clip(shape)
@@ -1001,12 +1000,15 @@ private fun PersonMosaicAvatarTile(
         contentAlignment = Alignment.Center
     ) {
         if (coverFile != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
+            val request = remember(coverFile) {
+                ImageRequest.Builder(context)
                     .data(coverFile)
                     .size(280)
                     .crossfade(true)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = person.name ?: stringResource(R.string.person_fallback),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

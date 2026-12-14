@@ -108,11 +108,10 @@ import com.inferno.gallery.ui.theme.IconSizeTokens
 import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeMedium
 import com.inferno.gallery.ui.theme.WavyProgressTokens
+import com.inferno.gallery.ui.utils.formatEpochMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 private enum class CleanerCategory(
@@ -1989,7 +1988,7 @@ private fun formatSharpnessWord(sharpness: Float): String = when {
 private fun formatShortDate(epochSeconds: Long): String {
     if (epochSeconds <= 0L) return ""
     return try {
-        SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(epochSeconds * 1000L))
+        formatEpochMillis(epochSeconds * 1000L, "MMM d")
     } catch (_: Throwable) {
         ""
     }

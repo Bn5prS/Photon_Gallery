@@ -71,6 +71,7 @@ import com.inferno.gallery.ui.theme.ShapeMedium
 import com.inferno.gallery.ui.theme.ShapeSmall
 import com.inferno.gallery.ui.theme.TechnicalParamLabelStyle
 import com.inferno.gallery.ui.theme.TechnicalParamValueStyle
+import com.inferno.gallery.ui.utils.formatEpochMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -2106,9 +2107,8 @@ private fun ExposureBadge(
     }
 }
 
-private fun formatFullTimestamp(timestamp: Long): String {
-    return SimpleDateFormat("dd MMMM yyyy, hh:mm:ss a", Locale.getDefault()).format(Date(timestamp))
-}
+private fun formatFullTimestamp(timestamp: Long): String =
+    formatEpochMillis(timestamp, "dd MMMM yyyy, hh:mm:ss a")
 
 private fun formatDetailedSize(sizeBytes: Long): String {
     return when {

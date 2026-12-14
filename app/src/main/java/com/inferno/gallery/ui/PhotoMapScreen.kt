@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import com.inferno.gallery.ui.utils.cachedDateTimeFormatter
 import androidx.compose.animation.core.*
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -85,7 +86,7 @@ private fun formatGroupHeader(
 
     val today = java.time.LocalDate.now()
     val yesterday = today.minusDays(1)
-    val formatter = java.time.format.DateTimeFormatter.ofPattern("MMMM d, yyyy", java.util.Locale.getDefault())
+    val formatter = cachedDateTimeFormatter("MMMM d, yyyy")
 
     return when (itemDate) {
         today -> todayLabel
