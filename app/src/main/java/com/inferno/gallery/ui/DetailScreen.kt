@@ -39,6 +39,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.Brush
 import com.inferno.gallery.ui.theme.MotionTokens
+import com.inferno.gallery.ui.utils.formatEpochMillis
 import com.inferno.gallery.ui.components.thumbnailMemoryKey
 import com.inferno.gallery.ui.components.thumbnailTargetPx
 import androidx.compose.foundation.Canvas
@@ -3118,12 +3119,10 @@ fun DetailScreen(
                             if (raw > 1_000_000_000_000L) raw else raw * 1000L
                         }
                         val formattedDateOnly = remember(timestamp) {
-                            java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.getDefault())
-                                .format(java.util.Date(timestamp))
+                            formatEpochMillis(timestamp, "MMMM d, yyyy")
                         }
                         val formattedTimeOnly = remember(timestamp) {
-                            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-                                .format(java.util.Date(timestamp))
+                            formatEpochMillis(timestamp, "h:mm a")
                         }
                         val extUpper = remember(currentItem.name) {
                             currentItem.name.substringAfterLast(".", "").uppercase(java.util.Locale.US)
