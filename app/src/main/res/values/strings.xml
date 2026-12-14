@@ -333,6 +333,11 @@
     <string name="mode_portrait">Portraits</string>
     <string name="mode_macro">Macro</string>
     <string name="mode_timelapse">Time-Lapses</string>
+    <string name="mode_motion_photos">Motion Photos</string>
+    <string name="mode_bursts">Bursts</string>
+    <string name="mode_ultra_hdr">HDR / Ultra HDR</string>
+    <string name="mode_selfies">Selfies</string>
+    <string name="mode_stickers">Stickers</string>
     <string name="setting_albums_library_title">Albums &amp; Library</string>
     <string name="setting_haptics_title">Haptics &amp; Feedback</string>
     <string name="setting_haptic_strength">Haptic Strength</string>

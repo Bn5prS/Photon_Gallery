@@ -31,6 +31,11 @@ object BucketNames {
     const val MEDIA_TYPE_PORTRAIT = "mediatype:portrait"
     const val MEDIA_TYPE_MACRO = "mediatype:macro"
     const val MEDIA_TYPE_TIMELAPSE = "mediatype:timelapse"
+    const val MEDIA_TYPE_MOTION_PHOTOS = "mediatype:motion_photos"
+    const val MEDIA_TYPE_BURSTS = "mediatype:bursts"
+    const val MEDIA_TYPE_ULTRA_HDR = "mediatype:ultra_hdr"
+    const val MEDIA_TYPE_SELFIES = "mediatype:selfies"
+    const val MEDIA_TYPE_STICKERS = "mediatype:stickers"
 
     // Smart Document Buckets
     const val DOC_BOOKS_MAGAZINES = "doc:books_magazines"

@@ -483,6 +483,46 @@ interface MediaDao {
     """)
     fun observeTimelapseStats(): Flow<MediaAggregateStats>
 
+    @Query("""
+        SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
+        (SELECT uriString FROM core_media WHERE (name LIKE 'MVIMG%' OR name LIKE '%.MP.jpg' OR name LIKE '%_MP.jpg' OR name LIKE '%MOTION%' OR filePath LIKE '%MotionPhoto%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
+        FROM core_media
+        WHERE (name LIKE 'MVIMG%' OR name LIKE '%.MP.jpg' OR name LIKE '%_MP.jpg' OR name LIKE '%MOTION%' OR filePath LIKE '%MotionPhoto%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
+    """)
+    fun observeMotionPhotoStats(): Flow<MediaAggregateStats>
+
+    @Query("""
+        SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
+        (SELECT uriString FROM core_media WHERE (name LIKE '%BURST%' OR name LIKE '%_COVER.%' OR filePath LIKE '%/Burst/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
+        FROM core_media
+        WHERE (name LIKE '%BURST%' OR name LIKE '%_COVER.%' OR filePath LIKE '%/Burst/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
+    """)
+    fun observeBurstStats(): Flow<MediaAggregateStats>
+
+    @Query("""
+        SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
+        (SELECT uriString FROM core_media WHERE (name LIKE '%_HDR%' OR name LIKE '%HDR_%' OR name LIKE 'HDR%' OR name LIKE '%ULTRAHDR%' OR name LIKE '%UHDR%' OR filePath LIKE '%/HDR/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
+        FROM core_media
+        WHERE (name LIKE '%_HDR%' OR name LIKE '%HDR_%' OR name LIKE 'HDR%' OR name LIKE '%ULTRAHDR%' OR name LIKE '%UHDR%' OR filePath LIKE '%/HDR/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
+    """)
+    fun observeUltraHdrStats(): Flow<MediaAggregateStats>
+
+    @Query("""
+        SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
+        (SELECT uriString FROM core_media WHERE (name LIKE '%SELFIE%' OR name LIKE '%_FRONT%' OR name LIKE 'FRONT_%' OR filePath LIKE '%/Selfie/%' OR filePath LIKE '%/Selfies/%' OR filePath LIKE '%/Front/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
+        FROM core_media
+        WHERE (name LIKE '%SELFIE%' OR name LIKE '%_FRONT%' OR name LIKE 'FRONT_%' OR filePath LIKE '%/Selfie/%' OR filePath LIKE '%/Selfies/%' OR filePath LIKE '%/Front/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
+    """)
+    fun observeSelfieStats(): Flow<MediaAggregateStats>
+
+    @Query("""
+        SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
+        (SELECT uriString FROM core_media WHERE (filePath LIKE '%/Stickers/%' OR bucketName = 'Stickers' OR name LIKE 'Sticker_%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
+        FROM core_media
+        WHERE (filePath LIKE '%/Stickers/%' OR bucketName = 'Stickers' OR name LIKE 'Sticker_%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
+    """)
+    fun observeStickerStats(): Flow<MediaAggregateStats>
+
     @Query("SELECT uriString FROM core_media WHERE bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 4")
     fun observeTopCoverUris(): Flow<List<String>>
 

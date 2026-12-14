@@ -3213,7 +3213,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             database.mediaDao().observePhotoSphereStats(),
             database.mediaDao().observePortraitStats(),
             database.mediaDao().observeMacroStats(),
-            database.mediaDao().observeTimelapseStats()
+            database.mediaDao().observeTimelapseStats(),
+            database.mediaDao().observeMotionPhotoStats(),
+            database.mediaDao().observeBurstStats(),
+            database.mediaDao().observeUltraHdrStats(),
+            database.mediaDao().observeSelfieStats(),
+            database.mediaDao().observeStickerStats()
         )
     ) { statsArray ->
         val list = mutableListOf<AlbumBucket>()
@@ -3226,7 +3231,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             BucketNames.MEDIA_TYPE_PHOTO_SPHERE,
             BucketNames.MEDIA_TYPE_PORTRAIT,
             BucketNames.MEDIA_TYPE_MACRO,
-            BucketNames.MEDIA_TYPE_TIMELAPSE
+            BucketNames.MEDIA_TYPE_TIMELAPSE,
+            BucketNames.MEDIA_TYPE_MOTION_PHOTOS,
+            BucketNames.MEDIA_TYPE_BURSTS,
+            BucketNames.MEDIA_TYPE_ULTRA_HDR,
+            BucketNames.MEDIA_TYPE_SELFIES,
+            BucketNames.MEDIA_TYPE_STICKERS
         )
         types.forEachIndexed { index, bucketName ->
             val stats = statsArray[index]

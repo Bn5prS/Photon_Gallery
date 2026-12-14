@@ -143,6 +143,26 @@ object MediaQueryBuilder {
                 conditions.add("(cm.name LIKE '%TIMELAPSE%' OR cm.name LIKE '%HYPERLAPSE%' OR cm.name LIKE '%TIME_LAPSE%' OR cm.name LIKE 'TL_%' OR cm.name LIKE '%_TL.mp4' OR cm.filePath LIKE '%/Timelapse/%' OR cm.filePath LIKE '%/Hyperlapse/%') AND cm.isVideo = 1")
                 conditions.add(NOT_HIDDEN)
             }
+            bucket == BucketNames.MEDIA_TYPE_MOTION_PHOTOS -> {
+                conditions.add("(cm.name LIKE 'MVIMG%' OR cm.name LIKE '%.MP.jpg' OR cm.name LIKE '%_MP.jpg' OR cm.name LIKE '%MOTION%' OR cm.filePath LIKE '%MotionPhoto%') AND cm.isVideo = 0")
+                conditions.add(NOT_HIDDEN)
+            }
+            bucket == BucketNames.MEDIA_TYPE_BURSTS -> {
+                conditions.add("(cm.name LIKE '%BURST%' OR cm.name LIKE '%_COVER.%' OR cm.filePath LIKE '%/Burst/%') AND cm.isVideo = 0")
+                conditions.add(NOT_HIDDEN)
+            }
+            bucket == BucketNames.MEDIA_TYPE_ULTRA_HDR -> {
+                conditions.add("(cm.name LIKE '%_HDR%' OR cm.name LIKE '%HDR_%' OR cm.name LIKE 'HDR%' OR cm.name LIKE '%ULTRAHDR%' OR cm.name LIKE '%UHDR%' OR cm.filePath LIKE '%/HDR/%') AND cm.isVideo = 0")
+                conditions.add(NOT_HIDDEN)
+            }
+            bucket == BucketNames.MEDIA_TYPE_SELFIES -> {
+                conditions.add("(cm.name LIKE '%SELFIE%' OR cm.name LIKE '%_FRONT%' OR cm.name LIKE 'FRONT_%' OR cm.filePath LIKE '%/Selfie/%' OR cm.filePath LIKE '%/Selfies/%' OR cm.filePath LIKE '%/Front/%') AND cm.isVideo = 0")
+                conditions.add(NOT_HIDDEN)
+            }
+            bucket == BucketNames.MEDIA_TYPE_STICKERS -> {
+                conditions.add("(cm.filePath LIKE '%/Stickers/%' OR cm.bucketName = 'Stickers' OR cm.name LIKE 'Sticker_%') AND cm.isVideo = 0")
+                conditions.add(NOT_HIDDEN)
+            }
             bucket != null -> {
                 conditions.add("cm.bucketName = ?")
                 args.add(bucket)
@@ -178,6 +198,11 @@ object MediaQueryBuilder {
             bucket != BucketNames.MEDIA_TYPE_PORTRAIT &&
             bucket != BucketNames.MEDIA_TYPE_MACRO &&
             bucket != BucketNames.MEDIA_TYPE_TIMELAPSE &&
+            bucket != BucketNames.MEDIA_TYPE_MOTION_PHOTOS &&
+            bucket != BucketNames.MEDIA_TYPE_BURSTS &&
+            bucket != BucketNames.MEDIA_TYPE_ULTRA_HDR &&
+            bucket != BucketNames.MEDIA_TYPE_SELFIES &&
+            bucket != BucketNames.MEDIA_TYPE_STICKERS &&
             !bucket.startsWith("place:") &&
             !bucket.startsWith("doc:")
 

@@ -410,6 +410,11 @@ fun CollectionsScreen(
                                     BucketNames.MEDIA_TYPE_PORTRAIT -> stringResource(R.string.mode_portrait)
                                     BucketNames.MEDIA_TYPE_MACRO -> stringResource(R.string.mode_macro)
                                     BucketNames.MEDIA_TYPE_TIMELAPSE -> stringResource(R.string.mode_timelapse)
+                                    BucketNames.MEDIA_TYPE_MOTION_PHOTOS -> stringResource(R.string.mode_motion_photos)
+                                    BucketNames.MEDIA_TYPE_BURSTS -> stringResource(R.string.mode_bursts)
+                                    BucketNames.MEDIA_TYPE_ULTRA_HDR -> stringResource(R.string.mode_ultra_hdr)
+                                    BucketNames.MEDIA_TYPE_SELFIES -> stringResource(R.string.mode_selfies)
+                                    BucketNames.MEDIA_TYPE_STICKERS -> stringResource(R.string.mode_stickers)
                                     else -> stringResource(R.string.nav_photos)
                                 }
                                 val iconRes = when (mediaType.bucketName) {
@@ -422,6 +427,11 @@ fun CollectionsScreen(
                                     BucketNames.MEDIA_TYPE_PORTRAIT -> R.drawable.ic_ms_person
                                     BucketNames.MEDIA_TYPE_MACRO -> R.drawable.ic_ms_filter_vintage
                                     BucketNames.MEDIA_TYPE_TIMELAPSE -> R.drawable.ic_ms_timelapse
+                                    BucketNames.MEDIA_TYPE_MOTION_PHOTOS -> R.drawable.ic_ms_motion_photos_on
+                                    BucketNames.MEDIA_TYPE_BURSTS -> R.drawable.ic_ms_burst_mode
+                                    BucketNames.MEDIA_TYPE_ULTRA_HDR -> R.drawable.ic_ms_hdr_on
+                                    BucketNames.MEDIA_TYPE_SELFIES -> R.drawable.ic_ms_face
+                                    BucketNames.MEDIA_TYPE_STICKERS -> R.drawable.ic_ms_auto_fix_high
                                     else -> R.drawable.ic_ms_image
                                 }
 
