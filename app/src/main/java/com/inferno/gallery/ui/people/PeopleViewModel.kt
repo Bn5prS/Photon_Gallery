@@ -80,11 +80,7 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startFaceModelDownload() {
         val request = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.FaceModelDownloadWorker>()
-            .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                    .build()
-            )
+            .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
             .build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(
             "FaceModelDownloadWorker",

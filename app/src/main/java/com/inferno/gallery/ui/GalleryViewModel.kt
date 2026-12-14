@@ -510,13 +510,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         // for WorkManager to schedule and execute MediaSyncWorker.
         runFastInitialSync()
 
-        // Auto-trigger GPS extraction & Reverse Geocoding in background on startup
-        val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
-        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-            "ReverseGeocodeWorker",
-            ExistingWorkPolicy.KEEP,
-            geocodeRequest
-        )
+        // ReverseGeocodeWorker is already scheduled once in GalleryApplication.onCreate with
+        // Wi-Fi + battery-not-low constraints (and after MediaSync finds new photos).
 
         getApplication<Application>().contentResolver.registerContentObserver(
             android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,

@@ -123,11 +123,13 @@ class OcrEngine private constructor(private val context: Context) {
             }
 
             val environment = env ?: OrtEnvironment.getEnvironment().also { env = it }
-            val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+            // Cap to 2 intra-op threads to prevent multi-core thermal runaway (>40°C) during background OCR
+            val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
             OrtSession.SessionOptions().use { options ->
                 options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
                 options.setIntraOpNumThreads(numThreads)
+                options.setInterOpNumThreads(1)
                 options.addConfigEntry("session.intra_op.allow_spinning", "0")
 
                 if (detSession == null) {

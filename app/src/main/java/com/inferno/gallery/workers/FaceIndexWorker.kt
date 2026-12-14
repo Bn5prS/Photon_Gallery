@@ -47,27 +47,41 @@ class FaceIndexWorker(
         private const val NOTIFICATION_ID = 57
         private const val CHANNEL_ID = "face_indexing_channel"
         private const val BATCH_SIZE = 10
+        private const val FOREGROUND_THROTTLE_MS = 2000L
+        private const val PROGRESS_THROTTLE_MS = 1500L
     }
+
+    private var channelCreated = false
+    private var lastForegroundUpdateMs = 0L
+    private var lastForegroundPercent = -1
+    private var lastProgressUpdateMs = 0L
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
         createForegroundInfo(applicationContext.getString(R.string.worker_face_preparing))
 
     private fun createForegroundInfo(progress: String, current: Int = 0, total: Int = 0): ForegroundInfo {
         val context = applicationContext
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.worker_face_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply { description = context.getString(R.string.worker_face_channel_desc) }
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.createNotificationChannel(channel)
+        if (!channelCreated) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.worker_face_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = context.getString(R.string.worker_face_channel_desc)
+                setShowBadge(false)
+            }
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.createNotificationChannel(channel)
+            channelCreated = true
+        }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(context.getString(R.string.worker_face_notif_title))
             .setContentText(progress)
             .setSmallIcon(android.R.drawable.ic_menu_gallery)
             .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
 
         if (total > 0) {
             builder.setProgress(total, current, false)
@@ -82,7 +96,20 @@ class FaceIndexWorker(
         }
     }
 
-    private suspend fun safeSetForeground(text: String, current: Int = 0, total: Int = 0) {
+    private suspend fun safeSetForeground(
+        text: String,
+        current: Int = 0,
+        total: Int = 0,
+        force: Boolean = false
+    ) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val pct = if (total > 0) ((current * 100) / total).coerceIn(0, 100) else -1
+        if (!force) {
+            if (now - lastForegroundUpdateMs < FOREGROUND_THROTTLE_MS) return
+            if (pct >= 0 && pct == lastForegroundPercent && now - lastForegroundUpdateMs < 5000L) return
+        }
+        lastForegroundUpdateMs = now
+        lastForegroundPercent = pct
         try {
             setForeground(createForegroundInfo(text, current, total))
         } catch (e: Exception) {
@@ -91,6 +118,9 @@ class FaceIndexWorker(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+        } catch (_: Throwable) {}
         val context = applicationContext
         val database = DatabaseProvider.getDatabase(context)
         val faceDao = database.faceDao()
@@ -116,11 +146,7 @@ class FaceIndexWorker(
                 total = 0
             )
             val downloadRequest = androidx.work.OneTimeWorkRequestBuilder<FaceModelDownloadWorker>()
-                .setConstraints(
-                    androidx.work.Constraints.Builder()
-                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                        .build()
-                )
+                .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
                 .build()
             androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
                 "FaceModelDownloadWorker",
@@ -130,11 +156,25 @@ class FaceIndexWorker(
             return@withContext Result.failure()
         }
 
+        val requireCharging = inputData.getBoolean(
+            com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING,
+            false
+        )
         var detector: YuNetFaceDetector? = null
         var processedCount = 0
         var totalPhotos = 0
 
         try {
+            com.inferno.gallery.workers.utils.AiWorkerCoordinator.withInferenceLock {
+            val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
+                context = context,
+                workerTag = "FaceIndex",
+                requireCharging = requireCharging
+            )
+            if (!pacer.checkCanContinue { isStopped }) {
+                return@withInferenceLock Result.retry()
+            }
+
             engine.loadModel()
 
             // 2. Query strictly non-vault, unindexed media within eligible folders
@@ -158,14 +198,15 @@ class FaceIndexWorker(
                     total = totalPhotos
                 )
                 setProgress(workDataOf("processed" to totalPhotos, "total" to totalPhotos))
-                return@withContext Result.success()
+                return@withInferenceLock Result.success()
             }
 
             val alreadyIndexed = (totalPhotos - unindexedIds.size).coerceAtLeast(0)
             safeSetForeground(
                 context.getString(R.string.worker_face_scanning_counts, alreadyIndexed, totalPhotos),
                 alreadyIndexed,
-                totalPhotos
+                totalPhotos,
+                force = true
             )
 
             com.inferno.gallery.data.IndexingProgressManager.updateFaceProgress(
@@ -177,12 +218,11 @@ class FaceIndexWorker(
 
             // 3. Initialize YuNet ONNX detector (bundled MIT model, zero Play Services)
             detector = YuNetFaceDetector.getInstance(context).also { it.loadModel() }
-            val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(context, "FaceIndex")
             var stoppedBySystemOrUser = false
 
             for (batch in unindexedIds.chunked(BATCH_SIZE)) {
-                if (isStopped) {
-                    Log.d(TAG, "Face indexing worker stopped by system or user.")
+                if (isStopped || !pacer.checkCanContinue { isStopped }) {
+                    Log.d(TAG, "Face indexing worker stopped or yielded by thermal/charging policy.")
                     stoppedBySystemOrUser = true
                     break
                 }
@@ -231,7 +271,6 @@ class FaceIndexWorker(
                     if (media.isVideo) {
                         delay(60L)
                     }
-                    pacer.recordItemAndThrottle { isStopped }
 
                     processedCount++
                     val currentProgress = alreadyIndexed + processedCount
@@ -242,20 +281,26 @@ class FaceIndexWorker(
                         total = totalPhotos,
                         currentImageName = photoName
                     )
-                    if (processedCount % 5 == 0 || processedCount == unindexedIds.size) {
+                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                    val isFinalItem = processedCount == unindexedIds.size
+                    if (isFinalItem || nowMs - lastProgressUpdateMs >= PROGRESS_THROTTLE_MS) {
+                        lastProgressUpdateMs = nowMs
                         setProgress(workDataOf("processed" to currentProgress, "total" to totalPhotos))
-                        safeSetForeground(
-                            context.getString(R.string.worker_face_scanning_item, photoName, currentProgress, totalPhotos),
-                            currentProgress,
-                            totalPhotos
-                        )
+                    }
+                    safeSetForeground(
+                        context.getString(R.string.worker_face_scanning_item, photoName, currentProgress, totalPhotos),
+                        currentProgress,
+                        totalPhotos,
+                        force = isFinalItem
+                    )
+
+                    if (!pacer.recordItemAndThrottle { isStopped }) {
+                        stoppedBySystemOrUser = true
+                        break
                     }
                 }
 
                 if (stoppedBySystemOrUser) break
-
-                val currentBatchProgress = alreadyIndexed + processedCount
-                setProgress(workDataOf("processed" to currentBatchProgress, "total" to totalPhotos))
 
                 // Periodically refresh centroids and consolidate clusters every 100 photos
                 if (processedCount > 0 && processedCount % 100 == 0) {
@@ -267,6 +312,7 @@ class FaceIndexWorker(
             }
 
             if (stoppedBySystemOrUser) Result.retry() else Result.success()
+            }
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
