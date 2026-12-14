@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import com.inferno.gallery.ui.utils.rememberExistingFile
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -1595,13 +1596,17 @@ private fun PersonSearchCard(
             .height(100.dp)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val cropPath = person.coverCropPath
-            if (!cropPath.isNullOrBlank() && File(cropPath).exists()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(File(cropPath))
+            val context = LocalContext.current
+            val cropFile = rememberExistingFile(person.coverCropPath)
+            if (cropFile != null) {
+                val request = remember(cropFile) {
+                    ImageRequest.Builder(context)
+                        .data(cropFile)
                         .crossfade(true)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
                     contentDescription = person.name ?: stringResource(R.string.person_fallback),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
