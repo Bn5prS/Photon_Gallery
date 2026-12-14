@@ -457,3 +457,11 @@ object PhotoStackPlanner {
         return if (unparsed == 0) base else base.copy(unparsedUriCount = unparsed)
     }
 }
+
+/** Returns [items] with the [extras] it lacks inserted after [anchorId]; unchanged when the anchor is absent. */
+internal fun <T> insertMissingAfter(items: List<T>, extras: List<T>, anchorId: String, id: (T) -> String): List<T> {
+    val anchor = items.indexOfFirst { id(it) == anchorId }
+    if (anchor < 0) return items
+    val present = items.mapTo(HashSet()) { id(it) }
+    return items.take(anchor + 1) + extras.filter { id(it) !in present } + items.drop(anchor + 1)
+}
