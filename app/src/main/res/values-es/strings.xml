@@ -509,8 +509,8 @@ No podrás escanear ni agrupar rostros nuevos hasta que lo descargues de nuevo. 
     <string name="action_export_motion_mp4">Exportar vídeo con movimiento (MP4)</string>
     <string name="people_hide_show_faces">Ocultar y mostrar rostros</string>
     <string name="people_photos_count_filter">+%1$d fotos (%2$d)</string>
-    <string name="people_move_photos_title">Mover fotos a...</string>
-    <string name="people_move_photos_desc">Selecciona una persona a la que mover %1$d fotos.</string>
+    <string name="people_move_photos_title">Cambiar de persona…</string>
+    <string name="people_move_photos_desc">Elige a qué persona asignar las fotos seleccionadas (%1$d).</string>
     <string name="vault_empty_instruction">Selecciona fotos en tu galería y pulsa "Ocultar" para moverlas a este espacio cifrado.</string>
     <string name="picker_tab_all">Todo</string>
     <string name="cd_back">Atrás</string>
@@ -573,4 +573,27 @@ No podrás escanear ni agrupar rostros nuevos hasta que lo descargues de nuevo. 
     <string name="toast_vault_deleted">Eliminado permanentemente</string>
     <string name="toast_select_at_least_two_photos">Selecciona al menos 2 fotos</string>
     <string name="toast_share_strip_failed">No se pudieron eliminar los metadatos de forma segura; se canceló el envío para proteger tu privacidad</string>
+
+    <!-- People: search, profile, and photo assignment -->
+    <string name="people_search_by_name_hint">Buscar personas</string>
+    <string name="people_search_hint">Buscar personas</string>
+    <string name="people_count_one">1 persona</string>
+    <string name="people_count_many">%1$d personas</string>
+    <string name="people_name_title">Añadir nombre</string>
+    <string name="people_rename_title">Cambiar nombre</string>
+    <string name="people_name_hint">Nombre</string>
+    <string name="people_name_short">Nombre</string>
+    <string name="people_change_feature_photo">Foto de portada</string>
+    <string name="people_choose_feature_named">Elige la foto de portada de %1$s</string>
+    <string name="people_choose_feature_unnamed">Pulsa una foto para cambiar la portada</string>
+    <string name="people_cd_current_feature">Foto de portada actual</string>
+    <string name="people_cd_move_cluster">Cambiar de persona</string>
+    <string name="people_cd_remove_cluster">Quitar de esta ficha</string>
+    <string name="person_remove_photos_title">Quitar fotos de esta ficha (%1$d)</string>
+    <string name="person_remove_wrong_person_title">Persona equivocada</string>
+    <string name="person_remove_wrong_person_sub">Quita la selección de esta ficha sin borrar las fotos. La app podrá volver a detectar esas caras.</string>
+    <string name="person_remove_not_a_face_title">No es una cara</string>
+    <string name="person_remove_not_a_face_sub">Descarta esta detección y otras parecidas. Las fotos siguen en tu galería.</string>
+    <string name="toast_removed_from_cluster_one">Se ha quitado 1 foto de esta ficha</string>
+    <string name="toast_removed_from_cluster_many">Se han quitado %1$d fotos de esta ficha</string>
 </resources>
