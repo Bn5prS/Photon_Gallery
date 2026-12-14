@@ -1019,42 +1019,44 @@ object FaceScanHelper {
     }
 
     fun extractNaturalPortraitCrop(bitmap: Bitmap, box: Rect, targetSize: Int = 160): Bitmap {
-        if (bitmap.isRecycled) {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
             return Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
         }
         return try {
-            val centerX = box.centerX()
-            val centerY = box.centerY()
-            val halfDim = (max(box.width(), box.height()) * 0.75f).roundToInt()
-
-            val left = (centerX - halfDim).coerceAtLeast(0)
-            val top = (centerY - halfDim).coerceAtLeast(0)
-            val right = (centerX + halfDim).coerceAtMost(bitmap.width)
-            val bottom = (centerY + halfDim).coerceAtMost(bitmap.height)
-
-            val width = right - left
-            val height = bottom - top
-            if (width <= 0 || height <= 0) {
-                Bitmap.createScaledBitmap(bitmap, targetSize, targetSize, true).let {
-                    if (it === bitmap) it.copy(Bitmap.Config.ARGB_8888, false) else it
-                }
+            val minDim = minOf(bitmap.width, bitmap.height)
+            val desiredSide = if (box.width() > 0 && box.height() > 0) {
+                (max(box.width(), box.height()) * 1.5f).roundToInt()
             } else {
-                val cropped = Bitmap.createBitmap(bitmap, left, top, width, height)
-                val scaled = Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true)
-                if (scaled !== cropped && cropped !== bitmap && !cropped.isRecycled) {
-                    cropped.recycle()
-                }
-                if (scaled === bitmap) {
-                    scaled.copy(Bitmap.Config.ARGB_8888, false)
-                } else {
-                    scaled
-                }
+                minDim
+            }
+            val side = desiredSide.coerceIn(1, minDim)
+            val centerX = if (box.width() > 0) box.centerX() else bitmap.width / 2
+            val centerY = if (box.height() > 0) box.centerY() else bitmap.height / 2
+
+            val left = (centerX - side / 2).coerceIn(0, (bitmap.width - side).coerceAtLeast(0))
+            val top = (centerY - side / 2).coerceIn(0, (bitmap.height - side).coerceAtLeast(0))
+
+            val cropped = Bitmap.createBitmap(bitmap, left, top, side, side)
+            val scaled = Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true)
+            if (scaled !== cropped && cropped !== bitmap && !cropped.isRecycled) {
+                cropped.recycle()
+            }
+            if (scaled === bitmap) {
+                scaled.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                scaled
             }
         } catch (_: Exception) {
-            if (!bitmap.isRecycled) {
-                Bitmap.createScaledBitmap(bitmap, targetSize, targetSize, true).let {
-                    if (it === bitmap) it.copy(Bitmap.Config.ARGB_8888, false) else it
+            if (!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
+                val side = minOf(bitmap.width, bitmap.height)
+                val left = (bitmap.width - side) / 2
+                val top = (bitmap.height - side) / 2
+                val square = Bitmap.createBitmap(bitmap, left, top, side, side)
+                val scaled = Bitmap.createScaledBitmap(square, targetSize, targetSize, true)
+                if (scaled !== square && square !== bitmap && !square.isRecycled) {
+                    square.recycle()
                 }
+                if (scaled === bitmap) scaled.copy(Bitmap.Config.ARGB_8888, false) else scaled
             } else {
                 Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
             }
