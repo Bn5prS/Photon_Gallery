@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -78,13 +79,28 @@ class LocalMediaRepository(
             return if (rawDateModified > 0) rawDateModified else rawDateAdded
         }
 
-        private val IMAGE_EXTENSIONS = setOf(
+        internal val IMAGE_EXTENSIONS = setOf(
             "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif",
-            "dng", "raw", "cr2", "nef", "arw", "orf", "raf"
+            "dng", "raw", "cr2", "nef", "arw", "orf", "raf", "rw2", "pef", "srw"
         )
-        private val VIDEO_EXTENSIONS = setOf(
+        internal val VIDEO_EXTENSIONS = setOf(
             "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "ts", "flv"
         )
+
+        /**
+         * Builds the base SQL selection for [getImagesListForSync].
+         * When [folderName] is null (all-media sync), includes `IS_TRASHED = 1` rows even if
+         * an OEM MediaProvider reset `MEDIA_TYPE` to `0`.
+         */
+        internal fun buildMediaSyncSelection(folderName: String?): String? {
+            val baseSelection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
+            return when {
+                folderName == "Trash" -> null // Don't filter by MEDIA_TYPE because trashed files often have MEDIA_TYPE reset to 0 in MediaStore.Files
+                folderName == BucketNames.FAVORITES || folderName == "Favorites" -> "$baseSelection AND ${MediaStore.MediaColumns.IS_FAVORITE} = 1"
+                folderName != null -> "$baseSelection AND ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?"
+                else -> "($baseSelection OR ${MediaStore.MediaColumns.IS_TRASHED} = 1)"
+            }
+        }
 
         /**
          * Determines whether a trashed MediaStore.Files row is a gallery video (`true`),
@@ -181,10 +197,7 @@ class LocalMediaRepository(
     }
 
     private fun buildMediaUri(id: Long, volumeName: String?, uriKind: TrashedUriKind): Uri {
-        val isSecondaryVolume = volumeName != null &&
-            !volumeName.equals("external_primary", ignoreCase = true) &&
-            !volumeName.equals("external", ignoreCase = true) &&
-            !volumeName.equals(MediaStore.VOLUME_INTERNAL, ignoreCase = true)
+        val isSecondaryVolume = MediaUriUtils.isSecondaryVolume(volumeName)
         val baseUri = when (uriKind) {
             TrashedUriKind.FILE -> MediaStore.Files.getContentUri(if (isSecondaryVolume) volumeName!! else "external")
             TrashedUriKind.VIDEO -> if (isSecondaryVolume) MediaStore.Video.Media.getContentUri(volumeName!!) else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -257,18 +270,11 @@ class LocalMediaRepository(
             MediaStore.MediaColumns.VOLUME_NAME
         )
 
-        val baseSelection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
-        
         val isTrashRequest = folderName == "Trash"
         val isFavoritesRequest = folderName == BucketNames.FAVORITES || folderName == "Favorites"
         val isAllRequest = folderName == null
-        
-        var selection = when {
-            isTrashRequest -> null // Don't filter by MEDIA_TYPE because trashed files often have MEDIA_TYPE reset to 0 in MediaStore.Files
-            isFavoritesRequest -> "$baseSelection AND ${MediaStore.MediaColumns.IS_FAVORITE} = 1"
-            folderName != null -> "$baseSelection AND ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?"
-            else -> baseSelection
-        }
+
+        var selection = buildMediaSyncSelection(folderName)
         
         val selectionArgsList = mutableListOf<String>()
         if (folderName != null && !isTrashRequest && !isFavoritesRequest) {
@@ -500,7 +506,9 @@ class LocalMediaRepository(
                         }
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w("LocalMediaRepository", "Failed querying trash table $tableUri: ${e.message}")
+            }
         }
 
         // Query Images and Video views first (authoritative MEDIA_TYPE_IMAGE/VIDEO rows),
