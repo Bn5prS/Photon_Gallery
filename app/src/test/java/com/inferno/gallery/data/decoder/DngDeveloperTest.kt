@@ -15,6 +15,7 @@ class DngDeveloperTest {
     private val neutral = doubleArrayOf(0.5, 1.0, 0.6)
     // Pixel 6 ForwardMatrix: maps white-balanced neutral to D50 white.
     private val forward = doubleArrayOf(0.4362, 0.385, 0.1431, 0.2226, 0.7168, 0.0606, 0.0139, 0.0971, 0.7141)
+    private val colorMatrix = doubleArrayOf(0.9074, -0.2012, -0.0511, -0.1072, 1.18, -0.0008, 0.0159, -0.0375, 1.3707)
 
     /** CFA is G B / R G, like a Pixel. [level] is the scene brightness before white balance, 0..1. */
     private fun dng(
@@ -36,7 +37,8 @@ class DngDeveloperTest {
             Entry(273, 4, intArrayOf(0)), Entry(277, 3, intArrayOf(1)), Entry(279, 4, intArrayOf(size * size * 2)),
             Entry(33421, 3, intArrayOf(2, 2)), Entry(33422, 1, cfa),
             Entry(50713, 3, intArrayOf(2, 2)), Entry(50714, 4, IntArray(4) { black }), Entry(50717, 4, intArrayOf(white)),
-            Entry(50728, 5, rationals(neutral)), Entry(50965, 10, rationals(forward))
+            Entry(50721, 10, rationals(colorMatrix)), Entry(50728, 5, rationals(neutral)),
+            Entry(50965, 10, rationals(forward))
         )
         if (opcodes != null) entries += Entry(51009, 7, opcodes.map { it.toInt() }.toIntArray())
         return Tiff(entries.sortedBy { it.tag }, pixels).build()
@@ -81,6 +83,11 @@ class DngDeveloperTest {
         assertNull(DngDeveloper.develop(dng(compression = 7), null))
         assertNull(DngDeveloper.develop(ByteBuffer.wrap(ByteArray(64)), null))
         assertNotNull(DngDeveloper.develop(dng(), null))
+    }
+
+    @Test(expected = kotlin.coroutines.cancellation.CancellationException::class)
+    fun cancelledDevelopStops() {
+        DngDeveloper.develop(dng(), null) { true }
     }
 
     @Test

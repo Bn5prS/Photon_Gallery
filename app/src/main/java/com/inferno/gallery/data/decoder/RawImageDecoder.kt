@@ -139,6 +139,8 @@ object RawImageHelper {
         for (attempt in attempts) {
             try {
                 attempt()?.let { return it }
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e // the request is gone: no fallback decode
             } catch (_: Exception) {
             } catch (_: OutOfMemoryError) {
             }
@@ -402,7 +404,7 @@ object RawImageHelper {
      * Decodes a DNG from its embedded preview when that is detailed enough, else develops the sensor
      * data with [DngDeveloper]. The platform decoder is only the fallback for DNGs the developer skips.
      */
-    fun decodeDngBitmap(context: Context, uri: Uri, targetDim: Int?): Bitmap? {
+    fun decodeDngBitmap(context: Context, uri: Uri, targetDim: Int?, cancelled: () -> Boolean = { false }): Bitmap? {
         val orientation = readRawOrientationMetadata(context, uri)
         val preview = firstSuccessful({
             withChannel(context, uri) { channel ->
@@ -416,7 +418,7 @@ object RawImageHelper {
             }
         }
         val decodeDeveloped = {
-            withChannel(context, uri) { DngDeveloper.develop(it.map(FileChannel.MapMode.READ_ONLY, 0, it.size()), targetDim) }
+            withChannel(context, uri) { DngDeveloper.develop(it.map(FileChannel.MapMode.READ_ONLY, 0, it.size()), targetDim, cancelled) }
                 ?.let { Bitmap.createBitmap(it.pixels, it.width, it.height, Bitmap.Config.ARGB_8888) }
                 ?.let {
                     if (shouldApplyExifOrientation(it.width, it.height, orientation)) {
