@@ -439,8 +439,62 @@ object RawImageHelper {
         }
     }
 
-    /** JPEG bytes and clockwise rotation for tiled zoom, or null when the DNG has no full-size preview. */
-    internal fun readDngZoomPreview(context: Context, uri: Uri): Pair<ByteArray, Int>? = firstSuccessful({
+    /**
+     * JPEG bytes and clockwise rotation for tiled zoom: the embedded full-size preview when there is
+     * one, else the sensor data developed at full resolution (cached for the last few photos).
+     */
+    internal fun readDngZoomPreview(context: Context, uri: Uri, cancelled: () -> Boolean = { false }): Pair<ByteArray, Int>? =
+        firstSuccessful({ readEmbeddedZoomPreview(context, uri) }, { developZoomImage(context, uri, cancelled) })
+
+    private val zoomImages = android.util.LruCache<String, Pair<ByteArray, Int>>(3)
+    private val zoomLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    // shortcut: keyed by URI only; an edited photo keeps its old zoom image until the app restarts.
+    private fun developZoomImage(context: Context, uri: Uri, cancelled: () -> Boolean): Pair<ByteArray, Int>? {
+        val key = uri.toString()
+        synchronized(zoomLocks.getOrPut(key) { Any() }) { // zoom prefetch and the overlay can ask at once
+            zoomImages.get(key)?.let { return it }
+            val image = withChannel(context, uri) {
+                DngZoomDeveloper.develop(it.map(FileChannel.MapMode.READ_ONLY, 0, it.size()), cancelled)
+            } ?: return null
+            val metadata = readRawOrientationMetadata(context, uri)
+            val rotation = if (shouldApplyExifOrientation(image.width, image.height, metadata)) {
+                when (metadata.exifOrientation) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> return null // Tiles cannot be mirrored
+                }
+            } else {
+                0
+            }
+            val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+            try {
+                val warp = image.warp
+                if (warp == null) {
+                    bitmap.setPixels(image.pixels, 0, image.width, 0, 0, image.width, image.height)
+                } else {
+                    // Lens distortion correction, streamed into the bitmap in bands of rows.
+                    val mapping = DngDeveloper.Warp(image.width, image.height, warp)
+                    val band = 64
+                    java.util.stream.IntStream.range(0, (image.height + band - 1) / band).parallel().forEach { b ->
+                        val from = b * band; val rows = minOf(band, image.height - from)
+                        val out = IntArray(rows * image.width)
+                        for (r in 0 until rows) mapping.row(image.pixels, from + r, out, r * image.width)
+                        synchronized(bitmap) { bitmap.setPixels(out, 0, image.width, 0, from, image.width, rows) }
+                    }
+                }
+                DngDeveloper.checkCancelled(cancelled)
+                val jpeg = java.io.ByteArrayOutputStream(image.width * image.height / 2)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, jpeg)
+                return (jpeg.toByteArray() to rotation).also { zoomImages.put(key, it) }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun readEmbeddedZoomPreview(context: Context, uri: Uri): Pair<ByteArray, Int>? = firstSuccessful({
         withChannel(context, uri) { channel ->
             DngPreviewReader.selectPreview(DngPreviewReader.findPreviews(channel), null)
                 ?.takeIf { DngPreviewReader.isDetailedEnough(it, null) }

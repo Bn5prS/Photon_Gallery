@@ -85,6 +85,18 @@ class DngDeveloperTest {
         assertNotNull(DngDeveloper.develop(dng(), null))
     }
 
+    @Test
+    fun zoomDevelopIsFullSizeAndNeutral() {
+        val half = DngDeveloper.develop(dng(), null)!!
+        val full = DngZoomDeveloper.develop(dng())!!
+        assertEquals(8, full.width); assertEquals(8, full.height)
+        for (pixel in full.pixels) {
+            val (r, g, b) = rgb(pixel)
+            assertTrue("got $r $g $b", maxOf(r, g, b) - minOf(r, g, b) <= 3)
+            assertTrue("full ${rgb(pixel)} vs half ${rgb(half.pixels[0])}", kotlin.math.abs(g - rgb(half.pixels[0]).second) <= 3)
+        }
+    }
+
     @Test(expected = kotlin.coroutines.cancellation.CancellationException::class)
     fun cancelledDevelopStops() {
         DngDeveloper.develop(dng(), null) { true }

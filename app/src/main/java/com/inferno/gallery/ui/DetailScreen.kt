@@ -2546,6 +2546,21 @@ fun DetailScreen(
                             )
                         }
 
+                        // RAW files without an embedded full-size preview are developed at full resolution for
+                        // deep zoom. Start as soon as zooming begins so the detail is ready when tiles take over.
+                        val rawZoomStarted = page == pagerState.currentPage && !item.isVideo && scale.floatValue > 1.05f &&
+                            com.inferno.gallery.data.decoder.RawImageHelper.isDng(null, item.name, item.path)
+                        if (rawZoomStarted) {
+                            LaunchedEffect(item.id) {
+                                val job = coroutineContext[kotlinx.coroutines.Job]
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching {
+                                        com.inferno.gallery.data.decoder.RawImageHelper.readDngZoomPreview(context, item.uri) { job?.isActive == false }
+                                    }
+                                }
+                            }
+                        }
+
                         val isExtremeAspect = imageAspectRatio.isFinite() && imageAspectRatio > 0f &&
                             (imageAspectRatio < 0.35f || imageAspectRatio > 2.85f)
                         val deepZoomActivationScale = if (isExtremeAspect) 1.35f else 3.0f

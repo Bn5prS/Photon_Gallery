@@ -21,7 +21,8 @@ import kotlin.math.pow
  */
 internal object DngDeveloper {
 
-    class Image(val pixels: IntArray, val width: Int, val height: Int)
+    /** [warp]: lens distortion still to apply (full-resolution zoom images only). */
+    class Image(val pixels: IntArray, val width: Int, val height: Int, val warp: DoubleArray? = null)
 
     internal class GainMap(
         val cfaIndex: Int,
@@ -55,8 +56,8 @@ internal object DngDeveloper {
         val channels get() = if (cfa != null) 4 else 3
     }
 
-    private const val LUT_SIZE = 16384
-    private val onScreenDevelops = java.util.concurrent.atomic.AtomicInteger()
+    internal const val LUT_SIZE = 16384
+    internal val onScreenDevelops = java.util.concurrent.atomic.AtomicInteger()
     private const val ON_SCREEN_DIM = 1024
 
     /** [buf] holds the whole file. Returns null for DNG variants this developer does not handle. */
@@ -394,7 +395,7 @@ internal object DngDeveloper {
         return true
     }
 
-    private fun checkCancelled(cancelled: () -> Boolean) {
+    internal fun checkCancelled(cancelled: () -> Boolean) {
         if (cancelled()) throw kotlin.coroutines.cancellation.CancellationException("DNG develop cancelled")
     }
 
@@ -498,9 +499,9 @@ internal object DngDeveloper {
         return pixels
     }
 
-    private fun index(v: Float) = (v * (LUT_SIZE - 1)).toInt().coerceIn(0, LUT_SIZE - 1)
+    internal fun index(v: Float) = (v * (LUT_SIZE - 1)).toInt().coerceIn(0, LUT_SIZE - 1)
 
-    private fun verticalSlice(map: GainMap, v: Double): FloatArray {
+    internal fun verticalSlice(map: GainMap, v: Double): FloatArray {
         val pos = ((v - map.originV) / map.spacingV).coerceIn(0.0, (map.pointsV - 1).toDouble())
         val r0 = pos.toInt(); val r1 = minOf(r0 + 1, map.pointsV - 1); val t = (pos - r0).toFloat()
         return FloatArray(map.pointsH) { c ->
@@ -509,7 +510,7 @@ internal object DngDeveloper {
     }
 
     /** Horizontal interpolation position of a gain map for every output column. */
-    private class Columns(map: GainMap, h: DoubleArray) {
+    internal class Columns(map: GainMap, h: DoubleArray) {
         val c0 = IntArray(h.size); val c1 = IntArray(h.size); val t = FloatArray(h.size)
 
         init {
@@ -553,26 +554,33 @@ internal object DngDeveloper {
      */
     internal fun warp(src: IntArray, w: Int, h: Int, k: DoubleArray): IntArray {
         val out = IntArray(src.size)
-        val cx = k[6] * (w - 1); val cy = k[7] * (h - 1)
-        val m = maxOf(
-            kotlin.math.hypot(cx, cy), kotlin.math.hypot(w - 1 - cx, cy),
-            kotlin.math.hypot(cx, h - 1 - cy), kotlin.math.hypot(w - 1 - cx, h - 1 - cy)
-        )
-        val k0 = k[0].toFloat(); val k1 = k[1].toFloat(); val k2 = k[2].toFloat(); val k3 = k[3].toFloat()
-        val t0 = k[4].toFloat(); val t1 = k[5].toFloat()
-        val fcx = cx.toFloat(); val fcy = cy.toFloat(); val fm = m.toFloat(); val inv = 1f / fm
-        IntStream.range(0, h).parallel().forEach { y ->
-            val dy = (y - fcy) * inv
+        val warp = Warp(w, h, k)
+        IntStream.range(0, h).parallel().forEach { y -> warp.row(src, y, out, y * w) }
+        return out
+    }
+
+    /** Lens distortion mapping for one image size; [row] fills one output row from [src]. */
+    internal class Warp(private val w: Int, private val h: Int, k: DoubleArray) {
+        private val cx = (k[6] * (w - 1)).toFloat(); private val cy = (k[7] * (h - 1)).toFloat()
+        private val m = maxOf(
+            kotlin.math.hypot(cx.toDouble(), cy.toDouble()), kotlin.math.hypot(w - 1.0 - cx, cy.toDouble()),
+            kotlin.math.hypot(cx.toDouble(), h - 1.0 - cy), kotlin.math.hypot(w - 1.0 - cx, h - 1.0 - cy)
+        ).toFloat()
+        private val inv = 1f / m
+        private val k0 = k[0].toFloat(); private val k1 = k[1].toFloat(); private val k2 = k[2].toFloat(); private val k3 = k[3].toFloat()
+        private val t0 = k[4].toFloat(); private val t1 = k[5].toFloat()
+
+        fun row(src: IntArray, y: Int, out: IntArray, at: Int) {
+            val dy = (y - cy) * inv
             for (x in 0 until w) {
-                val dx = (x - fcx) * inv
+                val dx = (x - cx) * inv
                 val r2 = dx * dx + dy * dy
                 val f = k0 + r2 * (k1 + r2 * (k2 + r2 * k3))
-                val sx = fcx + fm * (dx * f + t0 * 2 * dx * dy + t1 * (r2 + 2 * dx * dx))
-                val sy = fcy + fm * (dy * f + t1 * 2 * dx * dy + t0 * (r2 + 2 * dy * dy))
-                out[y * w + x] = bilinear(src, w, h, sx, sy)
+                val sx = cx + m * (dx * f + t0 * 2 * dx * dy + t1 * (r2 + 2 * dx * dx))
+                val sy = cy + m * (dy * f + t1 * 2 * dx * dy + t0 * (r2 + 2 * dy * dy))
+                out[at + x] = bilinear(src, w, h, sx, sy)
             }
         }
-        return out
     }
 
     private fun bilinear(src: IntArray, w: Int, h: Int, x: Float, y: Float): Int {
