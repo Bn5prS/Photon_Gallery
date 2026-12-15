@@ -393,7 +393,8 @@ object FaceScanHelper {
         )
     }
 
-    suspend fun scanSingleMedia(
+    /** [decoded]: the photo already decoded with [decodeForScan] (parallel scanning decodes ahead). */
+    internal suspend fun scanSingleMedia(
         context: Context,
         mediaId: Long,
         filePath: String,
@@ -403,7 +404,8 @@ object FaceScanHelper {
         clusteringManager: FaceClusteringManager,
         detector: YuNetFaceDetector? = null,
         isVideo: Boolean = false,
-        durationMs: Long? = null
+        durationMs: Long? = null,
+        decoded: SampledDecodeOutcome? = null
     ): Int = withContext(Dispatchers.IO) {
         if (!FaceRecognitionEngine.isSupported() || !engine.isModelDownloaded()) {
             return@withContext 0
@@ -441,10 +443,14 @@ object FaceScanHelper {
                 faceCropDir = faceCropDir,
                 engine = engine,
                 clusteringManager = clusteringManager,
-                activeDetector = activeDetector
+                activeDetector = activeDetector,
+                decoded = decoded
             )
         }
     }
+
+    internal fun decodeForScan(context: Context, filePath: String, uri: Uri): SampledDecodeOutcome =
+        decodeSampledBitmapWithOutcome(context, filePath, uri, MAX_THUMBNAIL_DIM)
 
     private suspend fun scanSingleImage(
         context: Context,
@@ -455,9 +461,10 @@ object FaceScanHelper {
         faceCropDir: File,
         engine: FaceRecognitionEngine,
         clusteringManager: FaceClusteringManager,
-        activeDetector: YuNetFaceDetector
+        activeDetector: YuNetFaceDetector,
+        decoded: SampledDecodeOutcome?
     ): Int {
-        val sampledBitmap = when (val decodeOutcome = decodeSampledBitmapWithOutcome(context, filePath, uri, MAX_THUMBNAIL_DIM)) {
+        val sampledBitmap = when (val decodeOutcome = decoded ?: decodeForScan(context, filePath, uri)) {
             is SampledDecodeOutcome.Success -> decodeOutcome.bitmap
             SampledDecodeOutcome.PermanentFailure -> {
                 markMediaScannedEmpty(faceDao, mediaId)

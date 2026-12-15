@@ -1114,6 +1114,8 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="ai_engine_faces_sub_videos">Group people across photos &amp; videos (≤15m)</string>
     <string name="ai_face_include_videos_title">Scan videos (≤15m)</string>
     <string name="ai_face_include_videos_sub">Include video frames alongside photos when grouping faces</string>
+    <string name="ai_parallel_scanning_title">Parallel scanning</string>
+    <string name="ai_parallel_scanning_sub">Scan 3 photos at once. Slows to one at a time when the phone gets hot and pauses when it gets too hot. Applies from the next scan.</string>
     <string name="ai_engine_visual_title">Visual search</string>
     <string name="ai_engine_visual_sub">Search scenes like \"beach sunset with friends\"</string>
     <string name="ai_btn_specs">Specifications</string>

@@ -26,6 +26,8 @@ import com.inferno.gallery.workers.utils.ScanQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -99,12 +101,19 @@ class FaceIndexWorker(
         var processedCount = 0
         var totalPhotos = 0
 
+        // Faces are grouped photo by photo, so detection stays one at a time; parallel scanning decodes
+        // the next photos ahead on other cores and rests by temperature.
+        val parallel = com.inferno.gallery.workers.utils.isParallelScanningEnabled(context)
+        val heat = if (parallel) com.inferno.gallery.workers.utils.ScanHeatLimiter(context) else null
+
         try {
             notification.update(0, 0)
             com.inferno.gallery.workers.utils.AiWorkerCoordinator.withInferenceLock {
             val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
                 context = context,
                 workerTag = "FaceIndex",
+                // Parallel scanning rests by temperature ([heat]) instead of after every batch.
+                batchSize = if (parallel) Int.MAX_VALUE else 25,
                 requireCharging = requireCharging
             )
             if (!pacer.checkCanContinue { isStopped }) {
@@ -173,10 +182,20 @@ class FaceIndexWorker(
                     })
                 }
 
-                for (media in mediaEntities) {
+                val ahead = HashMap<Long, kotlinx.coroutines.Deferred<FaceScanHelper.SampledDecodeOutcome>>()
+                coroutineScope {
+                for ((index, media) in mediaEntities.withIndex()) {
                     if (isStopped) {
                         stoppedBySystemOrUser = true
                         break
+                    }
+                    if (parallel) {
+                        for (next in mediaEntities.subList(index, minOf(index + com.inferno.gallery.workers.utils.PARALLEL_SCANS, mediaEntities.size))) {
+                            if (next.isVideo || next.id in ahead || RawImageHelper.isDng(next.mimeType, next.name, next.filePath)) continue
+                            ahead[next.id] = async(Dispatchers.IO) {
+                                FaceScanHelper.decodeForScan(context, next.filePath, Uri.parse(next.uriString))
+                            }
+                        }
                     }
                     if (!aiConfig.isBucketEligible(
                             com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
@@ -197,7 +216,8 @@ class FaceIndexWorker(
                     }
 
                     val uri = Uri.parse(media.uriString)
-                    val savedFaceCount = FaceScanHelper.scanSingleMedia(
+                    val decoded = ahead.remove(media.id)?.await()
+                    val scan: suspend () -> Int = { FaceScanHelper.scanSingleMedia(
                         context = context,
                         mediaId = media.id,
                         filePath = media.filePath,
@@ -207,8 +227,15 @@ class FaceIndexWorker(
                         clusteringManager = clusteringManager,
                         detector = detector,
                         isVideo = media.isVideo,
-                        durationMs = media.durationMs
-                    )
+                        durationMs = media.durationMs,
+                        decoded = decoded
+                    ) }
+                    // Stopped while paused for heat: leave the photo for the next scan.
+                    val savedFaceCount = if (heat == null) scan() else heat.pace({ isStopped }) { scan() } ?: run {
+                        (decoded as? FaceScanHelper.SampledDecodeOutcome.Success)?.bitmap?.recycle()
+                        stoppedBySystemOrUser = true
+                        null
+                    } ?: break
                     if (savedFaceCount > 0) {
                         Log.i(TAG, "Indexed media ${media.id}: found $savedFaceCount faces")
                     }
@@ -238,6 +265,14 @@ class FaceIndexWorker(
                         stoppedBySystemOrUser = true
                         break
                     }
+                }
+                // Decoded ahead but not scanned (stopped): free them.
+                for (pending in ahead.values) {
+                    pending.cancel()
+                    if (pending.isCompleted && !pending.isCancelled) {
+                        (pending.getCompleted() as? FaceScanHelper.SampledDecodeOutcome.Success)?.bitmap?.recycle()
+                    }
+                }
                 }
 
                 if (stoppedBySystemOrUser) break
