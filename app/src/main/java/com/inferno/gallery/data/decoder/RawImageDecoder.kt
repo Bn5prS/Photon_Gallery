@@ -43,7 +43,7 @@ internal data class RawOrientationMetadata(
 
 /**
  * Helper and Coil 3 Fetcher for high-performance camera RAW image decoding:
- * - DNG: embedded JPEG preview first, then a size-capped BitmapFactory decode (see [RawImageHelper.decodeDngBitmap])
+ * - DNG: embedded JPEG preview first, then [DngDeveloper], then a size-capped BitmapFactory decode (see [RawImageHelper.decodeDngBitmap])
  * - Native Android ImageDecoder for other RAW (Android 12+, minSdk 31) with explicit EXIF/MediaStore
  *   orientation correction (Android's SkRawCodec frequently leaves SubIFD RAW buffers unrotated)
  * - ExifInterface TIFF/IFD embedded preview JPEG extraction for proprietary
@@ -399,8 +399,8 @@ object RawImageHelper {
     }
 
     /**
-     * Decodes a DNG without developing sensor data whenever it has a usable embedded preview.
-     * Previews too small to stand in for the photo are only used if the size-capped decode fails.
+     * Decodes a DNG from its embedded preview when that is detailed enough, else develops the sensor
+     * data with [DngDeveloper]. The platform decoder is only the fallback for DNGs the developer skips.
      */
     fun decodeDngBitmap(context: Context, uri: Uri, targetDim: Int?): Bitmap? {
         val orientation = readRawOrientationMetadata(context, uri)
@@ -415,11 +415,21 @@ object RawImageHelper {
                     ?.let { decodeSampledBitmapFromByteArray(it, targetDim, orientation) }
             }
         }
+        val decodeDeveloped = {
+            withChannel(context, uri) { DngDeveloper.develop(it.map(FileChannel.MapMode.READ_ONLY, 0, it.size()), targetDim) }
+                ?.let { Bitmap.createBitmap(it.pixels, it.width, it.height, Bitmap.Config.ARGB_8888) }
+                ?.let {
+                    if (shouldApplyExifOrientation(it.width, it.height, orientation)) {
+                        rotateBitmapIfNeeded(it, orientation.exifOrientation)
+                    } else it
+                }
+        }
         val decodeCapped = { decodeStreamFallback(context, uri, targetDim, orientation, developDim(targetDim)) }
         return if (DngPreviewReader.isDetailedEnough(preview, targetDim)) {
-            firstSuccessful(decodePreview, decodeCapped)
+            firstSuccessful(decodePreview, decodeDeveloped, decodeCapped)
         } else {
             firstSuccessful(
+                decodeDeveloped,
                 decodeCapped,
                 decodePreview,
                 { decodeExifEmbeddedPreview(context, uri, targetDim, orientation) }
