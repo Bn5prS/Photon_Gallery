@@ -3684,9 +3684,15 @@ fun DetailScreen(
                         members = activeStackMembers,
                         activeMediaId = currentIdLong,
                         onSelectMember = { member ->
-                            val targetPage = galleryItems.indexOfFirst { it.id == member.id }
-                            if (targetPage >= 0 && targetPage != pagerState.currentPage) {
-                                coroutineScope.launch {
+                            coroutineScope.launch {
+                                var pages = galleryItems
+                                if (pages.none { it.id == member.id }) {
+                                    viewModel.showStackMembersInViewer(currentItem.id, activeStackMembers)
+                                    pages = viewModel.detailMedia.value
+                                }
+                                val targetPage = pages.indexOfFirst { it.id == member.id }
+                                if (targetPage >= 0 && targetPage != pagerState.currentPage) {
+                                    androidx.compose.runtime.snapshotFlow { pagerState.pageCount }.first { it == pages.size }
                                     pagerState.animateScrollToPage(targetPage)
                                 }
                             }

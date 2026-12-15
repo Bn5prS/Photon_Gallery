@@ -1759,6 +1759,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         return true
     }
 
+    /** Adds stack members the opened album leaves out (e.g. the JPEG of a RAW photo) next to [anchorId] in the viewer. */
+    fun showStackMembersInViewer(anchorId: String, members: List<GalleryItem>) {
+        _detailMedia.value = com.inferno.gallery.data.insertMissingAfter(_detailMedia.value, members, anchorId) { it.id }
+        // The list no longer matches its query, so reload it the next time a photo is opened.
+        currentDetailQueryKey = null
+    }
+
     fun setInitialDetailItem(item: GalleryItem, bucketName: String? = null) {
         _initialDetailItem.value = item
 
