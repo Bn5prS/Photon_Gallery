@@ -253,7 +253,16 @@ class OcrIndexWorker(
                 com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrMedia(db, aiConfig, galleryExcluded)
             }
 
-            val loadChannel  = Channel<LoadedImage>(LOAD_CHANNEL_CAPACITY)
+            val parallel = com.inferno.gallery.workers.utils.isParallelScanningEnabled(applicationContext)
+            val scanEngines = if (parallel) {
+                List(com.inferno.gallery.workers.utils.PARALLEL_SCANS) { OcrEngine.createForScan(applicationContext) }
+            } else {
+                listOf(ocrEngine)
+            }
+            val heat = if (parallel) com.inferno.gallery.workers.utils.ScanHeatLimiter(applicationContext) else null
+            Log.d(TAG, "OCR scanning ${scanEngines.size} photo(s) at once.")
+
+            val loadChannel  = Channel<LoadedImage>(LOAD_CHANNEL_CAPACITY + scanEngines.size - 1)
             val embedChannel = Channel<EmbeddedImage>(EMBED_CHANNEL_CAPACITY)
 
             val requireCharging = inputData.getBoolean(
@@ -267,7 +276,8 @@ class OcrIndexWorker(
             val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
                 context = applicationContext,
                 workerTag = "OCR",
-                batchSize = 25,
+                // Parallel scanning rests by temperature ([heat]) instead of after every batch.
+                batchSize = if (parallel) Int.MAX_VALUE else 25,
                 cooldownMs = 2500L,
                 interItemYieldMs = 40L,
                 requireCharging = requireCharging
@@ -315,11 +325,13 @@ class OcrIndexWorker(
                     loadChannel.close()
                 }
 
-                launch(Dispatchers.Default.limitedParallelism(1)) {
+                launch(Dispatchers.Default.limitedParallelism(scanEngines.size)) {
+                  try {
+                  coroutineScope { for (engine in scanEngines) launch {
                     try {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     } catch (_: Throwable) {}
-                    val engineLoaded = ocrEngine.loadModels()
+                    val engineLoaded = engine.loadModels()
                     if (!engineLoaded) {
                         Log.w(TAG, "PP-OCRv5 models failed to load; skipping batch without marking indexed.")
                     }
@@ -333,15 +345,19 @@ class OcrIndexWorker(
                             delay(50L)
                         }
                         try {
-                            val ocrResult = if (engineLoaded) {
-                                ocrEngine.recognize(
+                            val recognize = {
+                                engine.recognize(
                                     bitmap = loaded.bitmap,
                                     rotationDegrees = loaded.rotationDegrees,
                                     detLimitSideLen = com.inferno.gallery.data.ai.OcrModelRegistry.DET_INDEX_LIMIT_SIDE_LEN,
                                     recMaxWidth = com.inferno.gallery.data.ai.OcrModelRegistry.VIEWER_REC_MAX_WIDTH
                                 )
-                            } else {
-                                null
+                            }
+                            val ocrResult = when {
+                                !engineLoaded -> null
+                                heat == null -> recognize()
+                                // Stopped while paused for heat: leave the photo for the next scan.
+                                else -> heat.pace({ isStopped }) { recognize() } ?: continue
                             }
 
                             embedChannel.send(EmbeddedImage(loaded.entity, ocrResult))
@@ -357,7 +373,11 @@ class OcrIndexWorker(
                             thermalYielded.set(true)
                         }
                     }
+                  } }
+                  } finally {
                     embedChannel.close()
+                    if (parallel) scanEngines.forEach { runCatching { it.unloadModels() } }
+                  }
                 }
 
                 launch(Dispatchers.IO) {

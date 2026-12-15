@@ -47,7 +47,7 @@ data class OcrResult(
  * 3. Batched SVTR/CTC recognition (`ppocrv5_mobile_rec.onnx`, height 48, BGR `[-1, 1]`)
  * 4. Reading-order text reconstruction + word-level bounding boxes for viewer highlighting
  */
-class OcrEngine private constructor(private val context: Context) {
+class OcrEngine private constructor(private val context: Context, private val threads: Int? = null) {
 
     companion object {
         private const val TAG = "OcrEngine"
@@ -62,6 +62,9 @@ class OcrEngine private constructor(private val context: Context) {
         fun isSupported(): Boolean {
             return Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }
         }
+
+        /** A separate single-core engine for scanning photos in parallel. The caller must call [unloadModels]. */
+        fun createForScan(context: Context) = OcrEngine(context.applicationContext, threads = 1)
 
         fun getInstance(context: Context): OcrEngine {
             return INSTANCE ?: synchronized(this) {
@@ -124,7 +127,7 @@ class OcrEngine private constructor(private val context: Context) {
 
             val environment = env ?: OrtEnvironment.getEnvironment().also { env = it }
             // Cap to 2 intra-op threads to prevent multi-core thermal runaway (>40°C) during background OCR
-            val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
+            val numThreads = threads ?: Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
             OrtSession.SessionOptions().use { options ->
                 options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)

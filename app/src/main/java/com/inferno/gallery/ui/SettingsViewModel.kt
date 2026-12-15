@@ -1128,6 +1128,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         initialValue = true
     )
 
+    val parallelScanningEnabled: StateFlow<Boolean> = repository.parallelScanningEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    /** Takes effect when the next scan starts. */
+    fun setParallelScanningEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.updateParallelScanningEnabled(enabled) }
+    }
+
     val faceScanVideosEnabled: StateFlow<Boolean> = repository.faceScanVideosEnabledFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),

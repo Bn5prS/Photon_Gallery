@@ -269,7 +269,12 @@ class SmartSearchIndexWorker(
             val embedChannel = Channel<EmbeddedImage>(EMBED_CHANNEL_CAPACITY)
 
             // Limited parallelism dispatcher for AI execution (isolated CPU thread context)
-            val aiDispatcher = Dispatchers.Default.limitedParallelism(1)
+            val parallel = com.inferno.gallery.workers.utils.isParallelScanningEnabled(applicationContext)
+            val scans = if (parallel) com.inferno.gallery.workers.utils.PARALLEL_SCANS else 1
+            val heat = if (parallel) com.inferno.gallery.workers.utils.ScanHeatLimiter(applicationContext) else null
+            searchEngine.parallelScan = parallel
+            Log.d(TAG, "Smart Search scanning $scans photo(s) at once.")
+            val aiDispatcher = Dispatchers.Default.limitedParallelism(scans)
 
             val requireCharging = inputData.getBoolean(
                 com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING,
@@ -282,6 +287,8 @@ class SmartSearchIndexWorker(
             val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
                 context = applicationContext,
                 workerTag = "SmartSearch",
+                // Parallel scanning rests by temperature ([heat]) instead of after every batch.
+                batchSize = if (parallel) Int.MAX_VALUE else 25,
                 requireCharging = requireCharging
             )
             if (!pacer.checkCanContinue { isStopped }) {
@@ -355,13 +362,19 @@ class SmartSearchIndexWorker(
                 // 2. Inference Stage (Isolated CPU/GPU thread)
                 launch(aiDispatcher) {
                     try {
+                      coroutineScope { repeat(scans) { launch {
                         for (loaded in loadChannel) {
                             if (isStopped || thermalYielded.get()) {
                                 loaded.bitmap.recycle()
                                 break
                             }
                             try {
-                                val embedding = searchEngine.encodeImage(loaded.bitmap)
+                                val embedding = if (heat == null) {
+                                    searchEngine.encodeImage(loaded.bitmap)
+                                } else {
+                                    // Stopped while paused for heat: leave the photo for the next scan.
+                                    heat.pace({ isStopped }) { searchEngine.encodeImage(loaded.bitmap) } ?: continue
+                                }
                                 embedChannel.send(
                                     EmbeddedImage(
                                         mediaId = loaded.mediaId,
@@ -385,6 +398,7 @@ class SmartSearchIndexWorker(
                                 break
                             }
                         }
+                      } } }
                     } finally {
                         while (true) {
                             val remaining = loadChannel.tryReceive().getOrNull() ?: break
