@@ -17,9 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -71,6 +74,14 @@ fun MotionPhotoPlayerOverlay(
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                val motionTrack = findMotionTrack(tracks) ?: return
+                if (motionTrack.isSelected) return
+                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(motionTrack.mediaTrackGroup, 0))
+                    .build()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && !isLooping) {
                     onPlaybackEnded()
@@ -115,3 +126,13 @@ fun MotionPhotoPlayerOverlay(
         }
     }
 }
+
+/**
+ * Pixel motion photos carry a second, larger video track holding a single still frame, which
+ * ExoPlayer prefers for its resolution. The moving clip is the one with the highest frame rate.
+ */
+@OptIn(UnstableApi::class)
+internal fun findMotionTrack(tracks: Tracks): Tracks.Group? =
+    tracks.groups
+        .filter { it.type == C.TRACK_TYPE_VIDEO && it.isTrackSupported(0) }
+        .maxByOrNull { it.getTrackFormat(0).frameRate }

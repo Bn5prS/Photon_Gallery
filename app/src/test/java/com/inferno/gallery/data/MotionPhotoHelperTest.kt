@@ -188,4 +188,23 @@ class MotionPhotoHelperTest {
         assertTrue(extracted!!.exists())
         assertEquals(videoLength, extracted.length())
     }
+
+    @Test
+    fun extractsVideoWhenPhotoIdIsAContentUri() = runBlocking {
+        val imageFile = tempFolder.newFile("Opened_From_Another_App.jpg")
+        imageFile.writeBytes(ByteArray(200_000))
+        val item = createTestItem(imageFile).copy(id = "content://media/external/images/media/42")
+        val info = MotionPhotoInfo(
+            isMotionPhoto = true,
+            videoOffset = 150_000L,
+            videoLength = 50_000L,
+            sourceFile = imageFile
+        )
+
+        val extracted = MotionPhotoHelper.getOrExtractMotionVideo(
+            FakeContext(tempFolder.newFolder("cache")), item, info
+        )
+
+        assertEquals(50_000L, extracted?.length())
+    }
 }
