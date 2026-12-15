@@ -214,6 +214,8 @@ class GalleryApplication : Application(), SingletonImageLoader.Factory, androidx
                 // Support camera RAW formats (DNG, CR2, CR3, NEF, ARW, ORF, RAF, RW2)
                 add(com.inferno.gallery.data.decoder.RawImageFetcher.Factory(context))
                 add(com.inferno.gallery.data.decoder.RawImageFetcher.AndroidUriFactory(context))
+                // Decode DNGs from their embedded preview, ahead of Coil's default bitmap decoders
+                add(com.inferno.gallery.data.decoder.DngDecoder.Factory(context))
                 // Support video frames
                 add(VideoFrameDecoder.Factory())
                 // Support SVGs

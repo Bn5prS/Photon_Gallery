@@ -18,6 +18,7 @@ import com.inferno.gallery.R
 import com.inferno.gallery.data.ai.OcrEngine
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.decoder.RawImageHelper
 import android.graphics.BitmapFactory
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
@@ -313,6 +314,11 @@ class OcrIndexWorker(
                     } catch (_: Throwable) {}
                     for (entity in unindexed) {
                         if (isStopped || thermalYielded.get()) break
+                        if (RawImageHelper.isDng(entity.mimeType, entity.name, entity.filePath)) {
+                            // Text is unreadable in a small preview, so RAW files are skipped, not retried.
+                            db.mediaDao().updateOcrIndexStatus(entity.id, true)
+                            continue
+                        }
                         try {
                             val bitmap = decodeOcrBitmap(applicationContext, entity.filePath, entity.uriString)
                             if (bitmap != null) {
