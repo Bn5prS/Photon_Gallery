@@ -492,6 +492,30 @@ object DatabaseProvider {
                 }
             }
 
+            val MIGRATION_31_32 = object : androidx.room.migration.Migration(31, 32) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS media_embeddings_gemma2 (
+                            mediaId INTEGER NOT NULL PRIMARY KEY,
+                            embedding BLOB NOT NULL,
+                            dateModified INTEGER NOT NULL,
+                            size INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TRIGGER IF NOT EXISTS core_media_gemma2_embeddings_delete
+                        AFTER DELETE ON core_media
+                        BEGIN
+                            DELETE FROM media_embeddings_gemma2 WHERE mediaId = old.id;
+                        END;
+                        """.trimIndent()
+                    )
+                }
+            }
+
             val appContext = context.applicationContext
             val instance = Room.databaseBuilder(
                 appContext,
@@ -506,7 +530,7 @@ object DatabaseProvider {
                 MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_22_24,
                 MIGRATION_24_25, MIGRATION_23_25, MIGRATION_22_25, MIGRATION_25_26,
                 MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
-                MIGRATION_30_31
+                MIGRATION_30_31, MIGRATION_31_32
             )
             .fallbackToDestructiveMigrationOnDowngrade(true)
             .fallbackToDestructiveMigration(true)

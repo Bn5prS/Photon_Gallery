@@ -244,45 +244,22 @@ fun PhotonStudioTheme(
 ) {
     val currentScheme = androidx.compose.material3.MaterialTheme.colorScheme
     val studioScheme = remember(currentScheme) {
-        // Ensure primary accents are dark-theme friendly (high luminance on dark surfaces)
         val isCurrentlyLight = currentScheme.background.luminance() > 0.5f
-        val studioPrimary = if (isCurrentlyLight) {
-            currentScheme.inversePrimary
+        val darkBase = if (isCurrentlyLight) {
+            dynamicColorScheme(
+                seedColor = currentScheme.primary,
+                isDark = true,
+                isAmoled = true,
+                style = PaletteStyle.TonalSpot
+            )
         } else {
-            currentScheme.primary
+            currentScheme
         }
-        val studioPrimaryContainer = if (isCurrentlyLight) {
-            Color(0xFF3B2D4A)
-        } else {
-            currentScheme.primaryContainer
-        }
-        val studioOnPrimaryContainer = if (isCurrentlyLight) {
-            Color(0xFFF2DAFF)
-        } else {
-            currentScheme.onPrimaryContainer
-        }
-        currentScheme.copy(
-            primary = studioPrimary,
-            onPrimary = Color(0xFF062E6F),
-            primaryContainer = studioPrimaryContainer,
-            onPrimaryContainer = studioOnPrimaryContainer,
-            secondaryContainer = Color(0xFF1F3352),
-            onSecondaryContainer = Color(0xFFD3E3FD),
-            background = Color(0xFF0B0C0E),
-            onBackground = Color(0xFFEEF1F7),
-            surface = Color(0xFF0B0C0E),
-            onSurface = Color(0xFFEEF1F7),
-            surfaceVariant = Color(0xFF1E2128),
-            onSurfaceVariant = Color(0xFF9AA0AE),
-            surfaceDim = Color(0xFF0B0C0E),
-            surfaceBright = Color(0xFF2D313B),
-            surfaceContainerLowest = Color(0xFF0B0C0E),
-            surfaceContainerLow = Color(0xFF14161B),
-            surfaceContainer = Color(0xFF191C22),
-            surfaceContainerHigh = Color(0xFF1E2128),
-            surfaceContainerHighest = Color(0xFF272B34),
-            outline = Color(0xFF838996),
-            outlineVariant = Color(0xFF343844),
+        darkBase.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceContainerLowest = Color.Black
         )
     }
 

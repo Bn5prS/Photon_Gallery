@@ -47,6 +47,7 @@ class FaceDaoChunkingTest {
         override suspend fun updatePerson(person: PersonEntity) {}
         override suspend fun deletePerson(id: Long) {}
         override suspend fun getPersonById(id: Long): PersonEntity? = null
+        override suspend fun getTopNamedPersonForMediaIds(mediaIds: List<Long>): String? = null
         override fun observePromotedPersons(): Flow<List<PersonEntity>> = emptyFlow()
         override fun observeAllVisiblePersons(): Flow<List<PersonEntity>> = emptyFlow()
         override suspend fun getAllPersonsWithCentroids(): List<PersonEntity> = emptyList()

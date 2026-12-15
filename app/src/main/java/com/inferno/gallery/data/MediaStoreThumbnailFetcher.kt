@@ -296,12 +296,27 @@ class MediaStoreThumbnailFetcher(
 
             val inSampleSize = computeInSampleSize(outWidth, outHeight, targetDim)
 
-            val decodeOpts = BitmapFactory.Options().apply {
+            val hardwareBitmap = try {
+                val decodeOpts = BitmapFactory.Options().apply {
+                    this.inSampleSize = inSampleSize
+                    inPreferredConfig = Bitmap.Config.HARDWARE
+                }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+            if (hardwareBitmap != null) return hardwareBitmap
+
+            val softwareOpts = BitmapFactory.Options().apply {
                 this.inSampleSize = inSampleSize
-                inPreferredConfig = Bitmap.Config.HARDWARE
+                inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
+                BitmapFactory.decodeStream(stream, null, softwareOpts)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

@@ -530,11 +530,17 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val aiSchedule = settingsRepo.aiIndexingScheduleFlow.first()
 
         val autoIndexSmartEnabled = settingsRepo.smartSearchAutoIndexFlow.first()
-        val smartSearchEngine = SmartSearchEngine.getInstance(appContext)
+        val activeBackend = settingsRepo.smartSearchBackendFlow.first()
+        val smartReady = when (activeBackend) {
+            SmartSearchBackend.EMBEDDING_GEMMA2 ->
+                com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(appContext).isModelDownloaded() &&
+                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedGemma2Count(database, aiConfig, galleryExcluded) > 0
+            SmartSearchBackend.MOBILECLIP2 ->
+                SmartSearchEngine.getInstance(appContext).isModelDownloaded() &&
+                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(database, aiConfig, galleryExcluded) > 0
+        }
         // Count unindexed items only when this feature would actually use the count
-        if (autoIndexSmartEnabled && newPhotosCount > 0 && smartSearchEngine.isModelDownloaded() &&
-            com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(database, aiConfig, galleryExcluded) > 0
-        ) {
+        if (autoIndexSmartEnabled && newPhotosCount > 0 && smartReady) {
             val indexRequest = com.inferno.gallery.workers.utils.AiWorkerCoordinator
                 .buildBackgroundAiWorkRequest<SmartSearchIndexWorker>(aiSchedule)
             WorkManager.getInstance(appContext).enqueueUniqueWork(

@@ -39,6 +39,18 @@ interface FaceDao {
     suspend fun getPersonById(id: Long): PersonEntity?
 
     @Query("""
+        SELECT p.name FROM faces f
+        INNER JOIN persons p ON f.personId = p.id
+        WHERE f.mediaId IN (:mediaIds)
+          AND p.name IS NOT NULL AND p.name != ''
+          AND p.isHidden = 0
+        GROUP BY p.id
+        ORDER BY COUNT(DISTINCT f.mediaId) DESC
+        LIMIT 1
+    """)
+    suspend fun getTopNamedPersonForMediaIds(mediaIds: List<Long>): String?
+
+    @Query("""
         SELECT * FROM (
             SELECT p.id, p.name, p.coverCropPath, NULL AS centroid, p.isPromoted, p.isHidden, p.isFavorite, p.createdAt,
                    (SELECT COUNT(DISTINCT f.mediaId) FROM faces f 

@@ -35,7 +35,7 @@ room = "2.7.1"
 paging = "3.3.6"
 
 # ONNX Runtime
-onnxruntime = "1.22.0"   # 1.21.1+ needed: earlier builds ship 4KB-aligned .so (16KB page devices)
+onnxruntime = "1.32.0"   # 1.23+ required for GatherBlockQuantized(bits) in EmbeddingGemma-2 q4; 1.21.1+ for 16KB page alignment
 
 
 # Background Processing

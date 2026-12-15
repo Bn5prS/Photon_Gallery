@@ -1014,6 +1014,25 @@ private fun SearchResultsList(
     }
 
     val showMixedMatchBadges = categories.size > 2
+    val unifiedResults = remember(ftsResults, smartResults) {
+        val seen = HashSet<String>(ftsResults.size + smartResults.size)
+        val merged = ArrayList<GalleryItem>(ftsResults.size + smartResults.size)
+        val directTop = ftsResults.take(4)
+        val smartTop = smartResults.take(4)
+        for (item in directTop) {
+            if (seen.add(item.id)) merged.add(item)
+        }
+        for (item in smartTop) {
+            if (seen.add(item.id)) merged.add(item)
+        }
+        for (item in smartResults) {
+            if (seen.add(item.id)) merged.add(item)
+        }
+        for (item in ftsResults) {
+            if (seen.add(item.id)) merged.add(item)
+        }
+        merged
+    }
 
     val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
     val searchCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(4, screenWidthDp)
@@ -1147,17 +1166,24 @@ private fun SearchResultsList(
                     }
                 }
 
-                // Photos & Videos (Direct Matches or Composable Filter Results)
-                if (ftsResults.isNotEmpty()) {
-                    val showFullDirectGrid = smartResults.isEmpty() && matchingAlbums.isEmpty() && matchingPeople.isEmpty()
-                    if (!showFullDirectGrid) {
-                        item(span = { GridItemSpan(4) }) {
-                            PhotonSectionHeader(title = stringResource(R.string.nav_photos))
-                        }
+                // Unified Best Matches + More Results (normal 4-column grid)
+                if (unifiedResults.isNotEmpty()) {
+                    val bestMatchLimit = 8
+                    val bestMatches = unifiedResults.take(bestMatchLimit)
+                    val moreResults = if (unifiedResults.size > bestMatchLimit) {
+                        unifiedResults.drop(bestMatchLimit)
+                    } else {
+                        emptyList()
+                    }
+
+                    item(span = { GridItemSpan(searchCols) }) {
+                        PhotonSectionHeader(
+                            title = stringResource(R.string.search_section_best_matches)
+                        )
                     }
                     items(
-                        items = if (showFullDirectGrid) ftsResults else ftsResults.take(12),
-                        key = { "fts_grid_${it.id}" }
+                        items = bestMatches,
+                        key = { "best_grid_${it.id}" }
                     ) { item ->
                         val isSelected = selectedUris.contains(item.uri.toString())
                         val isFav = favoriteIds.contains(item.id)
@@ -1165,75 +1191,9 @@ private fun SearchResultsList(
                             item = item,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
-                            onClick = onFtsClick,
-                            onLongClick = onLongClickItem,
-                            isSelected = isSelected,
-                            favoriteIconVector = favoriteIconVector,
-                            isFavorite = isFav,
-                            showMatchBadge = showMixedMatchBadges || item.matchType in setOf("OCR", "SEMANTIC", "LOCATION"),
-                            useContainerTransform = true,
-                            onBoundsChanged = onCellBoundsChanged
-                        )
-                    }
-                    if (!showFullDirectGrid && ftsResults.size > 12) {
-                        item(span = { GridItemSpan(4) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        query.trim().takeIf { it.isNotBlank() }?.let { viewModel.addRecentSearch(it) }
-                                        viewModel.setBucket("search_text")
-                                        onAlbumClick("search_text")
-                                    },
-                                    shape = ShapeFull,
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.search_show_all_fts, ftsResults.size),
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Separator
-                if (ftsResults.isNotEmpty() && smartResults.isNotEmpty()) {
-                    item(span = { GridItemSpan(4) }) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                        )
-                    }
-                }
-
-                // Semantic Matches
-                if (smartResults.isNotEmpty()) {
-                    val inlineSemanticLimit = if (ftsResults.isEmpty() && matchingAlbums.isEmpty() && matchingPeople.isEmpty()) 24 else 12
-                    item(span = { GridItemSpan(4) }) {
-                        PhotonSectionHeader(title = stringResource(R.string.search_section_semantic))
-                    }
-                    items(
-                        items = smartResults.take(inlineSemanticLimit),
-                        key = { "smart_grid_${it.id}" }
-                    ) { item ->
-                        val isSelected = selectedUris.contains(item.uri.toString())
-                        val isFav = favoriteIds.contains(item.id)
-                        com.inferno.gallery.ui.components.OptimizedThumbnailCell(
-                            item = item,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            onClick = onSmartClick,
+                            onClick = { clicked ->
+                                if (clicked.matchType == "SEMANTIC") onSmartClick(clicked) else onFtsClick(clicked)
+                            },
                             onLongClick = onLongClickItem,
                             isSelected = isSelected,
                             favoriteIconVector = favoriteIconVector,
@@ -1243,34 +1203,34 @@ private fun SearchResultsList(
                             onBoundsChanged = onCellBoundsChanged
                         )
                     }
-                    if (smartResults.size > inlineSemanticLimit) {
-                        item(span = { GridItemSpan(4) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        query.trim().takeIf { it.isNotBlank() }?.let { viewModel.addRecentSearch(it) }
-                                        viewModel.setBucket("search_smart")
-                                        onAlbumClick("search_smart")
-                                    },
-                                    shape = ShapeFull,
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.search_show_all_semantic, smartResults.size),
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                                    )
-                                }
-                            }
+
+                    if (moreResults.isNotEmpty()) {
+                        item(span = { GridItemSpan(searchCols) }) {
+                            PhotonSectionHeader(
+                                title = stringResource(R.string.search_section_more_results)
+                            )
+                        }
+                        items(
+                            items = moreResults,
+                            key = { "more_grid_${it.id}" }
+                        ) { item ->
+                            val isSelected = selectedUris.contains(item.uri.toString())
+                            val isFav = favoriteIds.contains(item.id)
+                            com.inferno.gallery.ui.components.OptimizedThumbnailCell(
+                                item = item,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                onClick = { clicked ->
+                                    if (clicked.matchType == "SEMANTIC") onSmartClick(clicked) else onFtsClick(clicked)
+                                },
+                                onLongClick = onLongClickItem,
+                                isSelected = isSelected,
+                                favoriteIconVector = favoriteIconVector,
+                                isFavorite = isFav,
+                                showMatchBadge = showMixedMatchBadges || item.matchType in setOf("OCR", "SEMANTIC", "LOCATION"),
+                                useContainerTransform = true,
+                                onBoundsChanged = onCellBoundsChanged
+                            )
                         }
                     }
                 }

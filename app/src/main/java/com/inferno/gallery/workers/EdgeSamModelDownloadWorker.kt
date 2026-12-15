@@ -94,8 +94,7 @@ class EdgeSamModelDownloadWorker(
         }
 
         val targets = listOf(
-            DownloadTarget(EdgeSamModelRegistry.ENCODER_MODEL_URL, EdgeSamModelRegistry.ENCODER_MODEL_NAME),
-            DownloadTarget(EdgeSamModelRegistry.DECODER_MODEL_URL, EdgeSamModelRegistry.DECODER_MODEL_NAME)
+            DownloadTarget(EdgeSamModelRegistry.RMBG_MODEL_URL, EdgeSamModelRegistry.RMBG_MODEL_NAME)
         )
 
         val client = OkHttpClient.Builder()

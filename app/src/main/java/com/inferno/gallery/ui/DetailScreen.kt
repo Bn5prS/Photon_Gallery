@@ -744,6 +744,28 @@ fun DetailScreen(
         cutoutOwnerMediaId = null
     }
 
+    // Pre-compute RMBG-1.4 matte quietly after settling on a photo so tap-and-hold cutout is near-instant
+    androidx.compose.runtime.LaunchedEffect(currentItem?.id, viewerSubjectCutoutEnabled) {
+        val targetItem = currentItem ?: return@LaunchedEffect
+        if (!viewerSubjectCutoutEnabled || targetItem.isVideo || !targetItem.localExists) return@LaunchedEffect
+        val edgeSam = com.inferno.gallery.data.ai.EdgeSamEngine.getInstance(context)
+        if (!edgeSam.isModelDownloaded() || edgeSam.hasCachedMatte(targetItem.id)) return@LaunchedEffect
+        kotlinx.coroutines.delay(280L)
+        val decoded = withContext(Dispatchers.IO) {
+            com.inferno.gallery.data.ai.FaceScanHelper.decodeSampledBitmap(
+                context = context,
+                filePath = "",
+                uri = resolvedCurrentUri ?: targetItem.uri,
+                maxDimension = 1600
+            )
+        } ?: return@LaunchedEffect
+        try {
+            edgeSam.precomputeMatte(decoded, targetItem.id)
+        } finally {
+            if (!decoded.isRecycled) decoded.recycle()
+        }
+    }
+
     val runViewerTextRecognition: () -> Unit = {
         val targetItem = currentItem
         val targetUri = resolvedCurrentUri ?: targetItem?.uri

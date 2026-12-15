@@ -102,6 +102,30 @@ interface EmbeddingDao {
 
     @Query(
         """
+        SELECT cm.id
+        FROM core_media cm
+        LEFT JOIN media_embeddings me ON cm.id = me.mediaId
+        LEFT JOIN media_embedding_status ms ON cm.id = ms.mediaId
+        WHERE cm.bucketName != 'Trash'
+          AND cm.uriString NOT IN (SELECT originalUri FROM vault_media)
+          AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
+          AND (me.mediaId IS NULL OR me.dateModified != cm.dateModified OR me.size != cm.size)
+          AND (
+              ms.mediaId IS NULL
+              OR NOT (
+                  ms.status = :failedPermanent
+                  AND ms.dateModified = cm.dateModified
+                  AND ms.size = cm.size
+              )
+          )
+        """
+    )
+    suspend fun getUnindexedPhotoAndVideoIds(
+        failedPermanent: String = MediaEmbeddingEntity.STATUS_FAILED_PERMANENT
+    ): List<Long>
+
+    @Query(
+        """
         SELECT COUNT(cm.id)
         FROM core_media cm
         LEFT JOIN media_embeddings me ON cm.id = me.mediaId
@@ -180,4 +204,69 @@ interface EmbeddingStatusDao {
 
     @Query("DELETE FROM media_embedding_status")
     suspend fun clearAllStatuses()
+}
+
+@Entity(tableName = "media_embeddings_gemma2")
+data class Gemma2EmbeddingEntity(
+    @PrimaryKey val mediaId: Long,
+    val embedding: FloatArray,
+    val dateModified: Long,
+    val size: Long
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+        other as Gemma2EmbeddingEntity
+        return mediaId == other.mediaId &&
+            embedding.contentEquals(other.embedding) &&
+            dateModified == other.dateModified &&
+            size == other.size
+    }
+
+    override fun hashCode(): Int {
+        var result = mediaId.hashCode()
+        result = 31 * result + embedding.contentHashCode()
+        result = 31 * result + dateModified.hashCode()
+        result = 31 * result + size.hashCode()
+        return result
+    }
+}
+
+@Dao
+interface Gemma2EmbeddingDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEmbedding(embedding: Gemma2EmbeddingEntity)
+
+    @Query("SELECT * FROM media_embeddings_gemma2")
+    suspend fun getAllEmbeddings(): List<Gemma2EmbeddingEntity>
+
+    @Query(
+        """
+        SELECT cm.id
+        FROM core_media cm
+        LEFT JOIN media_embeddings_gemma2 me ON cm.id = me.mediaId
+        LEFT JOIN media_embedding_status ms ON cm.id = ms.mediaId
+        WHERE cm.bucketName != 'Trash'
+          AND cm.uriString NOT IN (SELECT originalUri FROM vault_media)
+          AND cm.filePath NOT IN (SELECT originalPath FROM vault_media)
+          AND (me.mediaId IS NULL OR me.dateModified != cm.dateModified OR me.size != cm.size)
+          AND (
+              ms.mediaId IS NULL
+              OR NOT (
+                  ms.status = :failedPermanent
+                  AND ms.dateModified = cm.dateModified
+                  AND ms.size = cm.size
+              )
+          )
+        """
+    )
+    suspend fun getUnindexedPhotoAndVideoIds(
+        failedPermanent: String = MediaEmbeddingEntity.STATUS_FAILED_PERMANENT
+    ): List<Long>
+
+    @Query("SELECT COUNT(*) FROM media_embeddings_gemma2")
+    fun observeIndexedCount(): kotlinx.coroutines.flow.Flow<Int>
+
+    @Query("DELETE FROM media_embeddings_gemma2")
+    suspend fun deleteAll()
 }

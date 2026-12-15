@@ -227,6 +227,11 @@ fun NativePhotonGrid(
     }
 
     val currentOnGridCountChange by rememberUpdatedState(onGridCountChange)
+    val surfaceContainerHighestArgb = colorScheme.surfaceContainerHighest.toArgb()
+    val outlineVariantArgb = colorScheme.outlineVariant.copy(alpha = 0.35f).toArgb()
+    val currentSurfaceContainerHighest by rememberUpdatedState(surfaceContainerHighestArgb)
+    val currentOutlineVariant by rememberUpdatedState(outlineVariantArgb)
+    val currentShowDatePill by rememberUpdatedState(showFastScrollerDateBubble)
     val currentSelectedUris by rememberUpdatedState(selectedUris)
     val currentOnMediaClick by rememberUpdatedState(onMediaClick)
     val currentOnToggleSelection by rememberUpdatedState(onToggleSelection)
@@ -260,8 +265,8 @@ fun NativePhotonGrid(
 
     val recycledViewPool = remember {
         RecyclerView.RecycledViewPool().apply {
-            setMaxRecycledViews(VIEW_TYPE_MEDIA, 40)
-            setMaxRecycledViews(VIEW_TYPE_HEADER, 10)
+            setMaxRecycledViews(VIEW_TYPE_MEDIA, 72)
+            setMaxRecycledViews(VIEW_TYPE_HEADER, 16)
         }
     }
 
@@ -405,13 +410,26 @@ fun NativePhotonGrid(
                             currentOnScrolledAwayFromTop?.invoke(scrolled)
                         }
                     }
+                    val todayLabel = ctx.getString(com.inferno.gallery.R.string.today)
+                    val yesterdayLabel = ctx.getString(com.inferno.gallery.R.string.yesterday)
                     fun updateDatePill(rv: RecyclerView, visible: Boolean) {
-                        val callback = currentOnScrollDateStateChanged ?: return
-                        if (!visible) {
+                        val callback = currentOnScrollDateStateChanged
+                        val pillView = scroller.findViewWithTag<TextView>("native_date_pill")
+                        if (!visible || !currentShowDatePill) {
                             if (lastEmittedVisible) {
                                 lastEmittedVisible = false
                                 lastPillFirstPos = -1
-                                callback(false, lastEmittedDate)
+                                callback?.invoke(false, lastEmittedDate)
+                                if (callback == null && pillView != null) {
+                                    pillView.animate().cancel()
+                                    pillView.animate()
+                                        .alpha(0f)
+                                        .setDuration(140L)
+                                        .withEndAction {
+                                            if (!lastEmittedVisible) pillView.visibility = View.GONE
+                                        }
+                                        .start()
+                                }
                             }
                             return
                         }
@@ -420,10 +438,6 @@ fun NativePhotonGrid(
                         val firstPos = lm.findFirstVisibleItemPosition()
                         if (firstPos != RecyclerView.NO_POSITION && firstPos >= 0) {
                             val firstItem = adapterRef.getItem(firstPos)
-                            // Only hide when scrolled back to the very top / compose header area.
-                            // Do NOT hide on inline date headers during scroll/fling — that causes
-                            // the floating pill to constantly fade out, go transparent, vanish, and
-                            // reappear at every date boundary.
                             val atTopArea = adapterRef.getItemViewType(firstPos) == VIEW_TYPE_COMPOSE_HEADER ||
                                 firstItem == null ||
                                 (firstPos <= 0 && !rv.canScrollVertically(-1))
@@ -431,7 +445,17 @@ fun NativePhotonGrid(
                                 if (lastEmittedVisible) {
                                     lastEmittedVisible = false
                                     lastPillFirstPos = -1
-                                    callback(false, lastEmittedDate)
+                                    callback?.invoke(false, lastEmittedDate)
+                                    if (callback == null && pillView != null) {
+                                        pillView.animate().cancel()
+                                        pillView.animate()
+                                            .alpha(0f)
+                                            .setDuration(140L)
+                                            .withEndAction {
+                                                if (!lastEmittedVisible) pillView.visibility = View.GONE
+                                            }
+                                            .start()
+                                    }
                                 }
                                 return
                             }
@@ -443,9 +467,25 @@ fun NativePhotonGrid(
                                 else -> ""
                             }
                             if (date.isNotEmpty() && (!lastEmittedVisible || date != lastEmittedDate)) {
+                                val wasVisible = lastEmittedVisible
                                 lastEmittedVisible = true
                                 lastEmittedDate = date
-                                callback(true, date)
+                                callback?.invoke(true, date)
+                                if (callback == null && pillView != null) {
+                                    val displayDate = when (date) {
+                                        "Today" -> todayLabel
+                                        "Yesterday" -> yesterdayLabel
+                                        else -> date
+                                    }
+                                    if (pillView.text != displayDate) {
+                                        pillView.text = displayDate
+                                    }
+                                    if (!wasVisible || pillView.visibility != View.VISIBLE) {
+                                        pillView.animate().cancel()
+                                        pillView.visibility = View.VISIBLE
+                                        pillView.animate().alpha(1f).setDuration(140L).start()
+                                    }
+                                }
                             }
                         }
                     }
@@ -559,9 +599,52 @@ fun NativePhotonGrid(
                 }
 
                 scroller.addView(rv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                val pillDensity = ctx.resources.displayMetrics.density
+                val nativeDatePill = TextView(ctx).apply {
+                    tag = "native_date_pill"
+                    visibility = View.GONE
+                    alpha = 0f
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    val gsFlex = try {
+                        androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.google_sans_flex)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (gsFlex != null) {
+                        typeface = gsFlex
+                        fontVariationSettings = "'wght' 520, 'opsz' 16, 'ROND' 0, 'GRAD' 0"
+                    } else {
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    }
+                    letterSpacing = 0.01f
+                    setTextColor(currentColorScheme.onSurface)
+                    val padH = (10 * pillDensity).toInt()
+                    val padV = (6 * pillDensity).toInt()
+                    setPadding(padH, padV, padH, padV)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 999f * pillDensity
+                        setColor(currentSurfaceContainerHighest)
+                        setStroke((0.5f * pillDensity).toInt().coerceAtLeast(1), currentOutlineVariant)
+                    }
+                }
+                val pillLp = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.START
+                ).apply {
+                    marginStart = (4 * pillDensity).toInt()
+                    topMargin = topPaddingPx + (12 * pillDensity).toInt()
+                }
+                scroller.addView(nativeDatePill, pillLp)
                 scroller.isFastScrollEnabled = showFastScroller
                 scroller.showDateBubble = showFastScrollerDateBubble
                 scroller.onFastScrollStateChanged = { active ->
+                    if (active && nativeDatePill.visibility == View.VISIBLE) {
+                        nativeDatePill.animate().cancel()
+                        nativeDatePill.alpha = 0f
+                        nativeDatePill.visibility = View.GONE
+                    }
                     currentOnFastScrollStateChanged?.invoke(active)
                 }
                 scroller.attachRecyclerView(rv)
@@ -582,7 +665,35 @@ fun NativePhotonGrid(
 
                 scroller.isFastScrollEnabled = showFastScroller
                 scroller.showDateBubble = showFastScrollerDateBubble
+                scroller.findViewWithTag<TextView>("native_date_pill")?.let { pill ->
+                    pill.setTextColor(currentColorScheme.onSurface)
+                    (pill.background as? GradientDrawable)?.apply {
+                        setColor(currentSurfaceContainerHighest)
+                        setStroke((0.5f * recyclerView.resources.displayMetrics.density).toInt().coerceAtLeast(1), currentOutlineVariant)
+                    }
+                    val expectedTop = topPaddingPx + (12 * recyclerView.resources.displayMetrics.density).toInt()
+                    (pill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                        if (lp.topMargin != expectedTop) {
+                            lp.topMargin = expectedTop
+                            pill.layoutParams = lp
+                        }
+                    }
+                    if (!showFastScrollerDateBubble && pill.visibility != View.GONE) {
+                        pill.animate().cancel()
+                        pill.alpha = 0f
+                        pill.visibility = View.GONE
+                    }
+                }
                 scroller.onFastScrollStateChanged = { active ->
+                    if (active) {
+                        scroller.findViewWithTag<TextView>("native_date_pill")?.let { pill ->
+                            if (pill.visibility == View.VISIBLE) {
+                                pill.animate().cancel()
+                                pill.alpha = 0f
+                                pill.visibility = View.GONE
+                            }
+                        }
+                    }
                     currentOnFastScrollStateChanged?.invoke(active)
                 }
                 scroller.timelineItems = items
@@ -1403,10 +1514,16 @@ private class HeaderViewHolder(
         textView.text = displayTitle
         textView.setTextColor(colorSchemeProvider().onSurface)
         textView.gravity = Gravity.START
-        itemView.isClickable = isSelectionMode
-        checkView.visibility = if (isSelectionMode) View.VISIBLE else View.GONE
-        checkView.state = selectionState
-        checkView.invalidate()
+        if (itemView.isClickable != isSelectionMode) {
+            itemView.isClickable = isSelectionMode
+        }
+        val targetVis = if (isSelectionMode) View.VISIBLE else View.GONE
+        if (checkView.visibility != targetVis) {
+            checkView.visibility = targetVis
+        }
+        if (isSelectionMode) {
+            checkView.state = selectionState
+        }
     }
 }
 
@@ -1556,14 +1673,26 @@ private class MediaViewHolder(
     }
 
     fun updateSelection(isSelected: Boolean) {
-        components.selectionBadge.visibility = if (isSelected) View.VISIBLE else View.GONE
-        components.container.scaleX = if (isSelected) 0.88f else 1.0f
-        components.container.scaleY = if (isSelected) 0.88f else 1.0f
-        components.stackBadgeContainer.visibility = if (boundStackCount > 1 && !isSelected) View.VISIBLE else View.GONE
+        val targetBadgeVis = if (isSelected) View.VISIBLE else View.GONE
+        if (components.selectionBadge.visibility != targetBadgeVis) {
+            components.selectionBadge.visibility = targetBadgeVis
+        }
+        val targetScale = if (isSelected) 0.88f else 1.0f
+        if (components.container.scaleX != targetScale) {
+            components.container.scaleX = targetScale
+            components.container.scaleY = targetScale
+        }
+        val targetStackVis = if (boundStackCount > 1 && !isSelected) View.VISIBLE else View.GONE
+        if (components.stackBadgeContainer.visibility != targetStackVis) {
+            components.stackBadgeContainer.visibility = targetStackVis
+        }
     }
 
     fun updateFavorite(isFavorite: Boolean) {
-        components.favoriteBadgeContainer.visibility = if (isFavorite) View.VISIBLE else View.GONE
+        val targetVis = if (isFavorite) View.VISIBLE else View.GONE
+        if (components.favoriteBadgeContainer.visibility != targetVis) {
+            components.favoriteBadgeContainer.visibility = targetVis
+        }
     }
 
     fun applyCornerRadius(radiusDp: Float) {

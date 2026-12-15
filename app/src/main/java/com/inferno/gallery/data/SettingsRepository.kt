@@ -54,6 +54,18 @@ enum class PinnedAlbumsStyle(val id: String) {
     }
 }
 
+enum class SmartSearchBackend(val id: String) {
+    MOBILECLIP2("mobileclip2"),
+    EMBEDDING_GEMMA2("embedding_gemma2");
+
+    companion object {
+        fun fromId(id: String?): SmartSearchBackend = when (id) {
+            "embedding_gemma2" -> EMBEDDING_GEMMA2
+            else -> MOBILECLIP2
+        }
+    }
+}
+
 val Context.dataStore by preferencesDataStore(name = "user_settings")
 
 class SettingsRepository private constructor(private val context: Context) {
@@ -161,6 +173,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val VIEWER_ZOOM_MINIMAP_ENABLED = booleanPreferencesKey("viewer_zoom_minimap_enabled")
         val VIEWER_TEXT_SELECTION_ENABLED = booleanPreferencesKey("viewer_text_selection_enabled")
         val VIEWER_SUBJECT_CUTOUT_ENABLED = booleanPreferencesKey("viewer_subject_cutout_enabled")
+        val SMART_SEARCH_BACKEND = stringPreferencesKey("smart_search_backend")
         val ALBUM_CUSTOM_COVERS = stringPreferencesKey("album_custom_covers")
         val ALBUM_CUSTOM_SHAPES = stringPreferencesKey("album_custom_shapes")
         val SHOW_ALBUM_SIZE = booleanPreferencesKey("show_album_size")
@@ -1541,6 +1554,17 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateViewerSubjectCutoutEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[VIEWER_SUBJECT_CUTOUT_ENABLED] = enabled
+        }
+    }
+
+    val smartSearchBackendFlow: Flow<SmartSearchBackend> = context.dataStore.data
+        .map { preferences ->
+            SmartSearchBackend.fromId(preferences[SMART_SEARCH_BACKEND])
+        }
+
+    suspend fun updateSmartSearchBackend(backend: SmartSearchBackend) {
+        context.dataStore.edit { preferences ->
+            preferences[SMART_SEARCH_BACKEND] = backend.id
         }
     }
 
