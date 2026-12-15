@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.inferno.gallery.ui.GalleryItem
 import com.inferno.gallery.ui.formatDuration
 import com.inferno.gallery.ui.theme.ShapeExtraSmall
+import com.inferno.gallery.ui.utils.FirstImageReporter
 
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
@@ -98,6 +99,7 @@ fun BoxScope.PhotonGridThumbnail(
         model = imageRequest,
         contentDescription = null,
         contentScale = contentScale,
+        onSuccess = { FirstImageReporter.report(context) },
         modifier = Modifier.matchParentSize()
     )
 

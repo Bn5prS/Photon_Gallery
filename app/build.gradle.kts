@@ -6,6 +6,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.androidx.baselineprofile)
+}
+
+tasks.register<Copy>("syncBaselineProfile") {
+    description = "Copies the generated baseline profile into src/main so every variant packages it."
+    from(layout.projectDirectory.file("src/baselineProfile/generated/baselineProfiles/baseline-prof.txt"))
+    into(layout.projectDirectory.dir("src/main"))
+    rename { "baseline-prof.txt" }
+}
+
+tasks.matching { it.name == "generateBaselineProfileBaselineProfile" }.configureEach {
+    finalizedBy("syncBaselineProfile")
 }
 
 android {
@@ -70,6 +82,12 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = false
         }
+        create("baselineProfile") {
+            initWith(buildTypes.getByName("release"))
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -93,6 +111,11 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    baselineProfile {
+        saveInSrc = true
+        dexLayoutOptimization = true
     }
 
     testOptions {
@@ -137,6 +160,7 @@ dependencies {
     // Installs src/main/baseline-prof.txt on first run (AOT-compiles the grid hot path).
     // Without this the profile is packaged but never installed, i.e. a no-op.
     implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":benchmark"))
 
     // ── DataStore ──
     implementation(libs.androidx.datastore.preferences)
