@@ -25,6 +25,7 @@ import com.inferno.gallery.data.ai.FaceRecognitionEngine
 import com.inferno.gallery.data.ai.FaceScanHelper
 import com.inferno.gallery.data.ai.YuNetFaceDetector
 import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.decoder.RawImageHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -248,6 +249,15 @@ class FaceIndexWorker(
                             galleryExcluded
                         )
                     ) {
+                        continue
+                    }
+
+                    if (RawImageHelper.isDng(media.mimeType, media.name, media.filePath)) {
+                        // Small-preview faces would pollute the clusters, so RAW files are skipped, not retried.
+                        faceDao.insertFaceStatus(
+                            com.inferno.gallery.data.db.MediaFaceStatusEntity(mediaId = media.id, faceCount = 0)
+                        )
+                        processedCount++
                         continue
                     }
 

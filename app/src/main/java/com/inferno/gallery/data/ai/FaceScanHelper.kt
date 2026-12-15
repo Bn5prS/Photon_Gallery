@@ -14,6 +14,7 @@ import com.inferno.gallery.data.db.FaceDao
 import com.inferno.gallery.data.db.FaceEntity
 import com.inferno.gallery.data.db.GalleryDatabase
 import com.inferno.gallery.data.db.MediaFaceStatusEntity
+import com.inferno.gallery.data.decoder.RawImageHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -1130,6 +1131,11 @@ object FaceScanHelper {
         maxDimension: Int
     ): SampledDecodeOutcome {
         return try {
+            if (RawImageHelper.isDngMedia(context, filePath, uri)) {
+                return RawImageHelper.decodeDngBitmap(context, uri, maxDimension)
+                    ?.let { SampledDecodeOutcome.Success(it) }
+                    ?: SampledDecodeOutcome.PermanentFailure
+            }
             val orientation = readExifOrientation(context, filePath, uri)
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             openInputStream(context, filePath, uri)?.use { stream ->

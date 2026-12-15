@@ -19,6 +19,7 @@ import androidx.work.workDataOf
 import com.inferno.gallery.R
 import com.inferno.gallery.data.ai.SmartSearchEngine
 import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.decoder.RawImageHelper
 import com.inferno.gallery.data.db.MediaEmbeddingEntity
 import com.inferno.gallery.data.db.MediaEmbeddingStatusEntity
 import kotlinx.coroutines.CancellationException
@@ -43,6 +44,7 @@ class SmartSearchIndexWorker(
         private const val TAG = "SmartSearchIndexWorker"
         private const val NOTIFICATION_ID = 66
         private const val CHANNEL_ID = "smart_search_indexing_channel"
+        private const val DNG_PREVIEW_DIM = 320 // Enough for the 256px vision model
         private const val LOAD_CHANNEL_CAPACITY = 4
         private const val EMBED_CHANNEL_CAPACITY = 4
 
@@ -166,6 +168,10 @@ class SmartSearchIndexWorker(
     }
 
     private fun decodeDownsampledBitmap(context: Context, filePath: String, uriString: String): Bitmap? {
+        val uri = Uri.parse(uriString)
+        if (RawImageHelper.isDngMedia(context, filePath, uri)) {
+            return RawImageHelper.decodeDngBitmap(context, uri, DNG_PREVIEW_DIM)
+        }
         val orientation = readExifOrientation(context, filePath, uriString)
         val options = BitmapFactory.Options().apply {
             inJustDecodeBounds = true

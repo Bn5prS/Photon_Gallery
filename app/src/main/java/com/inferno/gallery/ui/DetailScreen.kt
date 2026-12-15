@@ -476,6 +476,8 @@ fun DetailScreen(
             if (offset == 0) continue
             val prefetchItem = galleryItems.getOrNull(pagerState.currentPage + offset) ?: continue
             val prefetchUri = prefetchItem.uri
+            // Developing neighbouring RAW files would delay the one on screen by several seconds.
+            if (com.inferno.gallery.data.decoder.RawImageHelper.isDng(null, prefetchItem.name, prefetchItem.path)) continue
             val req = if (prefetchItem.isVideo) {
                 coil3.request.ImageRequest.Builder(context)
                     .data(prefetchUri)
