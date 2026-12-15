@@ -325,7 +325,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     mediaDao = database.mediaDao(),
                     excludedFolders = excluded,
                     favoriteIds = favs,
-                    excludedPaths = excludedPaths
+                    excludedPaths = excludedPaths,
+                    placesDao = database.placesDao(),
+                    faceDao = database.faceDao()
                 )
                 _onThisDayMemories.value = groups
             } catch (e: Exception) {
@@ -577,7 +579,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         mediaDao = database.mediaDao(),
                         excludedFolders = excluded,
                         favoriteIds = favs,
-                        excludedPaths = excludedPaths
+                        excludedPaths = excludedPaths,
+                        placesDao = database.placesDao(),
+                        faceDao = database.faceDao()
                     )
                     _onThisDayMemories.value = groups
                 } catch (e: Exception) {
@@ -3655,23 +3659,52 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     val smartDeferred = async(Dispatchers.Default) {
                         try {
                             val cleanQuery = query.trim()
+                            val smartSearchEnabled = settingsRepository.smartSearchAutoIndexFlow.first()
+                            if (!smartSearchEnabled) return@async emptyList()
+                            val activeBackend = settingsRepository.smartSearchBackendFlow.first()
+                            val gemmaEngine = com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication())
                             val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication())
-                            if (cleanQuery.length >= 2 && searchEngine.isModelDownloaded()) {
-                                searchEngine.loadTextModel()
-                                val queryVector = searchEngine.encodeText(cleanQuery)
-                                val allEmbeddings = database.embeddingDao().getAllEmbeddings()
-                                if (allEmbeddings.isEmpty()) return@async emptyList()
 
-                                val scored = allEmbeddings.map { record ->
-                                    record.mediaId to searchEngine.dotProduct(queryVector, record.embedding)
+                            if (cleanQuery.length >= 2) {
+                                var searchedCount = 0
+                                val scoringResult = when (activeBackend) {
+                                    com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2 -> {
+                                        searchEngine.close()
+                                        if (!gemmaEngine.isModelDownloaded()) return@async emptyList()
+                                        val gemmaEmbeddings = database.gemma2EmbeddingDao().getAllEmbeddings()
+                                        if (gemmaEmbeddings.isEmpty()) return@async emptyList()
+                                        searchedCount = gemmaEmbeddings.size
+                                        val qVec = gemmaEngine.encodeText(cleanQuery) ?: return@async emptyList()
+                                        val scored = gemmaEmbeddings.map { record ->
+                                            record.mediaId to gemmaEngine.dotProduct(qVec, record.embedding)
+                                        }
+                                        com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
+                                            scored = scored,
+                                            query = cleanQuery,
+                                            profile = com.inferno.gallery.data.ai.SearchScorerProfile.GEMMA2
+                                        )
+                                    }
+                                    com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2 -> {
+                                        gemmaEngine.closeSessions()
+                                        if (!searchEngine.isModelDownloaded()) return@async emptyList()
+                                        val allEmbeddings = database.embeddingDao().getAllEmbeddings()
+                                        if (allEmbeddings.isEmpty()) return@async emptyList()
+                                        searchedCount = allEmbeddings.size
+                                        searchEngine.loadTextModel()
+                                        val queryVector = searchEngine.encodeText(cleanQuery)
+                                        val scored = allEmbeddings.map { record ->
+                                            record.mediaId to searchEngine.dotProduct(queryVector, record.embedding)
+                                        }
+                                        com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
+                                            scored = scored,
+                                            query = cleanQuery,
+                                            profile = com.inferno.gallery.data.ai.SearchScorerProfile.CLIP
+                                        )
+                                    }
                                 }
-                                val scoringResult = com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
-                                    scored = scored,
-                                    query = cleanQuery
-                                )
                                 android.util.Log.i(
                                     "GalleryViewModel",
-                                    "Smart search '$cleanQuery': total=${allEmbeddings.size}, top=${scoringResult.topScore}, median=${scoringResult.baselineMedian}, threshold=${scoringResult.threshold}, matches=${scoringResult.matches.size}"
+                                    "Smart search '$cleanQuery': total=$searchedCount, top=${scoringResult.topScore}, median=${scoringResult.baselineMedian}, threshold=${scoringResult.threshold}, matches=${scoringResult.matches.size}"
                                 )
 
                                 val matched = scoringResult.matches

@@ -52,6 +52,36 @@ object AiIndexingSupport {
         )
     }
 
+    suspend fun getEligibleUnindexedGemma2Ids(
+        db: GalleryDatabase,
+        config: AiIndexingFolderConfig,
+        galleryExcluded: Set<String>
+    ): List<Long> {
+        return db.embeddingDao().getEmbeddingLongListRaw(
+            AiIndexingQueryBuilder.buildUnindexedSmartSearchQuery(
+                countOnly = false,
+                config = config,
+                galleryExcluded = galleryExcluded,
+                tableName = "media_embeddings_gemma2"
+            ).toSupportQuery()
+        )
+    }
+
+    suspend fun getEligibleUnindexedGemma2Count(
+        db: GalleryDatabase,
+        config: AiIndexingFolderConfig,
+        galleryExcluded: Set<String>
+    ): Int {
+        return db.embeddingDao().getEmbeddingIntRaw(
+            AiIndexingQueryBuilder.buildUnindexedSmartSearchQuery(
+                countOnly = true,
+                config = config,
+                galleryExcluded = galleryExcluded,
+                tableName = "media_embeddings_gemma2"
+            ).toSupportQuery()
+        )
+    }
+
     suspend fun getEligibleUnindexedFaceIds(
         db: GalleryDatabase,
         config: AiIndexingFolderConfig,

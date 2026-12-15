@@ -206,6 +206,26 @@ class LocalMediaRepository(
         return ContentUris.withAppendedId(baseUri, id)
     }
 
+    private fun isTrashedFilePresentOnDisk(path: String, displayName: String): Boolean {
+        if (isFileExistsNonEmpty(path)) return true
+        val file = File(path)
+        val fileName = file.name
+        if (fileName.startsWith(".trashed-")) return false
+        val parent = file.parentFile ?: return false
+        val expectedNames = setOf(fileName, displayName).filter { it.isNotBlank() }
+        if (expectedNames.isEmpty()) return false
+        return try {
+            parent.listFiles()?.any { sibling ->
+                sibling.isFile &&
+                    sibling.length() > 0L &&
+                    sibling.name.startsWith(".trashed-") &&
+                    expectedNames.any { expected -> sibling.name.endsWith("-$expected") }
+            } == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun isUriReadable(uri: Uri): Boolean {
         return try {
             contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
@@ -363,7 +383,7 @@ class LocalMediaRepository(
                             hasAllFilesAccess = allFilesAccess,
                             showHiddenAlbums = showHiddenAlbums,
                             isDirHidden = { p -> NoMediaUtils.isDirectoryHiddenByNoMedia(File(p).parentFile, noMediaCache) },
-                            fileExistsNonEmpty = { p -> isFileExistsNonEmpty(p) },
+                            fileExistsNonEmpty = { p -> isTrashedFilePresentOnDisk(p, name) },
                             uriReadable = { kind -> isUriReadable(buildMediaUri(id, volumeName, kind)) }
                         ) ?: continue
                         isVideo = decision.isVideo
@@ -498,7 +518,7 @@ class LocalMediaRepository(
                             hasAllFilesAccess = allFilesAccess,
                             showHiddenAlbums = showHiddenAlbums,
                             isDirHidden = { p -> NoMediaUtils.isDirectoryHiddenByNoMedia(File(p).parentFile, noMediaCache) },
-                            fileExistsNonEmpty = { p -> isFileExistsNonEmpty(p) },
+                            fileExistsNonEmpty = { p -> isTrashedFilePresentOnDisk(p, name) },
                             uriReadable = { kind -> isUriReadable(buildMediaUri(id, volumeName, kind)) }
                         )
                         if (decision != null) {

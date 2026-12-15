@@ -649,18 +649,20 @@ interface OcrLayoutDao {
         PersonMergeSuggestionEntity::class,
         IgnoredFaceExemplarEntity::class,
         DocumentClassificationEntity::class,
-        OcrLayoutEntity::class
+        OcrLayoutEntity::class,
+        Gemma2EmbeddingEntity::class
         // ImageFtsEntity is intentionally excluded: @Fts5 has a KSP 2.2.x incompatibility.
         // The FTS5 virtual table is instead created manually in DatabaseProvider's
         // RoomDatabase.Callback onCreate hook using raw CREATE VIRTUAL TABLE SQL.
     ],
-    version = 31,
+    version = 32,
     exportSchema = true
 )
 @androidx.room.TypeConverters(EmbeddingConverter::class)
 abstract class GalleryDatabase : RoomDatabase() {
     abstract fun mediaDao(): MediaDao
     abstract fun embeddingDao(): EmbeddingDao
+    abstract fun gemma2EmbeddingDao(): Gemma2EmbeddingDao
     abstract fun embeddingStatusDao(): EmbeddingStatusDao
     abstract fun vaultDao(): VaultDao
     abstract fun placesDao(): PlacesDao

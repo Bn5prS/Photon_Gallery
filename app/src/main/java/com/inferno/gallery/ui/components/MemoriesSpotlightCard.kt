@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -419,7 +420,7 @@ private fun MultiBrowsePeekContent(
             pageSpacing = if (wideScreen) 14.dp else 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(196.dp)
+                .height(208.dp)
         ) { page ->
             val group = memoryGroups.getOrNull(page) ?: return@HorizontalPager
             SpotlightMemoryCard(
@@ -529,9 +530,8 @@ private fun MemoryCardContent(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardRadius = if (isSpotlight) 26.dp else 24.dp
+    val cardRadius = if (isSpotlight) 28.dp else 22.dp
     val titleText = localizedMemoryTitle(group)
-    val dateText = localizedMemoryDate(group)
     val photosText = stringResource(
         if (group.items.size == 1) R.string.photo_count_single else R.string.photo_count_multiple,
         group.items.size
@@ -554,54 +554,70 @@ private fun MemoryCardContent(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Tall, atmospheric 4-stop fade so the top 75% stays completely untouched
+            // Soft bottom fade keeping top half completely unobstructed
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isSpotlight) 104.dp else 112.dp)
+                    .height(if (isSpotlight) 104.dp else 96.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.38f to Color.Black.copy(alpha = 0.10f),
-                            0.72f to Color.Black.copy(alpha = 0.44f),
-                            1.0f to Color.Black.copy(alpha = 0.74f)
+                            0.45f to Color.Black.copy(alpha = 0.14f),
+                            1.0f to Color.Black.copy(alpha = if (isSpotlight) 0.56f else 0.52f)
                         )
                     )
             )
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .align(Alignment.BottomStart)
-                    .padding(horizontal = if (isSpotlight) 16.dp else 14.dp, vertical = 13.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = if (isSpotlight) 18.dp else 10.dp, vertical = if (isSpotlight) 15.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = titleText,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = if (isSpotlight) 16.sp else 15.5.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp
-                    ),
+                    style = if (isSpotlight) {
+                        MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 21.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Light,
+                            letterSpacing = (-0.4).sp
+                        )
+                    } else {
+                        MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 13.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.1).sp
+                        )
+                    },
                     color = Color.White,
+                    textAlign = TextAlign.Center,
                     maxLines = if (isSpotlight) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = if (isSpotlight) {
-                        stringResource(R.string.memories_card_date_photos, dateText, photosText)
-                    } else {
-                        dateText
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (isSpotlight) {
+                    Surface(
+                        shape = ShapeFull,
+                        color = Color.White.copy(alpha = 0.16f),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp
+                    ) {
+                        Text(
+                            text = photosText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = Color.White.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -609,10 +625,11 @@ private fun MemoryCardContent(
 
 @Composable
 internal fun localizedMemoryTitle(group: MemoryDayGroup): String = when {
+    group.title.contains(" · ") && group.key.startsWith("memory_anniversary_") -> group.title
     group.title == "Recent Highlights" ||
         group.key == "memory_recent_highlights" ||
         group.key == "memory_fallback_recent_general" ->
-        stringResource(R.string.memories_recent_highlights)
+        if (group.title == "Recent Highlights") stringResource(R.string.memories_recent_highlights) else group.title
     group.key.startsWith("memory_anniversary_") && group.isExactDay ->
         if (group.yearsAgo == 1) stringResource(R.string.memories_1_year_ago_today)
         else stringResource(R.string.memories_years_ago_today, group.yearsAgo)

@@ -34,13 +34,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 object EdgeSamModelRegistry {
-    const val MODEL_DIR = "edgesam_models"
-    const val ENCODER_MODEL_NAME = "edge_sam_3x_encoder.onnx"
-    const val DECODER_MODEL_NAME = "edge_sam_3x_decoder.onnx"
-    const val ENCODER_MODEL_URL = "https://huggingface.co/tonyyang2000/EdgeSAM/resolve/main/edge_sam_3x_encoder.onnx"
-    const val DECODER_MODEL_URL = "https://huggingface.co/tonyyang2000/EdgeSAM/resolve/main/edge_sam_3x_decoder.onnx"
-    const val TOTAL_MODEL_SIZE = 38_800_000L
-    const val DISPLAY_SIZE_TEXT = "38 MB"
+    const val MODEL_DIR = "rmbg_cutout_models"
+    const val RMBG_MODEL_NAME = "rmbg14_q.onnx"
+    const val RMBG_MODEL_URL = "https://huggingface.co/briaai/RMBG-1.4/resolve/main/onnx/model_quantized.onnx"
+    const val TOTAL_MODEL_SIZE = 44_400_000L
+    const val DISPLAY_SIZE_TEXT = "44 MB"
 }
 
 data class SubjectCutoutResult(
@@ -50,17 +48,16 @@ data class SubjectCutoutResult(
 )
 
 /**
- * On-demand subject segmentation engine powered by EdgeSAM (ONNX Runtime).
- * Runs only when the user taps and holds a person or object in the photo viewer.
+ * On-demand whole-subject cutout engine powered by BriaAI RMBG-1.4 (44.4 MB quantized ONNX)
+ * with tapped connected-component isolation so composite subjects (e.g. person on a bike)
+ * cut out as one cohesive sticker while separate subjects can still be picked individually.
  */
 class EdgeSamEngine private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "EdgeSamEngine"
-        private const val SAM_INPUT_SIZE = 1024
-        private val SAM_MEAN = floatArrayOf(123.675f, 116.28f, 103.53f)
-        const val MIN_VALID_BYTES = 1_000_000L
-        private val SAM_STD = floatArrayOf(58.395f, 57.12f, 57.375f)
+        private const val RMBG_INPUT_SIZE = 1024
+        const val MIN_VALID_BYTES = 10_000_000L
 
         @Volatile
         private var instance: EdgeSamEngine? = null
@@ -76,47 +73,58 @@ class EdgeSamEngine private constructor(private val context: Context) {
         File(context.filesDir, EdgeSamModelRegistry.MODEL_DIR).apply { if (!exists()) mkdirs() }
     }
 
-    private val encoderFile: File get() = File(modelDir, EdgeSamModelRegistry.ENCODER_MODEL_NAME)
-    private val decoderFile: File get() = File(modelDir, EdgeSamModelRegistry.DECODER_MODEL_NAME)
+    private val modelFile: File get() = File(modelDir, EdgeSamModelRegistry.RMBG_MODEL_NAME)
 
     private val sessionMutex = Mutex()
     private var env: OrtEnvironment? = null
-    private var encoderSession: OrtSession? = null
-    private var decoderSession: OrtSession? = null
+    private var rmbgSession: OrtSession? = null
 
-    private data class CachedEmbedding(
+    private data class CachedMatte(
         val cacheKey: String,
-        val embeddings: FloatArray,
-        val embeddingShape: LongArray,
-        val resizedWidth: Int,
-        val resizedHeight: Int,
+        val matte1024: FloatArray,
         val sourceWidth: Int,
         val sourceHeight: Int
     )
 
-    private var cachedEmbedding: CachedEmbedding? = null
+    private var cachedMatte: CachedMatte? = null
 
     fun isModelDownloaded(): Boolean {
-        return encoderFile.exists() && encoderFile.length() > MIN_VALID_BYTES &&
-            decoderFile.exists() && decoderFile.length() > MIN_VALID_BYTES
+        return modelFile.exists() && modelFile.length() > MIN_VALID_BYTES
     }
 
     fun getDownloadedSizeBytes(): Long {
         if (!isModelDownloaded()) return 0L
-        return encoderFile.length() + decoderFile.length()
+        return modelFile.length()
     }
 
     suspend fun deleteModels() = withContext(Dispatchers.IO) {
         sessionMutex.withLock {
-            runCatching { encoderSession?.close() }
-            runCatching { decoderSession?.close() }
-            encoderSession = null
-            decoderSession = null
-            cachedEmbedding = null
-            runCatching { encoderFile.delete() }
-            runCatching { decoderFile.delete() }
-            runCatching { File(modelDir, "${EdgeSamModelRegistry.ENCODER_MODEL_NAME}.tmp").delete() }
-            runCatching { File(modelDir, "${EdgeSamModelRegistry.DECODER_MODEL_NAME}.tmp").delete() }
+            runCatching { rmbgSession?.close() }
+            rmbgSession = null
+            cachedMatte = null
+            runCatching { modelFile.delete() }
+            runCatching { File(modelDir, "${EdgeSamModelRegistry.RMBG_MODEL_NAME}.tmp").delete() }
+            // Clean up legacy EdgeSAM files if present
+            runCatching { File(context.filesDir, "edgesam_models").deleteRecursively() }
+        }
+    }
+
+    fun hasCachedMatte(cacheKey: String): Boolean {
+        return cachedMatte?.cacheKey == cacheKey
+    }
+
+    suspend fun precomputeMatte(
+        sourceBitmap: Bitmap,
+        cacheKey: String
+    ): Boolean = withContext(Dispatchers.Default) {
+        if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) return@withContext false
+        if (cachedMatte?.cacheKey == cacheKey) return@withContext true
+        sessionMutex.withLock {
+            if (cachedMatte?.cacheKey == cacheKey) return@withLock true
+            if (!ensureSessionsLocked()) return@withLock false
+            val environment = env ?: return@withLock false
+            val session = rmbgSession ?: return@withLock false
+            getOrComputeMatteLocked(environment, session, sourceBitmap, cacheKey) != null
         }
     }
 
@@ -127,7 +135,7 @@ class EdgeSamEngine private constructor(private val context: Context) {
 
     private fun ensureSessionsLocked(): Boolean {
         if (!isModelDownloaded()) return false
-        if (encoderSession != null && decoderSession != null) return true
+        if (rmbgSession != null) return true
         return try {
             val environment = env ?: OrtEnvironment.getEnvironment().also { env = it }
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
@@ -137,17 +145,11 @@ class EdgeSamEngine private constructor(private val context: Context) {
                 options.setIntraOpNumThreads(threads)
                 options.setInterOpNumThreads(1)
                 options.addConfigEntry("session.intra_op.allow_spinning", "0")
-
-                if (encoderSession == null) {
-                    encoderSession = environment.createSession(encoderFile.absolutePath, options)
-                }
-                if (decoderSession == null) {
-                    decoderSession = environment.createSession(decoderFile.absolutePath, options)
-                }
+                rmbgSession = environment.createSession(modelFile.absolutePath, options)
             }
             true
         } catch (e: Throwable) {
-            Log.e(TAG, "Failed to initialize EdgeSAM sessions", e)
+            Log.e(TAG, "Failed to initialize RMBG-1.4 session", e)
             false
         }
     }
@@ -160,43 +162,32 @@ class EdgeSamEngine private constructor(private val context: Context) {
     ): SubjectCutoutResult? = withContext(Dispatchers.Default) {
         if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) return@withContext null
 
-        val maskAndMeta = sessionMutex.withLock {
+        val matte = sessionMutex.withLock {
             if (!ensureSessionsLocked()) return@withLock null
             val environment = env ?: return@withLock null
-            val enc = encoderSession ?: return@withLock null
-            val dec = decoderSession ?: return@withLock null
-
-            val embedding = getOrComputeEmbeddingLocked(environment, enc, sourceBitmap, cacheKey)
-                ?: return@withLock null
-
-            val scale = min(
-                SAM_INPUT_SIZE.toFloat() / sourceBitmap.width.toFloat(),
-                SAM_INPUT_SIZE.toFloat() / sourceBitmap.height.toFloat()
-            )
-            val promptX = (imageX * scale).coerceIn(0f, (embedding.resizedWidth - 1).coerceAtLeast(0).toFloat())
-            val promptY = (imageY * scale).coerceIn(0f, (embedding.resizedHeight - 1).coerceAtLeast(0).toFloat())
-
-            runDecoderLocked(environment, dec, embedding, promptX, promptY)
+            val session = rmbgSession ?: return@withLock null
+            getOrComputeMatteLocked(environment, session, sourceBitmap, cacheKey)
         } ?: return@withContext null
 
-        val (maskLogits, maskW, maskH, resizedW, resizedH) = maskAndMeta
-        buildCutoutFromMask(
+        val isolatedMatte = isolateTappedComponent(
+            matte1024 = matte.matte1024,
+            tapNormX = (imageX / sourceBitmap.width.toFloat()).coerceIn(0f, 1f),
+            tapNormY = (imageY / sourceBitmap.height.toFloat()).coerceIn(0f, 1f)
+        )
+
+        buildCutoutFromMatte(
             sourceBitmap = sourceBitmap,
-            maskLogits = maskLogits,
-            maskW = maskW,
-            maskH = maskH,
-            resizedW = resizedW,
-            resizedH = resizedH
+            matte1024 = isolatedMatte
         )
     }
 
-    private fun getOrComputeEmbeddingLocked(
+    private fun getOrComputeMatteLocked(
         environment: OrtEnvironment,
-        enc: OrtSession,
+        session: OrtSession,
         sourceBitmap: Bitmap,
         cacheKey: String
-    ): CachedEmbedding? {
-        val existing = cachedEmbedding
+    ): CachedMatte? {
+        val existing = cachedMatte
         if (existing != null &&
             existing.cacheKey == cacheKey &&
             existing.sourceWidth == sourceBitmap.width &&
@@ -205,231 +196,174 @@ class EdgeSamEngine private constructor(private val context: Context) {
             return existing
         }
 
-        val scale = min(
-            SAM_INPUT_SIZE.toFloat() / sourceBitmap.width.toFloat(),
-            SAM_INPUT_SIZE.toFloat() / sourceBitmap.height.toFloat()
-        )
-        val resizedW = (sourceBitmap.width * scale).roundToInt().coerceIn(1, SAM_INPUT_SIZE)
-        val resizedH = (sourceBitmap.height * scale).roundToInt().coerceIn(1, SAM_INPUT_SIZE)
-
-        val scaledBitmap = Bitmap.createScaledBitmap(sourceBitmap, resizedW, resizedH, true)
-        val pixels = IntArray(resizedW * resizedH)
-        scaledBitmap.getPixels(pixels, 0, resizedW, 0, 0, resizedW, resizedH)
+        val scaledBitmap = Bitmap.createScaledBitmap(sourceBitmap, RMBG_INPUT_SIZE, RMBG_INPUT_SIZE, true)
+        val pixels = IntArray(RMBG_INPUT_SIZE * RMBG_INPUT_SIZE)
+        scaledBitmap.getPixels(pixels, 0, RMBG_INPUT_SIZE, 0, 0, RMBG_INPUT_SIZE, RMBG_INPUT_SIZE)
         if (scaledBitmap !== sourceBitmap && !scaledBitmap.isRecycled) {
             scaledBitmap.recycle()
         }
 
-        val planeSize = SAM_INPUT_SIZE * SAM_INPUT_SIZE
+        val planeSize = RMBG_INPUT_SIZE * RMBG_INPUT_SIZE
         val inputFloats = FloatArray(3 * planeSize)
-        for (y in 0 until resizedH) {
-            val rowSrc = y * resizedW
-            val rowDst = y * SAM_INPUT_SIZE
-            for (x in 0 until resizedW) {
-                val c = pixels[rowSrc + x]
-                val r = ((c shr 16) and 0xFF).toFloat()
-                val g = ((c shr 8) and 0xFF).toFloat()
-                val b = (c and 0xFF).toFloat()
-                val idx = rowDst + x
-                inputFloats[idx] = (r - SAM_MEAN[0]) / SAM_STD[0]
-                inputFloats[planeSize + idx] = (g - SAM_MEAN[1]) / SAM_STD[1]
-                inputFloats[2 * planeSize + idx] = (b - SAM_MEAN[2]) / SAM_STD[2]
-            }
+        for (i in 0 until planeSize) {
+            val c = pixels[i]
+            inputFloats[i] = ((c shr 16) and 0xFF) / 255f - 0.5f
+            inputFloats[planeSize + i] = ((c shr 8) and 0xFF) / 255f - 0.5f
+            inputFloats[2 * planeSize + i] = (c and 0xFF) / 255f - 0.5f
         }
 
-        val inputName = enc.inputNames.firstOrNull() ?: "images"
-        val tensorShape = longArrayOf(1L, 3L, SAM_INPUT_SIZE.toLong(), SAM_INPUT_SIZE.toLong())
+        val inputName = session.inputNames.firstOrNull() ?: "input"
+        val tensorShape = longArrayOf(1L, 3L, RMBG_INPUT_SIZE.toLong(), RMBG_INPUT_SIZE.toLong())
 
-        return OnnxTensor.createTensor(environment, FloatBuffer.wrap(inputFloats), tensorShape).use { inputTensor ->
-            enc.run(mapOf(inputName to inputTensor)).use { result ->
-                val outTensor = result[0] as? OnnxTensor ?: return@use null
-                val shape = outTensor.info.shape
-                val fb = outTensor.floatBuffer
-                val flat = FloatArray(fb.remaining())
-                fb.get(flat)
-                CachedEmbedding(
-                    cacheKey = cacheKey,
-                    embeddings = flat,
-                    embeddingShape = shape,
-                    resizedWidth = resizedW,
-                    resizedHeight = resizedH,
-                    sourceWidth = sourceBitmap.width,
-                    sourceHeight = sourceBitmap.height
-                ).also { cachedEmbedding = it }
-            }
-        }
-    }
-
-    private data class DecoderMaskResult(
-        val maskLogits: FloatArray,
-        val maskW: Int,
-        val maskH: Int,
-        val resizedW: Int,
-        val resizedH: Int
-    )
-
-    private fun runDecoderLocked(
-        environment: OrtEnvironment,
-        dec: OrtSession,
-        embedding: CachedEmbedding,
-        promptX: Float,
-        promptY: Float
-    ): DecoderMaskResult? {
-        val tensorsToClose = mutableListOf<OnnxTensor>()
         return try {
-            val inputs = mutableMapOf<String, OnnxTensor>()
-            val decInputs = dec.inputNames
+            OnnxTensor.createTensor(environment, FloatBuffer.wrap(inputFloats), tensorShape).use { inputTensor ->
+                session.run(mapOf(inputName to inputTensor)).use { result ->
+                    val outTensor = result[0] as? OnnxTensor ?: return@use null
+                    val fb = outTensor.floatBuffer
+                    val raw = FloatArray(fb.remaining())
+                    fb.get(raw)
+                    if (raw.size < planeSize) return@use null
 
-            val embName = decInputs.firstOrNull { it.contains("embed", ignoreCase = true) } ?: "image_embeddings"
-            val embTensor = OnnxTensor.createTensor(
-                environment,
-                FloatBuffer.wrap(embedding.embeddings),
-                embedding.embeddingShape
-            ).also { tensorsToClose.add(it) }
-            inputs[embName] = embTensor
-
-            val coordsName = decInputs.firstOrNull { it.contains("coord", ignoreCase = true) } ?: "point_coords"
-            val coordsTensor = OnnxTensor.createTensor(
-                environment,
-                FloatBuffer.wrap(floatArrayOf(promptX, promptY)),
-                longArrayOf(1L, 1L, 2L)
-            ).also { tensorsToClose.add(it) }
-            inputs[coordsName] = coordsTensor
-
-            val labelsName = decInputs.firstOrNull { it.contains("label", ignoreCase = true) } ?: "point_labels"
-            val labelsTensor = OnnxTensor.createTensor(
-                environment,
-                FloatBuffer.wrap(floatArrayOf(1f)),
-                longArrayOf(1L, 1L)
-            ).also { tensorsToClose.add(it) }
-            inputs[labelsName] = labelsTensor
-
-            decInputs.firstOrNull { it == "mask_input" }?.let { name ->
-                val maskIn = OnnxTensor.createTensor(
-                    environment,
-                    FloatBuffer.wrap(FloatArray(256 * 256)),
-                    longArrayOf(1L, 1L, 256L, 256L)
-                ).also { tensorsToClose.add(it) }
-                inputs[name] = maskIn
-            }
-
-            decInputs.firstOrNull { it == "has_mask_input" }?.let { name ->
-                val hasMask = OnnxTensor.createTensor(
-                    environment,
-                    FloatBuffer.wrap(floatArrayOf(0f)),
-                    longArrayOf(1L)
-                ).also { tensorsToClose.add(it) }
-                inputs[name] = hasMask
-            }
-
-            decInputs.firstOrNull { it == "orig_im_size" }?.let { name ->
-                val origSize = OnnxTensor.createTensor(
-                    environment,
-                    FloatBuffer.wrap(floatArrayOf(SAM_INPUT_SIZE.toFloat(), SAM_INPUT_SIZE.toFloat())),
-                    longArrayOf(2L)
-                ).also { tensorsToClose.add(it) }
-                inputs[name] = origSize
-            }
-
-            dec.run(inputs).use { result ->
-                val outputNames = dec.outputNames.toList()
-                val lowResIdx = outputNames.indexOfFirst { it.contains("low_res", ignoreCase = true) }
-                val masksIdx = if (lowResIdx >= 0) lowResIdx else {
-                    outputNames.indexOfFirst { it.contains("mask", ignoreCase = true) }.coerceAtLeast(0)
-                }
-                val iouIdx = outputNames.indexOfFirst {
-                    it.contains("iou", ignoreCase = true) || it.contains("score", ignoreCase = true)
-                }
-
-                val maskTensor = result[masksIdx] as? OnnxTensor ?: return null
-                val maskShape = maskTensor.info.shape
-                if (maskShape.size < 4) return null
-                val numMasks = maskShape[1].toInt().coerceAtLeast(1)
-                val maskH = maskShape[2].toInt()
-                val maskW = maskShape[3].toInt()
-
-                val maskFb = maskTensor.floatBuffer
-                val allMasks = FloatArray(maskFb.remaining())
-                maskFb.get(allMasks)
-                val maskStride = maskH * maskW
-
-                val scores = FloatArray(numMasks) { 1f }
-                if (iouIdx >= 0) {
-                    val iouTensor = result[iouIdx] as? OnnxTensor
-                    val iouBuf = iouTensor?.floatBuffer
-                    if (iouBuf != null) {
-                        for (i in 0 until min(numMasks, iouBuf.remaining())) {
-                            scores[i] = iouBuf.get()
-                        }
+                    var mi = Float.MAX_VALUE
+                    var ma = -Float.MAX_VALUE
+                    for (i in 0 until planeSize) {
+                        val v = raw[i]
+                        if (v < mi) mi = v
+                        if (v > ma) ma = v
                     }
+                    val span = (ma - mi).coerceAtLeast(1e-5f)
+                    val norm = FloatArray(planeSize) { i -> ((raw[i] - mi) / span).coerceIn(0f, 1f) }
+                    CachedMatte(
+                        cacheKey = cacheKey,
+                        matte1024 = norm,
+                        sourceWidth = sourceBitmap.width,
+                        sourceHeight = sourceBitmap.height
+                    ).also { cachedMatte = it }
                 }
-
-                val validW = ((embedding.resizedWidth.toFloat() / SAM_INPUT_SIZE.toFloat()) * maskW).roundToInt().coerceIn(1, maskW)
-                val validH = ((embedding.resizedHeight.toFloat() / SAM_INPUT_SIZE.toFloat()) * maskH).roundToInt().coerceIn(1, maskH)
-                val validPixels = (validW * validH).coerceAtLeast(1)
-                val areaRatios = FloatArray(numMasks)
-                for (m in 0 until numMasks) {
-                    val base = m * maskStride
-                    if (base + maskStride > allMasks.size) continue
-                    var fg = 0
-                    for (y in 0 until validH) {
-                        val row = base + y * maskW
-                        for (x in 0 until validW) {
-                            if (allMasks[row + x] > 0f) fg++
-                        }
-                    }
-                    areaRatios[m] = fg.toFloat() / validPixels.toFloat()
-                }
-
-                // SAM/EdgeSAM outputs multiple granularity masks (sub-part -> part -> whole object).
-                // Pick the largest plausible whole-object mask among high-confidence candidates so
-                // tapping a shirt/face/wheel selects the whole person/object instead of a single part.
-                val bestMaskIdx = if (numMasks > 1) {
-                    val maxScore = scores.maxOrNull() ?: 1f
-                    val wholeCandidates = (0 until numMasks).filter { i ->
-                        areaRatios[i] in 0.003f..0.72f && scores[i] >= maxScore - 0.15f
-                    }
-                    wholeCandidates.maxByOrNull { areaRatios[it] }
-                        ?: (0 until numMasks).maxByOrNull { scores[it] }
-                        ?: 0
-                } else {
-                    0
-                }
-
-                val offset = bestMaskIdx * maskStride
-                if (offset + maskStride > allMasks.size) return null
-
-                val selectedMask = allMasks.copyOfRange(offset, offset + maskStride)
-                DecoderMaskResult(
-                    maskLogits = selectedMask,
-                    maskW = maskW,
-                    maskH = maskH,
-                    resizedW = embedding.resizedWidth,
-                    resizedH = embedding.resizedHeight
-                )
             }
         } catch (e: Throwable) {
-            Log.e(TAG, "EdgeSAM decoder inference failed", e)
+            Log.e(TAG, "RMBG-1.4 inference failed", e)
             null
-        } finally {
-            tensorsToClose.forEach { runCatching { it.close() } }
         }
     }
 
-    private fun buildCutoutFromMask(
+    /**
+     * Isolates the connected foreground component under the user's tap so separate subjects
+     * (e.g. two people standing apart) can be picked individually, while touching parts
+     * (e.g. person sitting on a bike) remain one unified component.
+     */
+    private fun isolateTappedComponent(
+        matte1024: FloatArray,
+        tapNormX: Float,
+        tapNormY: Float
+    ): FloatArray {
+        val g = 256
+        val step = RMBG_INPUT_SIZE / g // 4
+        val fg = BooleanArray(g * g)
+        for (gy in 0 until g) {
+            val row1024 = (gy * step + 1) * RMBG_INPUT_SIZE
+            val rowG = gy * g
+            for (gx in 0 until g) {
+                fg[rowG + gx] = matte1024[row1024 + gx * step + 1] >= 0.38f
+            }
+        }
+
+        val tapGX = (tapNormX * g).toInt().coerceIn(0, g - 1)
+        val tapGY = (tapNormY * g).toInt().coerceIn(0, g - 1)
+        var seedIdx = tapGY * g + tapGX
+
+        // If user tapped slightly outside edge, snap to nearest foreground pixel within 18 grid cells
+        if (!fg[seedIdx]) {
+            var bestDist = Int.MAX_VALUE
+            var bestSeed = -1
+            val r = 18
+            for (dy in -r..r) {
+                val ny = tapGY + dy
+                if (ny !in 0 until g) continue
+                for (dx in -r..r) {
+                    val nx = tapGX + dx
+                    if (nx !in 0 until g) continue
+                    val idx = ny * g + nx
+                    if (fg[idx]) {
+                        val d = dx * dx + dy * dy
+                        if (d < bestDist) {
+                            bestDist = d
+                            bestSeed = idx
+                        }
+                    }
+                }
+            }
+            if (bestSeed >= 0) {
+                seedIdx = bestSeed
+            } else {
+                // Tapped far from any subject: keep the whole salient matte
+                return matte1024
+            }
+        }
+
+        // Flood-fill the tapped connected component
+        val keep = BooleanArray(g * g)
+        val queue = IntArray(g * g)
+        var head = 0
+        var tail = 0
+        queue[tail++] = seedIdx
+        keep[seedIdx] = true
+        while (head < tail) {
+            val cur = queue[head++]
+            val cy = cur / g
+            val cx = cur % g
+            if (cy > 0) {
+                val n = (cy - 1) * g + cx
+                if (fg[n] && !keep[n]) { keep[n] = true; queue[tail++] = n }
+            }
+            if (cy < g - 1) {
+                val n = (cy + 1) * g + cx
+                if (fg[n] && !keep[n]) { keep[n] = true; queue[tail++] = n }
+            }
+            if (cx > 0) {
+                val n = cy * g + (cx - 1)
+                if (fg[n] && !keep[n]) { keep[n] = true; queue[tail++] = n }
+            }
+            if (cx < g - 1) {
+                val n = cy * g + (cx + 1)
+                if (fg[n] && !keep[n]) { keep[n] = true; queue[tail++] = n }
+            }
+        }
+
+        // Dilate kept component by 2 grid cells (8 px in 1024 space) to preserve soft hair/fur edges
+        val keepDilated = BooleanArray(g * g)
+        for (y in 0 until g) {
+            for (x in 0 until g) {
+                var hit = false
+                loop@ for (dy in -2..2) {
+                    val ny = y + dy
+                    if (ny !in 0 until g) continue
+                    for (dx in -2..2) {
+                        val nx = x + dx
+                        if (nx in 0 until g && keep[ny * g + nx]) {
+                            hit = true
+                            break@loop
+                        }
+                    }
+                }
+                keepDilated[y * g + x] = hit
+            }
+        }
+
+        return FloatArray(RMBG_INPUT_SIZE * RMBG_INPUT_SIZE) { idx ->
+            val y1024 = idx / RMBG_INPUT_SIZE
+            val x1024 = idx % RMBG_INPUT_SIZE
+            val gIdx = (y1024 / step) * g + (x1024 / step)
+            if (keepDilated[gIdx]) matte1024[idx] else 0f
+        }
+    }
+
+    private fun buildCutoutFromMatte(
         sourceBitmap: Bitmap,
-        maskLogits: FloatArray,
-        maskW: Int,
-        maskH: Int,
-        resizedW: Int,
-        resizedH: Int
+        matte1024: FloatArray
     ): SubjectCutoutResult? {
         val srcW = sourceBitmap.width
         val srcH = sourceBitmap.height
-        val validMaskW = (resizedW.toFloat() / SAM_INPUT_SIZE.toFloat()) * maskW
-        val validMaskH = (resizedH.toFloat() / SAM_INPUT_SIZE.toFloat()) * maskH
-
-        // Find bounding box in source coordinates via smooth alpha sampling
-        val alphaRow = ByteArray(srcW)
         val alphaFull = IntArray(srcW * srcH)
         var minX = srcW
         var minY = srcH
@@ -437,31 +371,31 @@ class EdgeSamEngine private constructor(private val context: Context) {
         var maxY = -1
 
         for (y in 0 until srcH) {
-            val my = (y.toFloat() / srcH.toFloat()) * validMaskH
-            val y0 = my.toInt().coerceIn(0, maskH - 1)
-            val y1 = (y0 + 1).coerceIn(0, maskH - 1)
+            val my = (y.toFloat() / srcH.toFloat()) * (RMBG_INPUT_SIZE - 1)
+            val y0 = my.toInt().coerceIn(0, RMBG_INPUT_SIZE - 1)
+            val y1 = (y0 + 1).coerceIn(0, RMBG_INPUT_SIZE - 1)
             val wy = (my - y0).coerceIn(0f, 1f)
-            val row0 = y0 * maskW
-            val row1 = y1 * maskW
+            val row0 = y0 * RMBG_INPUT_SIZE
+            val row1 = y1 * RMBG_INPUT_SIZE
 
             for (x in 0 until srcW) {
-                val mx = (x.toFloat() / srcW.toFloat()) * validMaskW
-                val x0 = mx.toInt().coerceIn(0, maskW - 1)
-                val x1 = (x0 + 1).coerceIn(0, maskW - 1)
+                val mx = (x.toFloat() / srcW.toFloat()) * (RMBG_INPUT_SIZE - 1)
+                val x0 = mx.toInt().coerceIn(0, RMBG_INPUT_SIZE - 1)
+                val x1 = (x0 + 1).coerceIn(0, RMBG_INPUT_SIZE - 1)
                 val wx = (mx - x0).coerceIn(0f, 1f)
 
-                val v00 = maskLogits[row0 + x0]
-                val v10 = maskLogits[row0 + x1]
-                val v01 = maskLogits[row1 + x0]
-                val v11 = maskLogits[row1 + x1]
-                val logit = (v00 * (1f - wx) + v10 * wx) * (1f - wy) +
+                val v00 = matte1024[row0 + x0]
+                val v10 = matte1024[row0 + x1]
+                val v01 = matte1024[row1 + x0]
+                val v11 = matte1024[row1 + x1]
+                val m = (v00 * (1f - wx) + v10 * wx) * (1f - wy) +
                     (v01 * (1f - wx) + v11 * wx) * wy
 
-                // Soft anti-aliased edge around logit = 0
-                val alpha = ((logit + 0.35f) / 0.70f).coerceIn(0f, 1f)
+                // Crisp anti-aliased alpha contrast curve
+                val alpha = ((m - 0.12f) / 0.76f).coerceIn(0f, 1f)
                 val aInt = (alpha * 255f).roundToInt()
                 alphaFull[y * srcW + x] = aInt
-                if (aInt >= 128) {
+                if (aInt >= 120) {
                     if (x < minX) minX = x
                     if (x > maxX) maxX = x
                     if (y < minY) minY = y
@@ -498,7 +432,6 @@ class EdgeSamEngine private constructor(private val context: Context) {
         val cutoutBitmap = Bitmap.createBitmap(cropW, cropH, Bitmap.Config.ARGB_8888)
         cutoutBitmap.setPixels(srcPixels, 0, cropW, 0, 0, cropW, cropH)
 
-        // Extract normalized contour points around the subject for the shimmer outline
         val contour = extractNormalizedContour(alphaFull, srcW, srcH, minX, minY, maxX, maxY)
 
         return SubjectCutoutResult(
@@ -508,6 +441,11 @@ class EdgeSamEngine private constructor(private val context: Context) {
         )
     }
 
+    /**
+     * Extracts a smooth, spike-free outer contour using Moore-Neighbor boundary tracing on the
+     * largest connected foreground component followed by Chaikin corner-cutting smoothing.
+     * Avoids atan2 radial sorting, which creates cross-concavity spikes on arms, legs, etc.
+     */
     private fun extractNormalizedContour(
         alphaFull: IntArray,
         srcW: Int,
@@ -517,26 +455,166 @@ class EdgeSamEngine private constructor(private val context: Context) {
         maxX: Int,
         maxY: Int
     ): List<Pair<Float, Float>> {
-        val cx = (minX + maxX) * 0.5f
-        val cy = (minY + maxY) * 0.5f
-        val step = max(2, min(srcW, srcH) / 140)
-        val borderPts = ArrayList<Pair<Float, Float>>(96)
-        for (y in minY..maxY step step) {
-            for (x in minX..maxX step step) {
-                val idx = y * srcW + x
-                if (alphaFull[idx] < 128) continue
-                val leftOff = x - step < 0 || alphaFull[y * srcW + (x - step)] < 128
-                val rightOff = x + step >= srcW || alphaFull[y * srcW + (x + step)] < 128
-                val topOff = y - step < 0 || alphaFull[(y - step) * srcW + x] < 128
-                val bottomOff = y + step >= srcH || alphaFull[(y + step) * srcW + x] < 128
-                if (leftOff || rightOff || topOff || bottomOff) {
-                    borderPts.add(x.toFloat() / srcW to y.toFloat() / srcH)
+        val boxW = (maxX - minX + 1).coerceAtLeast(1)
+        val boxH = (maxY - minY + 1).coerceAtLeast(1)
+        val targetGrid = 160
+        val scale = min(targetGrid.toFloat() / max(srcW, srcH).toFloat(), 1f)
+        val gw = (srcW * scale).roundToInt().coerceIn(16, targetGrid)
+        val gh = (srcH * scale).roundToInt().coerceIn(16, targetGrid)
+        if (boxW < 4 || boxH < 4) return emptyList()
+
+        val padW = gw + 2
+        val padH = gh + 2
+        val raw = BooleanArray(padW * padH)
+        for (gy in 0 until gh) {
+            val sy = ((gy + 0.5f) / gh * srcH).toInt().coerceIn(0, srcH - 1)
+            val srcRow = sy * srcW
+            val dstRow = (gy + 1) * padW
+            for (gx in 0 until gw) {
+                val sx = ((gx + 0.5f) / gw * srcW).toInt().coerceIn(0, srcW - 1)
+                raw[dstRow + gx + 1] = alphaFull[srcRow + sx] >= 128
+            }
+        }
+
+        // 3x3 morphological close (dilate then erode) to bridge 1-cell gaps
+        val dilated = BooleanArray(padW * padH)
+        for (y in 1..gh) {
+            for (x in 1..gw) {
+                var hit = false
+                loop@ for (dy in -1..1) {
+                    val r = (y + dy) * padW
+                    for (dx in -1..1) {
+                        if (raw[r + x + dx]) {
+                            hit = true
+                            break@loop
+                        }
+                    }
+                }
+                dilated[y * padW + x] = hit
+            }
+        }
+        val closed = BooleanArray(padW * padH)
+        for (y in 1..gh) {
+            for (x in 1..gw) {
+                var all = true
+                loop@ for (dy in -1..1) {
+                    val r = (y + dy) * padW
+                    for (dx in -1..1) {
+                        if (!dilated[r + x + dx]) {
+                            all = false
+                            break@loop
+                        }
+                    }
+                }
+                closed[y * padW + x] = all
+            }
+        }
+
+        // Keep only the largest 4-connected foreground component
+        val visited = BooleanArray(padW * padH)
+        val queue = IntArray(padW * padH)
+        var bestComp: IntArray? = null
+        var bestSize = 0
+        for (y in 1..gh) {
+            for (x in 1..gw) {
+                val startIdx = y * padW + x
+                if (!closed[startIdx] || visited[startIdx]) continue
+                var head = 0
+                var tail = 0
+                queue[tail++] = startIdx
+                visited[startIdx] = true
+                while (head < tail) {
+                    val cur = queue[head++]
+                    val cy = cur / padW
+                    val cx = cur % padW
+                    val n1 = (cy - 1) * padW + cx
+                    val n2 = (cy + 1) * padW + cx
+                    val n3 = cy * padW + (cx - 1)
+                    val n4 = cy * padW + (cx + 1)
+                    if (closed[n1] && !visited[n1]) { visited[n1] = true; queue[tail++] = n1 }
+                    if (closed[n2] && !visited[n2]) { visited[n2] = true; queue[tail++] = n2 }
+                    if (closed[n3] && !visited[n3]) { visited[n3] = true; queue[tail++] = n3 }
+                    if (closed[n4] && !visited[n4]) { visited[n4] = true; queue[tail++] = n4 }
+                }
+                if (tail > bestSize) {
+                    bestSize = tail
+                    bestComp = queue.copyOfRange(0, tail)
                 }
             }
         }
-        return borderPts.sortedBy { (nx, ny) ->
-            atan2((ny * srcH - cy).toDouble(), (nx * srcW - cx).toDouble())
+        val comp = bestComp ?: return emptyList()
+        if (comp.size < 4) return emptyList()
+
+        val compMask = BooleanArray(padW * padH)
+        var startCell = comp[0]
+        for (idx in comp) {
+            compMask[idx] = true
+            if (idx < startCell) startCell = idx
         }
+
+        // Moore-Neighbor boundary trace (clockwise: W, NW, N, NE, E, SE, S, SW)
+        val dyDirs = intArrayOf(0, -1, -1, -1, 0, 1, 1, 1)
+        val dxDirs = intArrayOf(-1, -1, 0, 1, 1, 1, 0, -1)
+        val sy = startCell / padW
+        val sx = startCell % padW
+        val rawBoundary = ArrayList<Pair<Float, Float>>(256)
+        rawBoundary.add(((sx - 0.5f) / gw) to ((sy - 0.5f) / gh))
+
+        var cy = sy
+        var cx = sx
+        var backDir = 0
+        val maxSteps = (gw + gh) * 8
+        for (step in 0 until maxSteps) {
+            var moved = false
+            for (k in 0 until 8) {
+                val idx = (backDir + 1 + k) and 7
+                val ny = cy + dyDirs[idx]
+                val nx = cx + dxDirs[idx]
+                if (compMask[ny * padW + nx]) {
+                    val prevEmpty = (idx + 7) and 7
+                    val ey = cy + dyDirs[prevEmpty] - ny
+                    val ex = cx + dxDirs[prevEmpty] - nx
+                    var newBack = (idx + 4) and 7
+                    for (d in 0 until 8) {
+                        if (dyDirs[d] == ey && dxDirs[d] == ex) {
+                            newBack = d
+                            break
+                        }
+                    }
+                    backDir = newBack
+                    cy = ny
+                    cx = nx
+                    if (cy == sy && cx == sx && rawBoundary.size > 2) {
+                        moved = false
+                    } else {
+                        rawBoundary.add(((cx - 0.5f) / gw) to ((cy - 0.5f) / gh))
+                        moved = true
+                    }
+                    break
+                }
+            }
+            if (!moved) break
+        }
+        if (rawBoundary.size < 6) return emptyList()
+
+        // Uniformly resample to <= 88 vertices, then apply 3 Chaikin corner-cutting passes
+        val targetVertices = (rawBoundary.size / 3).coerceIn(24, 88)
+        val sampleStep = rawBoundary.size.toFloat() / targetVertices.toFloat()
+        var pts: List<Pair<Float, Float>> = List(targetVertices) { i ->
+            rawBoundary[(i * sampleStep).toInt() % rawBoundary.size]
+        }
+        repeat(3) {
+            val next = ArrayList<Pair<Float, Float>>(pts.size * 2)
+            val n = pts.size
+            for (i in 0 until n) {
+                val (x0, y0) = pts[i]
+                val (x1, y1) = pts[(i + 1) % n]
+                next.add((0.75f * x0 + 0.25f * x1) to (0.75f * y0 + 0.25f * y1))
+                next.add((0.25f * x0 + 0.75f * x1) to (0.25f * y0 + 0.75f * y1))
+            }
+            pts = next
+        }
+        return pts
     }
 
     fun createStickerBitmap(cutoutBitmap: Bitmap, withWhiteBorder: Boolean): Bitmap {

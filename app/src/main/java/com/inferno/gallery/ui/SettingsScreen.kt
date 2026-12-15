@@ -269,6 +269,10 @@ fun SettingsScreen(
     val updateState by viewModel.updateState.collectAsState()
 
     val smartSearchModelDownloaded by viewModel.smartSearchModelDownloaded.collectAsState()
+    val smartSearchBackend by viewModel.smartSearchBackend.collectAsState()
+    val gemma2ModelDownloaded by viewModel.gemma2ModelDownloaded.collectAsState()
+    val gemma2IndexedCount by viewModel.gemma2IndexedCount.collectAsState()
+    val gemma2DownloadWorkInfo by viewModel.gemma2ModelDownloadWorkInfo.collectAsState(initial = null)
     val unindexedSmartSearchCount by viewModel.unindexedSmartSearchCount.collectAsState()
     val smartSearchAutoIndex by viewModel.smartSearchAutoIndex.collectAsState()
     val aiIndexingSchedule by viewModel.aiIndexingSchedule.collectAsState()
@@ -342,6 +346,7 @@ fun SettingsScreen(
     var showCuratedPalettesCard by remember { mutableStateOf(false) }
     var showAiPrivacySheet by remember { mutableStateOf(false) }
     var activeAiEngineSheet by remember { mutableStateOf<AiEngineSheetType?>(null) }
+    var showManageVisualModelsSheet by remember { mutableStateOf(false) }
 
     if (showLanguageDialog) {
         LanguageSelectionDialog(
@@ -753,7 +758,8 @@ fun SettingsScreen(
     if (showAiPrivacySheet) {
         val totalDownloadedMb = (if (ocrModelDownloaded) 20.4 else 0.0) +
             (if (faceModelDownloaded) 13.2 else 0.0) +
-            (if (smartSearchModelDownloaded) 386.0 else 0.0)
+            (if (smartSearchModelDownloaded) 386.0 else 0.0) +
+            (if (gemma2ModelDownloaded) 505.0 else 0.0)
         val storageSummaryText = if (totalDownloadedMb <= 0.0) {
             "0 MB"
         } else if (totalDownloadedMb % 1.0 == 0.0) {
@@ -835,27 +841,103 @@ fun SettingsScreen(
             )
             AiEngineSheetType.CUTOUT -> AiEngineSheetSpec(
                 title = stringResource(R.string.ai_engine_cutout_title),
-                modelName = "EdgeSAM 3x (encoder + decoder)",
+                modelName = "RMBG-1.4 (1024×1024 Subject Matte)",
                 isBusy = false,
                 primaryActionLabel = null,
                 onPrimaryAction = null,
                 secondaryActionLabel = null,
                 onSecondaryAction = null,
-                deleteActionLabel = stringResource(R.string.ai_sheet_delete_model_size, "38 MB"),
+                deleteActionLabel = stringResource(R.string.ai_sheet_delete_model_size, "44 MB"),
                 onDeleteAction = { showDeleteCutoutModelConfirm = true },
                 specs = listOf(
-                    stringResource(R.string.ai_spec_architecture) to "EdgeSAM 3x (CNN + Mask Decoder)",
-                    stringResource(R.string.ai_spec_size) to "38 MB",
-                    stringResource(R.string.ai_spec_license) to "S-Lab License 1.0"
+                    stringResource(R.string.ai_spec_architecture) to "BriaAI RMBG-1.4 (1024×1024 Matte)",
+                    stringResource(R.string.ai_spec_size) to "44 MB",
+                    stringResource(R.string.ai_spec_license) to "BriaAI Non-Commercial"
                 ),
                 links = listOf(
-                    ModelLinkItem("EdgeSAM ONNX (HF)", "https://huggingface.co/tonyyang2000/EdgeSAM")
+                    ModelLinkItem("RMBG-1.4 ONNX (HF)", "https://huggingface.co/briaai/RMBG-1.4")
+                )
+            )
+            AiEngineSheetType.GEMMA2 -> AiEngineSheetSpec(
+                title = stringResource(R.string.ai_engine_gemma2_title),
+                modelName = "EmbeddingGemma-2 (q4 ONNX · MRL 256-d)",
+                isBusy = isSmartRunningNow && smartSearchBackend == com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2,
+                primaryActionLabel = stringResource(R.string.ai_sheet_clear_visual),
+                onPrimaryAction = {
+                    activeAiEngineSheet = null
+                    viewModel.clearGemma2Embeddings()
+                },
+                secondaryActionLabel = null,
+                onSecondaryAction = null,
+                deleteActionLabel = stringResource(R.string.ai_sheet_delete_model_size, "505 MB"),
+                onDeleteAction = {
+                    activeAiEngineSheet = null
+                    viewModel.deleteGemma2Model()
+                },
+                specs = listOf(
+                    stringResource(R.string.ai_spec_architecture) to "EmbeddingGemma-2 q4 (Photo + Video + Audio)",
+                    stringResource(R.string.ai_spec_size) to "505 MB",
+                    stringResource(R.string.ai_spec_license) to "Gemma Terms of Use"
+                ),
+                links = listOf(
+                    ModelLinkItem("EmbeddingGemma-2 ONNX (HF)", "https://huggingface.co/onnx-community/embeddinggemma-2-ONNX")
                 )
             )
         }
         AiEngineOverflowModalSheet(
             spec = sheetSpec,
             onDismiss = { activeAiEngineSheet = null }
+        )
+    }
+
+    if (showManageVisualModelsSheet) {
+        val isClipDownloadingNow = modelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+            modelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
+        val clipDlProgressNow = modelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
+        val isGemma2DownloadingNow = gemma2DownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+            gemma2DownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
+        val gemma2DlProgressNow = gemma2DownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
+        val gemma2SelectedNow = smartSearchBackend == com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2
+        val clipIndexedNow = maxOf(0, totalSmartSearchImagesCount - unindexedSmartSearchCount)
+        val gemma2IndexedNow = gemma2IndexedCount.coerceAtMost(totalSmartSearchImagesCount)
+
+        VisualSearchManageModelsSheet(
+            smartSearchEnabled = smartSearchAutoIndex,
+            gemma2Selected = gemma2SelectedNow,
+            totalCount = totalSmartSearchImagesCount,
+            clipDownloaded = smartSearchModelDownloaded,
+            clipDownloading = isClipDownloadingNow,
+            clipDownloadProgress = clipDlProgressNow,
+            clipIndexedCount = clipIndexedNow,
+            gemma2Downloaded = gemma2ModelDownloaded,
+            gemma2Downloading = isGemma2DownloadingNow,
+            gemma2DownloadProgress = gemma2DlProgressNow,
+            gemma2IndexedCount = gemma2IndexedNow,
+            isIndexing = clipProgressState.isIndexing,
+            onSelectBackend = { backend -> viewModel.selectVisualSearchBackend(backend) },
+            onStartClipDownload = { viewModel.startModelDownload() },
+            onCancelClipDownload = { viewModel.cancelModelDownload() },
+            onClearClipIndex = {
+                showManageVisualModelsSheet = false
+                showClearIndexConfirm = true
+            },
+            onDeleteClipModel = {
+                showManageVisualModelsSheet = false
+                showDeleteModelConfirm = true
+            },
+            onOpenClipSpecs = {
+                showManageVisualModelsSheet = false
+                activeAiEngineSheet = AiEngineSheetType.VISUAL
+            },
+            onStartGemma2Download = { viewModel.startGemma2ModelDownload() },
+            onCancelGemma2Download = { viewModel.cancelGemma2ModelDownload() },
+            onClearGemma2Index = { viewModel.clearGemma2Embeddings() },
+            onDeleteGemma2Model = { viewModel.deleteGemma2Model() },
+            onOpenGemma2Specs = {
+                showManageVisualModelsSheet = false
+                activeAiEngineSheet = AiEngineSheetType.GEMMA2
+            },
+            onDismiss = { showManageVisualModelsSheet = false }
         )
     }
 
@@ -2653,10 +2735,19 @@ fun SettingsScreen(
                                 modelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
                             val smartDownloadProgress = modelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
                             val isClipIndexing = clipProgressState.isIndexing
+                            val gemma2BackendSelected = smartSearchBackend == com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2
+                            val clipActive = smartSearchAutoIndex && !gemma2BackendSelected
+                            val gemma2Active = smartSearchAutoIndex && gemma2BackendSelected
+                            val isClipEngineIndexing = isClipIndexing && !gemma2BackendSelected
+                            val isGemma2Indexing = isClipIndexing && gemma2BackendSelected
+                            val hasLiveClipTotals = clipProgressState.total > 0
                             val unindexedClip = unindexedSmartSearchCount
                             val indexedClip = maxOf(0, totalSmartSearchImagesCount - unindexedClip)
-                            val displayClipIndexed = if (isClipIndexing) clipProgressState.progress else indexedClip
-                            val displayClipTotal = if (isClipIndexing) clipProgressState.total else totalSmartSearchImagesCount
+                            val displayClipTotal = if (isClipEngineIndexing && hasLiveClipTotals) clipProgressState.total else totalSmartSearchImagesCount
+                            val displayClipIndexed = if (isClipEngineIndexing && hasLiveClipTotals) clipProgressState.progress else indexedClip
+                            val gemma2Total = if (isGemma2Indexing && hasLiveClipTotals) clipProgressState.total else totalSmartSearchImagesCount
+                            val gemma2Indexed = if (isGemma2Indexing && hasLiveClipTotals) clipProgressState.progress else gemma2IndexedCount.coerceAtMost(gemma2Total)
+                            val gemma2Pending = (gemma2Total - gemma2Indexed).coerceAtLeast(0)
 
                             val anyModelDownloaded = ocrModelDownloaded || faceModelDownloaded || smartSearchModelDownloaded
                             val activeEnginePairs = buildList {
@@ -2765,13 +2856,66 @@ fun SettingsScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
+                                    },
+                                    {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.ai_indexing_schedule_title),
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            SingleChoiceSegmentedButtonRow(
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                val schedules = listOf(
+                                                    com.inferno.gallery.data.AiIndexingSchedule.ANYTIME to stringResource(R.string.ai_indexing_schedule_anytime),
+                                                    com.inferno.gallery.data.AiIndexingSchedule.CHARGING_ONLY to stringResource(R.string.ai_indexing_schedule_charging),
+                                                    com.inferno.gallery.data.AiIndexingSchedule.AT_NIGHT to stringResource(R.string.ai_indexing_schedule_night)
+                                                )
+                                                schedules.forEachIndexed { index, (schedule, label) ->
+                                                    SegmentedButton(
+                                                        shape = SegmentedButtonDefaults.itemShape(
+                                                            index = index,
+                                                            count = schedules.size
+                                                        ),
+                                                        onClick = { viewModel.setAiIndexingSchedule(schedule) },
+                                                        selected = aiIndexingSchedule == schedule,
+                                                        label = {
+                                                            Text(
+                                                                text = label,
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = when (aiIndexingSchedule) {
+                                                    com.inferno.gallery.data.AiIndexingSchedule.ANYTIME ->
+                                                        stringResource(R.string.ai_indexing_schedule_anytime_sub)
+                                                    com.inferno.gallery.data.AiIndexingSchedule.CHARGING_ONLY ->
+                                                        stringResource(R.string.ai_indexing_schedule_charging_sub)
+                                                    com.inferno.gallery.data.AiIndexingSchedule.AT_NIGHT ->
+                                                        stringResource(R.string.ai_indexing_schedule_night_sub)
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 )
                             )
 
-                            // ── Section Header: On-device engines ──
+                            // ── Section Header: Search & recognition ──
                             Text(
-                                text = stringResource(R.string.ai_engines_section_title),
+                                text = stringResource(R.string.ai_section_search_recognition),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold,
@@ -2780,40 +2924,50 @@ fun SettingsScreen(
                                     .padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
                             )
 
-                            // ── Engine 1: Text in photos (PaddleOCR PP-OCRv5 Mobile) ──
-                            AiEngineSettingsCard(
-                                title = stringResource(R.string.ai_engine_text_title),
-                                subtitle = stringResource(R.string.ai_engine_text_sub),
-                                icon = ImageVector.vectorResource(R.drawable.ic_ms_text_fields),
-                                modelSizeText = "20.4 MB",
-                                enabled = ocrIndexingEnabled,
-                                downloaded = ocrModelDownloaded,
-                                downloading = isOcrDownloading,
-                                downloadProgress = ocrDownloadProgress,
-                                isActive = isOcrRunning,
-                                isQueued = false,
-                                indexedCount = ocrIndexed,
-                                totalCount = ocrTotal,
-                                pendingCount = (ocrTotal - ocrIndexed).coerceAtLeast(0),
-                                currentItemName = ocrProgressState.currentImageName,
-                                onToggleEnabled = { viewModel.setOcrIndexingEnabled(!ocrIndexingEnabled) },
-                                onStartDownload = { viewModel.startOcrModelDownload() },
-                                onCancelDownload = { viewModel.cancelOcrModelDownload() },
-                                onStartScan = { viewModel.startOcrIndexing() },
-                                onPauseScan = { viewModel.stopOcrIndexing() },
-                                onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.TEXT },
-                                specs = listOf(
-                                    stringResource(R.string.ai_spec_models) to "PP-OCRv5 Mobile (det + rec)",
-                                    stringResource(R.string.ai_spec_size) to "20.4 MB",
-                                    stringResource(R.string.ai_spec_license) to "Apache-2.0"
-                                ),
-                                links = listOf(
-                                    ModelLinkItem("PP-OCRv5 Rec (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx"),
-                                    ModelLinkItem("PP-OCRv5 Det (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx")
-                                )
+                            val isGemma2Downloading = gemma2DownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
+                                gemma2DownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
+                            val gemma2DownloadProgress = gemma2DownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
+
+                            // ── Visual Search (Unified MobileCLIP2 / EmbeddingGemma-2) ──
+                            VisualSearchDualEngineCard(
+                                masterEnabled = smartSearchAutoIndex,
+                                gemma2Selected = gemma2BackendSelected,
+                                onToggleMaster = { viewModel.toggleVisualSearchMaster(!smartSearchAutoIndex) },
+                                onSelectBackend = { backend -> viewModel.selectVisualSearchBackend(backend) },
+                                clipDownloaded = smartSearchModelDownloaded,
+                                clipDownloading = isSmartDownloading,
+                                clipDownloadProgress = smartDownloadProgress,
+                                clipIndexedCount = displayClipIndexed,
+                                clipTotalCount = displayClipTotal,
+                                clipPendingCount = (displayClipTotal - displayClipIndexed).coerceAtLeast(0),
+                                gemma2Downloaded = gemma2ModelDownloaded,
+                                gemma2Downloading = isGemma2Downloading,
+                                gemma2DownloadProgress = gemma2DownloadProgress,
+                                gemma2IndexedCount = gemma2Indexed,
+                                gemma2TotalCount = gemma2Total,
+                                gemma2PendingCount = gemma2Pending,
+                                isIndexing = isClipIndexing,
+                                currentItemName = clipProgressState.currentImageName,
+                                onStartClipDownload = { viewModel.startModelDownload() },
+                                onCancelClipDownload = { viewModel.cancelModelDownload() },
+                                onStartGemma2Download = { viewModel.startGemma2ModelDownload() },
+                                onCancelGemma2Download = { viewModel.cancelGemma2ModelDownload() },
+                                onStartScan = {
+                                    if (gemma2BackendSelected) viewModel.startGemma2Indexing()
+                                    else viewModel.startMobileClip2Indexing()
+                                },
+                                onPauseScan = { viewModel.stopSmartSearchIndexing() },
+                                onOpenManageModels = { showManageVisualModelsSheet = true },
+                                onOpenSpecs = {
+                                    activeAiEngineSheet = if (gemma2BackendSelected) {
+                                        AiEngineSheetType.GEMMA2
+                                    } else {
+                                        AiEngineSheetType.VISUAL
+                                    }
+                                }
                             )
 
-                            // ── Engine 2: People & faces (YuNet + MobileFaceNet w600k) ──
+                            // ── People & faces (YuNet + MobileFaceNet w600k) ──
                             AiEngineSettingsCard(
                                 title = stringResource(R.string.ai_engine_faces_title),
                                 subtitle = stringResource(
@@ -2859,49 +3013,60 @@ fun SettingsScreen(
                                 }
                             )
 
-                            // ── Engine 3: Visual search (MobileCLIP2-S2 FastViT-MCi2) ──
+                            // ── Text in photos (PaddleOCR PP-OCRv5 Mobile) ──
                             AiEngineSettingsCard(
-                                title = stringResource(R.string.ai_engine_visual_title),
-                                subtitle = stringResource(R.string.ai_engine_visual_sub),
-                                icon = ImageVector.vectorResource(R.drawable.ic_ms_search_sparkle),
-                                modelSizeText = "386 MB",
-                                enabled = smartSearchAutoIndex,
-                                downloaded = smartSearchModelDownloaded,
-                                downloading = isSmartDownloading,
-                                downloadProgress = smartDownloadProgress,
-                                isActive = isClipIndexing,
+                                title = stringResource(R.string.ai_engine_text_title),
+                                subtitle = stringResource(R.string.ai_engine_text_sub),
+                                icon = ImageVector.vectorResource(R.drawable.ic_ms_text_fields),
+                                modelSizeText = "20.4 MB",
+                                enabled = ocrIndexingEnabled,
+                                downloaded = ocrModelDownloaded,
+                                downloading = isOcrDownloading,
+                                downloadProgress = ocrDownloadProgress,
+                                isActive = isOcrRunning,
                                 isQueued = false,
-                                indexedCount = displayClipIndexed,
-                                totalCount = displayClipTotal,
-                                pendingCount = unindexedClip,
-                                currentItemName = clipProgressState.currentImageName,
-                                onToggleEnabled = { viewModel.setSmartSearchAutoIndex(!smartSearchAutoIndex) },
-                                onStartDownload = { viewModel.startModelDownload() },
-                                onCancelDownload = { viewModel.cancelModelDownload() },
-                                onStartScan = { viewModel.startSmartSearchIndexing() },
-                                onPauseScan = { viewModel.stopSmartSearchIndexing() },
-                                onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.VISUAL },
+                                indexedCount = ocrIndexed,
+                                totalCount = ocrTotal,
+                                pendingCount = (ocrTotal - ocrIndexed).coerceAtLeast(0),
+                                currentItemName = ocrProgressState.currentImageName,
+                                onToggleEnabled = { viewModel.setOcrIndexingEnabled(!ocrIndexingEnabled) },
+                                onStartDownload = { viewModel.startOcrModelDownload() },
+                                onCancelDownload = { viewModel.cancelOcrModelDownload() },
+                                onStartScan = { viewModel.startOcrIndexing() },
+                                onPauseScan = { viewModel.stopOcrIndexing() },
+                                onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.TEXT },
                                 specs = listOf(
-                                    stringResource(R.string.ai_spec_architecture) to "MobileCLIP2-S2 (FastViT-MCi2)",
-                                    stringResource(R.string.ai_spec_size) to "386 MB",
-                                    stringResource(R.string.ai_spec_license) to "MIT (Apple / RuteNL)"
+                                    stringResource(R.string.ai_spec_models) to "PP-OCRv5 Mobile (det + rec)",
+                                    stringResource(R.string.ai_spec_size) to "20.4 MB",
+                                    stringResource(R.string.ai_spec_license) to "Apache-2.0"
                                 ),
                                 links = listOf(
-                                    ModelLinkItem("MobileCLIP2 ONNX (HF)", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
-                                    ModelLinkItem("Model Card (Apple)", "https://huggingface.co/apple/MobileCLIP2-S2")
+                                    ModelLinkItem("PP-OCRv5 Rec (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx"),
+                                    ModelLinkItem("PP-OCRv5 Det (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx")
                                 )
+                            )
+
+                            // ── Section Header: Photo viewer tools ──
+                            Text(
+                                text = stringResource(R.string.ai_section_viewer_tools),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
                             )
 
                             val isCutoutDownloading = cutoutModelDownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
                                 cutoutModelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
                             val cutoutDownloadProgress = cutoutModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
 
-                            // ── Engine 4: Subject Cutout & Stickers (EdgeSAM 3x) ──
+                            // ── Subject Cutout & Stickers (RMBG-1.4) ──
                             AiEngineSettingsCard(
                                 title = stringResource(R.string.ai_engine_cutout_title),
                                 subtitle = stringResource(R.string.ai_engine_cutout_sub),
                                 icon = ImageVector.vectorResource(R.drawable.ic_ms_auto_fix_high),
-                                modelSizeText = "38 MB",
+                                modelSizeText = "44 MB",
                                 enabled = viewerSubjectCutoutEnabled,
                                 downloaded = cutoutModelDownloaded,
                                 downloading = isCutoutDownloading,
@@ -2919,71 +3084,17 @@ fun SettingsScreen(
                                 onPauseScan = {},
                                 onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.CUTOUT },
                                 specs = listOf(
-                                    stringResource(R.string.ai_spec_architecture) to "EdgeSAM 3x (CNN + Mask Decoder)",
-                                    stringResource(R.string.ai_spec_size) to "38 MB",
-                                    stringResource(R.string.ai_spec_license) to "S-Lab License 1.0"
+                                    stringResource(R.string.ai_spec_architecture) to "BriaAI RMBG-1.4 (1024×1024 Matte)",
+                                    stringResource(R.string.ai_spec_size) to "44 MB",
+                                    stringResource(R.string.ai_spec_license) to "BriaAI Non-Commercial"
                                 ),
                                 links = listOf(
-                                    ModelLinkItem("EdgeSAM ONNX (HF)", "https://huggingface.co/tonyyang2000/EdgeSAM")
+                                    ModelLinkItem("RMBG-1.4 ONNX (HF)", "https://huggingface.co/briaai/RMBG-1.4")
                                 ),
                                 showIndexingProgress = false,
                                 onDemandStatusText = stringResource(
                                     if (viewerSubjectCutoutEnabled) R.string.ai_cutout_ready_status
                                     else R.string.ai_cutout_paused_status
-                                )
-                            )
-
-                            SettingsGroupCard(
-                                title = stringResource(R.string.ai_indexing_schedule_title),
-                                items = listOf(
-                                    {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            SingleChoiceSegmentedButtonRow(
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                val schedules = listOf(
-                                                    com.inferno.gallery.data.AiIndexingSchedule.ANYTIME to stringResource(R.string.ai_indexing_schedule_anytime),
-                                                    com.inferno.gallery.data.AiIndexingSchedule.CHARGING_ONLY to stringResource(R.string.ai_indexing_schedule_charging),
-                                                    com.inferno.gallery.data.AiIndexingSchedule.AT_NIGHT to stringResource(R.string.ai_indexing_schedule_night)
-                                                )
-                                                schedules.forEachIndexed { index, (schedule, label) ->
-                                                    SegmentedButton(
-                                                        shape = SegmentedButtonDefaults.itemShape(
-                                                            index = index,
-                                                            count = schedules.size
-                                                        ),
-                                                        onClick = { viewModel.setAiIndexingSchedule(schedule) },
-                                                        selected = aiIndexingSchedule == schedule,
-                                                        label = {
-                                                            Text(
-                                                                text = label,
-                                                                maxLines = 1,
-                                                                softWrap = false,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                            Text(
-                                                text = when (aiIndexingSchedule) {
-                                                    com.inferno.gallery.data.AiIndexingSchedule.ANYTIME ->
-                                                        stringResource(R.string.ai_indexing_schedule_anytime_sub)
-                                                    com.inferno.gallery.data.AiIndexingSchedule.CHARGING_ONLY ->
-                                                        stringResource(R.string.ai_indexing_schedule_charging_sub)
-                                                    com.inferno.gallery.data.AiIndexingSchedule.AT_NIGHT ->
-                                                        stringResource(R.string.ai_indexing_schedule_night_sub)
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
                                 )
                             )
 
@@ -3713,7 +3824,7 @@ private data class ModelLinkItem(
     val icon: ImageVector? = null
 )
 
-private enum class AiEngineSheetType { TEXT, FACES, VISUAL, CUTOUT }
+private enum class AiEngineSheetType { TEXT, FACES, VISUAL, CUTOUT, GEMMA2 }
 
 private data class AiEngineSheetSpec(
     val title: String,
@@ -4438,6 +4549,607 @@ private fun AiEngineOverflowModalSheet(
             }
 
             AiSpecsCardContent(specs = spec.specs, links = spec.links)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VisualSearchDualEngineCard(
+    masterEnabled: Boolean,
+    gemma2Selected: Boolean,
+    onToggleMaster: () -> Unit,
+    onSelectBackend: (com.inferno.gallery.data.SmartSearchBackend) -> Unit,
+    clipDownloaded: Boolean,
+    clipDownloading: Boolean,
+    clipDownloadProgress: Int,
+    clipIndexedCount: Int,
+    clipTotalCount: Int,
+    clipPendingCount: Int,
+    gemma2Downloaded: Boolean,
+    gemma2Downloading: Boolean,
+    gemma2DownloadProgress: Int,
+    gemma2IndexedCount: Int,
+    gemma2TotalCount: Int,
+    gemma2PendingCount: Int,
+    isIndexing: Boolean,
+    currentItemName: String?,
+    onStartClipDownload: () -> Unit,
+    onCancelClipDownload: () -> Unit,
+    onStartGemma2Download: () -> Unit,
+    onCancelGemma2Download: () -> Unit,
+    onStartScan: () -> Unit,
+    onPauseScan: () -> Unit,
+    onOpenManageModels: () -> Unit,
+    onOpenSpecs: () -> Unit
+) {
+    val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+    val selectedDownloaded = if (gemma2Selected) gemma2Downloaded else clipDownloaded
+    val selectedDownloading = if (gemma2Selected) gemma2Downloading else clipDownloading
+    val selectedDownloadProgress = if (gemma2Selected) gemma2DownloadProgress else clipDownloadProgress
+    val selectedIndexed = if (gemma2Selected) gemma2IndexedCount else clipIndexedCount
+    val selectedTotal = if (gemma2Selected) gemma2TotalCount else clipTotalCount
+    val selectedPending = if (gemma2Selected) gemma2PendingCount else clipPendingCount
+    val selectedSizeText = if (gemma2Selected) "505 MB" else "386 MB"
+
+    val headerSubtitle = when {
+        selectedDownloading -> stringResource(
+            if (gemma2Selected) R.string.ai_visual_gemma2_short else R.string.ai_visual_clip_short
+        ) + " · ${selectedDownloadProgress.coerceIn(0, 100)}%"
+        !masterEnabled -> stringResource(R.string.ai_visual_off_sub)
+        gemma2Selected -> stringResource(R.string.ai_visual_active_gemma2)
+        else -> stringResource(R.string.ai_visual_active_clip)
+    }
+
+    SettingsGroupCard(
+        items = listOf(
+            {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Header row with master switch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (masterEnabled) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = if (masterEnabled) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search_sparkle),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.ai_engine_visual_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = headerSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = masterEnabled,
+                            onCheckedChange = { onToggleMaster() }
+                        )
+                    }
+
+                    // 2-Model Mutually Exclusive Pill Selector (spacious 2-line layout)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                Triple(
+                                    com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2,
+                                    stringResource(R.string.ai_visual_clip_short),
+                                    stringResource(R.string.ai_visual_clip_meta)
+                                ),
+                                Triple(
+                                    com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2,
+                                    stringResource(R.string.ai_visual_gemma2_short),
+                                    stringResource(R.string.ai_visual_gemma2_meta)
+                                )
+                            ).forEach { (backend, title, meta) ->
+                                val isSelected = if (backend == com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2) {
+                                    gemma2Selected
+                                } else {
+                                    !gemma2Selected
+                                }
+                                Surface(
+                                    onClick = { onSelectBackend(backend) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                    else Color.Transparent,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                            ),
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // State Body for the Selected Engine
+                    when {
+                        selectedDownloading -> {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.viewer_cutout_sheet_downloading),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${selectedDownloadProgress.coerceIn(0, 100)}%",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { (selectedDownloadProgress.coerceIn(0, 100)) / 100f },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(ShapeFull)
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = onOpenManageModels) {
+                                    Text(stringResource(R.string.ai_visual_manage_models))
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (gemma2Selected) onCancelGemma2Download() else onCancelClipDownload()
+                                    }
+                                ) {
+                                    Text(stringResource(android.R.string.cancel))
+                                }
+                            }
+                        }
+
+                        !selectedDownloaded -> {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (gemma2Selected) R.string.ai_visual_gemma2_dl_hint
+                                        else R.string.ai_visual_clip_dl_hint
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = onOpenSpecs) {
+                                    Text(stringResource(R.string.ai_sheet_specifications))
+                                }
+                                Button(
+                                    onClick = {
+                                        if (gemma2Selected) onStartGemma2Download() else onStartClipDownload()
+                                    }
+                                ) {
+                                    Text("Download ($selectedSizeText)")
+                                }
+                            }
+                        }
+
+                        !masterEnabled -> {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ai_visual_off_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = onOpenManageModels) {
+                                    Text(stringResource(R.string.ai_visual_manage_models))
+                                }
+                                Text(
+                                    text = "${numberFormat.format(selectedIndexed)} / ${numberFormat.format(selectedTotal)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        else -> {
+                            val pct = if (selectedTotal > 0) {
+                                ((selectedIndexed.toFloat() / selectedTotal.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                            } else 0
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${numberFormat.format(selectedIndexed)} / ${numberFormat.format(selectedTotal)} indexed",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = if (isIndexing) "$pct%" else "${numberFormat.format(selectedPending)} pending",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = if (isIndexing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = {
+                                            if (selectedTotal > 0) (selectedIndexed.toFloat() / selectedTotal.toFloat()).coerceIn(0f, 1f)
+                                            else 0f
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(ShapeFull)
+                                    )
+                                    if (isIndexing && !currentItemName.isNullOrBlank()) {
+                                        Text(
+                                            text = currentItemName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = onOpenManageModels) {
+                                    Text(stringResource(R.string.ai_visual_manage_models))
+                                }
+                                if (isIndexing) {
+                                    OutlinedButton(onClick = onPauseScan) {
+                                        Text("Pause")
+                                    }
+                                } else {
+                                    Button(onClick = onStartScan) {
+                                        Text(
+                                            if (selectedPending == 0 && selectedTotal > 0) {
+                                                stringResource(R.string.ai_visual_rescan)
+                                            } else {
+                                                "Scan"
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        )
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VisualSearchManageModelsSheet(
+    smartSearchEnabled: Boolean,
+    gemma2Selected: Boolean,
+    totalCount: Int,
+    clipDownloaded: Boolean,
+    clipDownloading: Boolean,
+    clipDownloadProgress: Int,
+    clipIndexedCount: Int,
+    gemma2Downloaded: Boolean,
+    gemma2Downloading: Boolean,
+    gemma2DownloadProgress: Int,
+    gemma2IndexedCount: Int,
+    isIndexing: Boolean,
+    onSelectBackend: (com.inferno.gallery.data.SmartSearchBackend) -> Unit,
+    onStartClipDownload: () -> Unit,
+    onCancelClipDownload: () -> Unit,
+    onClearClipIndex: () -> Unit,
+    onDeleteClipModel: () -> Unit,
+    onOpenClipSpecs: () -> Unit,
+    onStartGemma2Download: () -> Unit,
+    onCancelGemma2Download: () -> Unit,
+    onClearGemma2Index: () -> Unit,
+    onDeleteGemma2Model: () -> Unit,
+    onOpenGemma2Specs: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = ShapeEdgeTop,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(
+                    text = stringResource(R.string.ai_visual_manage_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.ai_visual_manage_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            VisualModelManageRow(
+                name = "MobileCLIP2-S2",
+                meta = if (clipDownloaded) {
+                    "386 MB · ${numberFormat.format(clipIndexedCount)} / ${numberFormat.format(totalCount)} indexed"
+                } else {
+                    "386 MB · Fast English & scene search"
+                },
+                isActive = smartSearchEnabled && !gemma2Selected,
+                downloaded = clipDownloaded,
+                downloading = clipDownloading,
+                downloadProgress = clipDownloadProgress,
+                busy = isIndexing && !gemma2Selected,
+                onSelect = { onSelectBackend(com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2) },
+                onDownload = onStartClipDownload,
+                onCancelDownload = onCancelClipDownload,
+                onClearIndex = onClearClipIndex,
+                onDeleteModel = onDeleteClipModel,
+                onOpenSpecs = onOpenClipSpecs
+            )
+
+            VisualModelManageRow(
+                name = "EmbeddingGemma-2 q4",
+                meta = if (gemma2Downloaded) {
+                    "505 MB · ${numberFormat.format(gemma2IndexedCount)} / ${numberFormat.format(totalCount)} indexed"
+                } else {
+                    "505 MB · Multilingual + Video & Audio"
+                },
+                isActive = smartSearchEnabled && gemma2Selected,
+                downloaded = gemma2Downloaded,
+                downloading = gemma2Downloading,
+                downloadProgress = gemma2DownloadProgress,
+                busy = isIndexing && gemma2Selected,
+                onSelect = { onSelectBackend(com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2) },
+                onDownload = onStartGemma2Download,
+                onCancelDownload = onCancelGemma2Download,
+                onClearIndex = onClearGemma2Index,
+                onDeleteModel = onDeleteGemma2Model,
+                onOpenSpecs = onOpenGemma2Specs
+            )
+        }
+    }
+}
+
+@Composable
+private fun VisualModelManageRow(
+    name: String,
+    meta: String,
+    isActive: Boolean,
+    downloaded: Boolean,
+    downloading: Boolean,
+    downloadProgress: Int,
+    busy: Boolean,
+    onSelect: () -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onClearIndex: () -> Unit,
+    onDeleteModel: () -> Unit,
+    onOpenSpecs: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            shape = ShapeFull,
+                            color = if (isActive) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    when {
+                                        isActive -> R.string.ai_visual_active_badge
+                                        downloaded -> R.string.ai_visual_standby_badge
+                                        else -> R.string.ai_visual_not_downloaded
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onOpenSpecs, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_info),
+                        contentDescription = stringResource(R.string.ai_sheet_specifications),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            when {
+                downloading -> {
+                    OutlinedButton(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
+                        Text("Cancel (${downloadProgress.coerceIn(0, 100)}%)", maxLines = 1)
+                    }
+                }
+                !downloaded -> {
+                    Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
+                        Text("Download", maxLines = 1)
+                    }
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!isActive) {
+                            Button(onClick = onSelect, modifier = Modifier.fillMaxWidth()) {
+                                Text("Use this model", maxLines = 1)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onClearIndex,
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Clear index", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onDeleteModel,
+                                enabled = !busy,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Delete", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

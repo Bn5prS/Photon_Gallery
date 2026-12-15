@@ -188,10 +188,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 )
             }
 
-            if (repository.smartSearchAutoIndexFlow.first() &&
-                com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(app).isModelDownloaded() &&
-                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(db, aiConfig, galleryExcluded) > 0
-            ) {
+            val activeBackend = repository.smartSearchBackendFlow.first()
+            val smartReady = when (activeBackend) {
+                com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2 ->
+                    com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(app).isModelDownloaded() &&
+                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedGemma2Count(db, aiConfig, galleryExcluded) > 0
+                com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2 ->
+                    com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(app).isModelDownloaded() &&
+                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(db, aiConfig, galleryExcluded) > 0
+            }
+            if (repository.smartSearchAutoIndexFlow.first() && smartReady) {
                 wm.enqueueUniqueWork(
                     "SmartSearchIndexWorker",
                     ExistingWorkPolicy.REPLACE,
@@ -851,6 +857,195 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    val smartSearchBackend: StateFlow<com.inferno.gallery.data.SmartSearchBackend> =
+        repository.smartSearchBackendFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2
+        )
+
+    val gemma2ModelDownloaded: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
+        val engine = com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication())
+        while (true) {
+            emit(engine.isModelDownloaded())
+            delay(5000)
+        }
+    }.flowOn(Dispatchers.IO).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val gemma2ModelDownloadWorkInfo: Flow<WorkInfo?> = WorkManager.getInstance(application)
+        .getWorkInfosForUniqueWorkFlow(com.inferno.gallery.workers.Gemma2ModelDownloadWorker.UNIQUE_WORK_NAME)
+        .map { it.firstOrNull() }
+
+    val gemma2IndexedCount: StateFlow<Int> = db.gemma2EmbeddingDao()
+        .observeIndexedCount()
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = 0
+        )
+
+    fun selectVisualSearchBackend(backend: com.inferno.gallery.data.SmartSearchBackend) {
+        viewModelScope.launch(Dispatchers.IO) {
+            WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+            when (backend) {
+                com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2 ->
+                    com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication()).close()
+                com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2 ->
+                    com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication()).closeSessions()
+            }
+            repository.updateSmartSearchBackend(backend)
+            if (smartSearchAutoIndex.value) {
+                enqueueSmartSearchIndexIfReady(backend)
+            }
+        }
+    }
+
+    fun toggleVisualSearchMaster(enable: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+            val currentBackend = smartSearchBackend.value
+            if (enable) {
+                repository.updateSmartSearchAutoIndex(true)
+                enqueueSmartSearchIndexIfReady(currentBackend)
+            } else {
+                com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication()).close()
+                com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication()).closeSessions()
+                repository.updateSmartSearchAutoIndex(false)
+            }
+        }
+    }
+
+    fun setSmartSearchBackend(backend: com.inferno.gallery.data.SmartSearchBackend) {
+        viewModelScope.launch(Dispatchers.IO) {
+            WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+            repository.updateSmartSearchBackend(backend)
+            repository.updateSmartSearchAutoIndex(true)
+            enqueueSmartSearchIndexIfReady(backend)
+        }
+    }
+
+    fun toggleMobileClip2(enable: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+            if (enable) {
+                com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication()).closeSessions()
+                repository.updateSmartSearchBackend(com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2)
+                repository.updateSmartSearchAutoIndex(true)
+                enqueueSmartSearchIndexIfReady(com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2)
+            } else {
+                com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication()).close()
+                repository.updateSmartSearchAutoIndex(false)
+            }
+        }
+    }
+
+    fun toggleGemma2(enable: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+            if (enable) {
+                com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication()).close()
+                repository.updateSmartSearchBackend(com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2)
+                repository.updateSmartSearchAutoIndex(true)
+                enqueueSmartSearchIndexIfReady(com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2)
+            } else {
+                com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication()).closeSessions()
+                repository.updateSmartSearchAutoIndex(false)
+            }
+        }
+    }
+
+    fun startMobileClip2Indexing() {
+        viewModelScope.launch(Dispatchers.IO) {
+            WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+            repository.updateSmartSearchBackend(com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2)
+            repository.updateSmartSearchAutoIndex(true)
+            enqueueSmartSearchIndexIfReady(com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2)
+        }
+    }
+
+    fun startGemma2Indexing() {
+        viewModelScope.launch(Dispatchers.IO) {
+            WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+            repository.updateSmartSearchBackend(com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2)
+            repository.updateSmartSearchAutoIndex(true)
+            enqueueSmartSearchIndexIfReady(com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2)
+        }
+    }
+
+    private suspend fun enqueueSmartSearchIndexIfReady(backend: com.inferno.gallery.data.SmartSearchBackend) {
+        val modelReady = when (backend) {
+            com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2 ->
+                com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication()).isModelDownloaded()
+            com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2 ->
+                com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication()).isModelDownloaded()
+        }
+        if (!modelReady) return
+        val (cfg, exc) = AiIndexingSupport.loadScope(getApplication())
+        val pending = when (backend) {
+            com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2 ->
+                AiIndexingSupport.getEligibleUnindexedGemma2Count(db, cfg, exc)
+            com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2 ->
+                AiIndexingSupport.getEligibleUnindexedSmartCount(db, cfg, exc)
+        }
+        if (pending <= 0) return
+        db.embeddingStatusDao().clearAllStatuses()
+        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.SmartSearchIndexWorker>()
+            .setInputData(androidx.work.workDataOf(com.inferno.gallery.workers.SmartSearchIndexWorker.KEY_BACKEND to backend.id))
+            .build()
+        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
+            "SmartSearchIndexWorker",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
+
+    fun clearGemma2Embeddings() {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (smartSearchBackend.value == com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2) {
+                WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+            }
+            db.gemma2EmbeddingDao().deleteAll()
+            db.embeddingStatusDao().clearAllStatuses()
+        }
+    }
+
+    fun startGemma2ModelDownload() {
+        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.Gemma2ModelDownloadWorker>()
+            .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
+            .build()
+        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
+            com.inferno.gallery.workers.Gemma2ModelDownloadWorker.UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    fun cancelGemma2ModelDownload() {
+        WorkManager.getInstance(getApplication()).cancelUniqueWork(
+            com.inferno.gallery.workers.Gemma2ModelDownloadWorker.UNIQUE_WORK_NAME
+        )
+    }
+
+    fun deleteGemma2Model() {
+        viewModelScope.launch(Dispatchers.IO) {
+            cancelGemma2ModelDownload()
+            com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication()).deleteModels()
+            runCatching {
+                com.inferno.gallery.data.db.DatabaseProvider.getDatabase(getApplication())
+                    .gemma2EmbeddingDao()
+                    .deleteAll()
+            }
+            if (smartSearchBackend.value == com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2) {
+                repository.updateSmartSearchBackend(com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2)
+            }
+        }
+    }
+
     fun setOcrIndexingEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateOcrIndexingEnabled(enabled)
@@ -1040,6 +1235,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun stopSmartSearchIndexing() {
         WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+        com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+            isIndexing = false,
+            progress = clipProgress.value.progress,
+            total = clipProgress.value.total,
+            currentImageName = null
+        )
     }
 
     fun clearSmartSearchEmbeddings() {

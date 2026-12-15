@@ -17,8 +17,12 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.inferno.gallery.R
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.SmartSearchBackend
+import com.inferno.gallery.data.ai.EmbeddingGemmaEngine
 import com.inferno.gallery.data.ai.SmartSearchEngine
 import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.db.Gemma2EmbeddingEntity
 import com.inferno.gallery.data.db.MediaEmbeddingEntity
 import com.inferno.gallery.data.db.MediaEmbeddingStatusEntity
 import kotlinx.coroutines.CancellationException
@@ -41,6 +45,7 @@ class SmartSearchIndexWorker(
 
     companion object {
         private const val TAG = "SmartSearchIndexWorker"
+        const val KEY_BACKEND = "backend"
         private const val NOTIFICATION_ID = 66
         private const val CHANNEL_ID = "smart_search_indexing_channel"
         private const val LOAD_CHANNEL_CAPACITY = 4
@@ -89,10 +94,13 @@ class SmartSearchIndexWorker(
 
     private data class LoadedImage(
         val mediaId: Long,
-        val bitmap: Bitmap,
+        val bitmap: Bitmap?,
         val name: String,
         val dateModified: Long,
-        val size: Long
+        val size: Long,
+        val isVideo: Boolean = false,
+        val uriString: String = "",
+        val filePath: String = ""
     )
 
     private data class EmbeddedImage(
@@ -187,7 +195,7 @@ class SmartSearchIndexWorker(
 
         val decodeOptions = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPreferredConfig = Bitmap.Config.RGB_565
         }
         val decoded = openInputStream(context, filePath, uriString).use { input ->
             BitmapFactory.decodeStream(input, null, decodeOptions)
@@ -198,7 +206,7 @@ class SmartSearchIndexWorker(
     @OptIn(ExperimentalCoroutinesApi::class)
     override suspend fun doWork(): Result {
         try {
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE)
         } catch (_: Throwable) {}
         (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
@@ -207,54 +215,78 @@ class SmartSearchIndexWorker(
             total = 0,
             currentImageName = applicationContext.getString(R.string.worker_ocr_initializing)
         )
+        val activeBackend = inputData.getString(KEY_BACKEND)?.let { SmartSearchBackend.fromId(it) }
+            ?: runCatching {
+                SettingsRepository.getInstance(applicationContext).smartSearchBackendFlow.first()
+            }.getOrDefault(SmartSearchBackend.MOBILECLIP2)
+        val gemmaEngine = EmbeddingGemmaEngine.getInstance(applicationContext)
+        val useGemma2 = activeBackend == SmartSearchBackend.EMBEDDING_GEMMA2 && gemmaEngine.isModelDownloaded()
+        val expectedDim = if (useGemma2) EmbeddingGemmaEngine.MRL_DIM else SmartSearchEngine.EMBEDDING_DIM
+
         val searchEngine = SmartSearchEngine.getInstance(applicationContext)
         var visionModelAcquired = false
+        var gemmaModelLoaded = false
         try {
-            if (!searchEngine.isModelDownloaded()) {
-                Log.e(TAG, "Models not downloaded. Cannot index.")
-                return Result.failure()
-            }
+            if (useGemma2) {
+                safeSetForeground(applicationContext.getString(R.string.worker_smart_loading_model))
+                if (!gemmaEngine.ensureLoaded()) {
+                    Log.e(TAG, "EmbeddingGemma-2 failed to load. Cannot index.")
+                    return Result.failure()
+                }
+                gemmaModelLoaded = true
+            } else {
+                if (!searchEngine.isModelDownloaded()) {
+                    Log.e(TAG, "Models not downloaded. Cannot index.")
+                    return Result.failure()
+                }
 
-            safeSetForeground(applicationContext.getString(R.string.worker_smart_loading_model))
-            searchEngine.acquireVisionModel()
-            visionModelAcquired = true
+                safeSetForeground(applicationContext.getString(R.string.worker_smart_loading_model))
+                searchEngine.acquireVisionModel()
+                visionModelAcquired = true
+            }
 
             val db = DatabaseProvider.getDatabase(applicationContext)
 
             // Clean up any zero-vector embeddings in paged cursor chunks so large libraries don't OOM
-            withContext(Dispatchers.IO) {
-                val zeroIds = mutableListOf<Long>()
-                val converter = com.inferno.gallery.data.db.EmbeddingConverter()
-                val rawDb = db.openHelper.readableDatabase
-                var lastMediaId = Long.MIN_VALUE
-                while (true) {
-                    var rowCount = 0
-                    rawDb.query(
-                        "SELECT mediaId, embedding FROM media_embeddings WHERE mediaId > ? ORDER BY mediaId ASC LIMIT 500",
-                        arrayOf(lastMediaId.toString())
-                    ).use { cursor ->
-                        while (cursor.moveToNext()) {
-                            rowCount++
-                            val id = cursor.getLong(0)
-                            lastMediaId = id
-                            val blob = cursor.getBlob(1)
-                            val vec = converter.toFloatArray(blob)
-                            if (vec == null || vec.isEmpty() || vec.all { it == 0f }) {
-                                zeroIds.add(id)
+            if (!useGemma2) {
+                withContext(Dispatchers.IO) {
+                    val zeroIds = mutableListOf<Long>()
+                    val converter = com.inferno.gallery.data.db.EmbeddingConverter()
+                    val rawDb = db.openHelper.readableDatabase
+                    var lastMediaId = Long.MIN_VALUE
+                    while (true) {
+                        var rowCount = 0
+                        rawDb.query(
+                            "SELECT mediaId, embedding FROM media_embeddings WHERE mediaId > ? ORDER BY mediaId ASC LIMIT 500",
+                            arrayOf(lastMediaId.toString())
+                        ).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                rowCount++
+                                val id = cursor.getLong(0)
+                                lastMediaId = id
+                                val blob = cursor.getBlob(1)
+                                val vec = converter.toFloatArray(blob)
+                                if (vec == null || vec.isEmpty() || vec.all { it == 0f }) {
+                                    zeroIds.add(id)
+                                }
                             }
                         }
+                        if (rowCount < 500) break
                     }
-                    if (rowCount < 500) break
-                }
-                if (zeroIds.isNotEmpty()) {
-                    Log.d(TAG, "Cleaning up ${zeroIds.size} zero-vector embeddings from DB...")
-                    db.embeddingDao().deleteEmbeddingsByMediaIdsChunked(zeroIds)
+                    if (zeroIds.isNotEmpty()) {
+                        Log.d(TAG, "Cleaning up ${zeroIds.size} zero-vector embeddings from DB...")
+                        db.embeddingDao().deleteEmbeddingsByMediaIdsChunked(zeroIds)
+                    }
                 }
             }
 
             val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
             val unindexedIds = withContext(Dispatchers.IO) {
-                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartIds(db, aiConfig, galleryExcluded)
+                if (useGemma2) {
+                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedGemma2Ids(db, aiConfig, galleryExcluded)
+                } else {
+                    com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartIds(db, aiConfig, galleryExcluded)
+                }
             }
 
             if (unindexedIds.isEmpty()) {
@@ -273,7 +305,7 @@ class SmartSearchIndexWorker(
             val alreadyIndexed = (totalCount - unindexedIds.size).coerceAtLeast(0)
             var processedCount = 0
 
-            Log.d(TAG, "Smart Search indexing started. Unindexed: ${unindexedIds.size}, total: $totalCount")
+            Log.i(TAG, "Smart Search indexing started. backend=$activeBackend, unindexed=${unindexedIds.size}, total=$totalCount")
 
             com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
                 isIndexing = true,
@@ -305,6 +337,9 @@ class SmartSearchIndexWorker(
             val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
                 context = applicationContext,
                 workerTag = "SmartSearch",
+                batchSize = if (useGemma2) 16 else 25,
+                cooldownMs = if (useGemma2) 2000L else 2500L,
+                interItemYieldMs = if (useGemma2) 0L else 40L,
                 requireCharging = requireCharging
             )
             if (!pacer.checkCanContinue { isStopped }) {
@@ -329,29 +364,44 @@ class SmartSearchIndexWorker(
                                 // Deleted or excluded, skip
                                 continue
                             }
-                            val bitmap = decodeDownsampledBitmap(applicationContext, entity.filePath, entity.uriString)
-                            if (bitmap != null) {
+                            if (entity.isVideo && useGemma2) {
                                 loadChannel.send(
                                     LoadedImage(
                                         mediaId = mediaId,
-                                        bitmap = bitmap,
+                                        bitmap = null,
                                         name = entity.name,
                                         dateModified = entity.dateModified,
-                                        size = entity.size
+                                        size = entity.size,
+                                        isVideo = true,
+                                        uriString = entity.uriString,
+                                        filePath = entity.filePath
                                     )
                                 )
                             } else {
-                                // Invalid file format / corrupt image, insert zero-vector to avoid retrying endlessly
-                                Log.w(TAG, "Bitmap decoding returned null for ${entity.name}. Marking with zero vector.")
-                                db.embeddingStatusDao().upsertStatus(
-                                    MediaEmbeddingStatusEntity(
-                                        mediaId = mediaId,
-                                        status = MediaEmbeddingEntity.STATUS_FAILED_PERMANENT,
-                                        dateModified = entity.dateModified,
-                                        size = entity.size,
-                                        updatedAt = System.currentTimeMillis()
+                                val bitmap = decodeDownsampledBitmap(applicationContext, entity.filePath, entity.uriString)
+                                if (bitmap != null) {
+                                    loadChannel.send(
+                                        LoadedImage(
+                                            mediaId = mediaId,
+                                            bitmap = bitmap,
+                                            name = entity.name,
+                                            dateModified = entity.dateModified,
+                                            size = entity.size
+                                        )
                                     )
-                                )
+                                } else {
+                                    // Invalid file format / corrupt image, mark failed
+                                    Log.w(TAG, "Bitmap decoding returned null for ${entity.name}. Marking failed.")
+                                    db.embeddingStatusDao().upsertStatus(
+                                        MediaEmbeddingStatusEntity(
+                                            mediaId = mediaId,
+                                            status = MediaEmbeddingEntity.STATUS_FAILED_PERMANENT,
+                                            dateModified = entity.dateModified,
+                                            size = entity.size,
+                                            updatedAt = System.currentTimeMillis()
+                                        )
+                                    )
+                                }
                             }
                         } catch (e: CancellationException) {
                             throw e
@@ -375,16 +425,134 @@ class SmartSearchIndexWorker(
                     loadChannel.close()
                 }
 
-                // 2. Inference Stage (Isolated CPU/GPU thread)
+                // 2. Inference Stage (Isolated CPU thread; micro-batches of 4 for Gemma-2 photos)
                 launch(aiDispatcher) {
+                    val photoBatch = ArrayList<LoadedImage>(4)
                     try {
                         for (loaded in loadChannel) {
                             if (isStopped || thermalYielded.get()) {
-                                loaded.bitmap.recycle()
+                                loaded.bitmap?.let { if (!it.isRecycled) it.recycle() }
                                 break
                             }
+                            if (useGemma2 && !loaded.isVideo && loaded.bitmap != null) {
+                                photoBatch.add(loaded)
+                                while (photoBatch.size < 4) {
+                                    val next = loadChannel.tryReceive().getOrNull() ?: break
+                                    if (!next.isVideo && next.bitmap != null) {
+                                        photoBatch.add(next)
+                                    } else {
+                                        // Flush current photo batch first, then handle this video/item
+                                        if (photoBatch.isNotEmpty()) {
+                                            com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+                                                isIndexing = true,
+                                                progress = alreadyIndexed + processedCount,
+                                                total = totalCount,
+                                                currentImageName = photoBatch.last().name
+                                            )
+                                            try {
+                                                val embs = gemmaEngine.encodeImagesBatch(photoBatch.mapNotNull { it.bitmap })
+                                                for (i in photoBatch.indices) {
+                                                    val item = photoBatch[i]
+                                                    val emb = embs.getOrNull(i) ?: continue
+                                                    embedChannel.send(
+                                                        EmbeddedImage(item.mediaId, emb, item.name, item.dateModified, item.size)
+                                                    )
+                                                }
+                                            } finally {
+                                                photoBatch.forEach { it.bitmap?.let { b -> if (!b.isRecycled) b.recycle() } }
+                                                val batchCount = photoBatch.size
+                                                photoBatch.clear()
+                                                if (!pacer.recordBatchAndThrottle(batchCount) { isStopped }) {
+                                                    thermalYielded.set(true)
+                                                }
+                                            }
+                                        }
+                                        if (thermalYielded.get() || isStopped) {
+                                            next.bitmap?.let { if (!it.isRecycled) it.recycle() }
+                                            break
+                                        }
+                                        // Process video item individually
+                                        try {
+                                            com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+                                                isIndexing = true,
+                                                progress = alreadyIndexed + processedCount,
+                                                total = totalCount,
+                                                currentImageName = next.name
+                                            )
+                                            val emb = if (next.isVideo) {
+                                                gemmaEngine.encodeVideo(applicationContext, next.uriString, next.filePath)
+                                            } else null
+                                            if (emb != null) {
+                                                embedChannel.send(
+                                                    EmbeddedImage(next.mediaId, emb, next.name, next.dateModified, next.size)
+                                                )
+                                            }
+                                        } finally {
+                                            next.bitmap?.let { if (!it.isRecycled) it.recycle() }
+                                        }
+                                        if (!pacer.recordItemAndThrottle({ isStopped })) {
+                                            thermalYielded.set(true)
+                                        }
+                                        break
+                                    }
+                                }
+                                if (thermalYielded.get() || isStopped) break
+                                if (photoBatch.isEmpty()) continue
+                                com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+                                    isIndexing = true,
+                                    progress = alreadyIndexed + processedCount,
+                                    total = totalCount,
+                                    currentImageName = photoBatch.last().name
+                                )
+                                val batchSizeNow = photoBatch.size
+                                try {
+                                    val embs = gemmaEngine.encodeImagesBatch(photoBatch.mapNotNull { it.bitmap })
+                                    for (i in photoBatch.indices) {
+                                        val item = photoBatch[i]
+                                        val emb = embs.getOrNull(i)
+                                        if (emb == null) {
+                                            Log.w(TAG, "Stage2 batch embedding null for ${item.name}")
+                                            continue
+                                        }
+                                        embedChannel.send(
+                                            EmbeddedImage(item.mediaId, emb, item.name, item.dateModified, item.size)
+                                        )
+                                    }
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Throwable) {
+                                    Log.e(TAG, "Stage2 batch failed: ${e.message}")
+                                } finally {
+                                    photoBatch.forEach { it.bitmap?.let { b -> if (!b.isRecycled) b.recycle() } }
+                                    photoBatch.clear()
+                                }
+                                if (!pacer.recordBatchAndThrottle(batchSizeNow) { isStopped }) {
+                                    thermalYielded.set(true)
+                                    break
+                                }
+                                continue
+                            }
+
                             try {
-                                val embedding = searchEngine.encodeImage(loaded.bitmap)
+                                com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+                                    isIndexing = true,
+                                    progress = alreadyIndexed + processedCount,
+                                    total = totalCount,
+                                    currentImageName = loaded.name
+                                )
+                                val embedding = when {
+                                    loaded.isVideo && useGemma2 ->
+                                        gemmaEngine.encodeVideo(applicationContext, loaded.uriString, loaded.filePath)
+                                    useGemma2 && loaded.bitmap != null ->
+                                        gemmaEngine.encodeImage(loaded.bitmap)
+                                    loaded.bitmap != null ->
+                                        searchEngine.encodeImage(loaded.bitmap)
+                                    else -> null
+                                }
+                                if (embedding == null) {
+                                    Log.w(TAG, "Stage2 embedding returned null for ${loaded.name} (useGemma2=$useGemma2, isVideo=${loaded.isVideo})")
+                                    continue
+                                }
                                 embedChannel.send(
                                     EmbeddedImage(
                                         mediaId = loaded.mediaId,
@@ -399,9 +567,7 @@ class SmartSearchIndexWorker(
                             } catch (e: Throwable) {
                                 Log.e(TAG, "Stage2 embedding failed for ${loaded.name}: ${e.message}")
                             } finally {
-                                if (!loaded.bitmap.isRecycled) {
-                                    loaded.bitmap.recycle()
-                                }
+                                loaded.bitmap?.let { if (!it.isRecycled) it.recycle() }
                             }
                             if (!pacer.recordItemAndThrottle { isStopped }) {
                                 thermalYielded.set(true)
@@ -409,9 +575,11 @@ class SmartSearchIndexWorker(
                             }
                         }
                     } finally {
+                        photoBatch.forEach { it.bitmap?.let { b -> if (!b.isRecycled) b.recycle() } }
+                        photoBatch.clear()
                         while (true) {
                             val remaining = loadChannel.tryReceive().getOrNull() ?: break
-                            if (!remaining.bitmap.isRecycled) remaining.bitmap.recycle()
+                            remaining.bitmap?.let { if (!it.isRecycled) it.recycle() }
                         }
                         embedChannel.close()
                     }
@@ -422,14 +590,25 @@ class SmartSearchIndexWorker(
                     for (embedded in embedChannel) {
                         if (isStopped) break
                         try {
-                            db.embeddingDao().insertEmbedding(
-                                MediaEmbeddingEntity(
-                                    mediaId = embedded.mediaId,
-                                    embedding = embedded.embedding,
-                                    dateModified = embedded.dateModified,
-                                    size = embedded.size
+                            if (useGemma2) {
+                                db.gemma2EmbeddingDao().insertEmbedding(
+                                    Gemma2EmbeddingEntity(
+                                        mediaId = embedded.mediaId,
+                                        embedding = embedded.embedding,
+                                        dateModified = embedded.dateModified,
+                                        size = embedded.size
+                                    )
                                 )
-                            )
+                            } else {
+                                db.embeddingDao().insertEmbedding(
+                                    MediaEmbeddingEntity(
+                                        mediaId = embedded.mediaId,
+                                        embedding = embedded.embedding,
+                                        dateModified = embedded.dateModified,
+                                        size = embedded.size
+                                    )
+                                )
+                            }
                             db.embeddingStatusDao().deleteStatus(embedded.mediaId)
                             processedCount++
 
@@ -481,6 +660,9 @@ class SmartSearchIndexWorker(
                 if (visionModelAcquired) {
                     searchEngine.releaseVisionModel()
                 }
+                if (gemmaModelLoaded) {
+                    gemmaEngine.closeSessions()
+                }
                 val db = DatabaseProvider.getDatabase(applicationContext)
                 val scope = runCatching {
                     com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
@@ -497,19 +679,29 @@ class SmartSearchIndexWorker(
                 } else 0
                 val unindexed = if (scope != null) {
                     runCatching {
-                        com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(
-                            db,
-                            scope.first,
-                            scope.second
-                        )
+                        if (useGemma2) {
+                            com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedGemma2Count(
+                                db,
+                                scope.first,
+                                scope.second
+                            )
+                        } else {
+                            com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(
+                                db,
+                                scope.first,
+                                scope.second
+                            )
+                        }
                     }.getOrDefault(0)
                 } else 0
-                com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
-                    isIndexing = false,
-                    progress = (total - unindexed).coerceAtLeast(0),
-                    total = total,
-                    currentImageName = null
-                )
+                if (!isStopped) {
+                    com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
+                        isIndexing = false,
+                        progress = (total - unindexed).coerceAtLeast(0),
+                        total = total,
+                        currentImageName = null
+                    )
+                }
             }
         }
     }

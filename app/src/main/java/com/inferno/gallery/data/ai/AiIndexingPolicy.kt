@@ -300,7 +300,8 @@ object AiIndexingQueryBuilder {
         countOnly: Boolean,
         config: AiIndexingFolderConfig,
         galleryExcluded: Set<String>,
-        failedPermanent: String = MediaEmbeddingEntity.STATUS_FAILED_PERMANENT
+        failedPermanent: String = MediaEmbeddingEntity.STATUS_FAILED_PERMANENT,
+        tableName: String = "media_embeddings"
     ): SqlQuerySpec {
         val bucketFilter = buildBucketInclusionCondition(
             alias = "cm",
@@ -313,12 +314,12 @@ object AiIndexingQueryBuilder {
         val args = mutableListOf<Any>()
         args.add(failedPermanent)
         args.addAll(bucketFilter.args)
-        val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
+        val orderClause = if (countOnly) "" else "\nORDER BY cm.isVideo ASC, cm.dateAdded DESC"
         return SqlQuerySpec(
             sql = """
                 $projection
                 FROM core_media cm
-                LEFT JOIN media_embeddings me ON cm.id = me.mediaId
+                LEFT JOIN $tableName me ON cm.id = me.mediaId
                 LEFT JOIN media_embedding_status ms ON cm.id = ms.mediaId
                 WHERE $BASE_MEDIA_PREDICATE
                   AND (me.mediaId IS NULL OR me.dateModified != cm.dateModified OR me.size != cm.size)
@@ -377,7 +378,7 @@ object AiIndexingQueryBuilder {
             galleryExcludedPaths = config.galleryExcludedPaths
         )
         val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.*"
-        val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
+        val orderClause = if (countOnly) "" else "\nORDER BY cm.isVideo ASC, cm.dateAdded DESC"
         return SqlQuerySpec(
             sql = """
                 $projection
@@ -408,7 +409,7 @@ object AiIndexingQueryBuilder {
             galleryExcludedPaths = config.galleryExcludedPaths
         )
         val projection = if (countOnly) "SELECT COUNT(cm.id)" else "SELECT cm.*"
-        val orderClause = if (countOnly) "" else "\nORDER BY cm.dateAdded DESC"
+        val orderClause = if (countOnly) "" else "\nORDER BY cm.isVideo ASC, cm.dateAdded DESC"
         return SqlQuerySpec(
             sql = """
                 $projection

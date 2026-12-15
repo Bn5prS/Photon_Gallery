@@ -3,9 +3,12 @@ package com.inferno.gallery.data
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.inferno.gallery.data.db.CoreMediaEntity
+import com.inferno.gallery.data.db.FaceDao
 import com.inferno.gallery.data.db.MediaDao
+import com.inferno.gallery.data.db.PlacesDao
 import com.inferno.gallery.ui.GalleryItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -32,7 +35,9 @@ object MemoriesManager {
         excludedFolders: Set<String> = emptySet(),
         favoriteIds: Set<String> = emptySet(),
         uriResolver: ((uriString: String, filePath: String) -> Uri)? = null,
-        excludedPaths: List<ExcludedPathRule> = emptyList()
+        excludedPaths: List<ExcludedPathRule> = emptyList(),
+        placesDao: PlacesDao? = null,
+        faceDao: FaceDao? = null
     ): List<MemoryDayGroup> = withContext(Dispatchers.IO) {
         val calendar = Calendar.getInstance()
         val currentYear = calendar.get(Calendar.YEAR)
@@ -44,6 +49,13 @@ object MemoriesManager {
         val finalMemoryGroups = mutableListOf<MemoryDayGroup>()
         val usedMediaIds = mutableSetOf<Long>()
         val yearsCovered = mutableSetOf<Int>()
+        val usedSmartTitles = mutableSetOf<String>()
+
+        val placeByMediaId: Map<Long, String> = runCatching {
+            placesDao?.observeAllGeocodedLocations()?.first()
+                ?.mapNotNull { loc -> loc.placeName?.takeIf { it.isNotBlank() }?.let { loc.mediaId to it } }
+                ?.toMap()
+        }.getOrNull().orEmpty()
 
         val dateFormat = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
         val monthNameFormat = SimpleDateFormat("MMMM", Locale.getDefault())
@@ -284,7 +296,105 @@ object MemoriesManager {
             }
         }
 
-        return@withContext finalMemoryGroups
+        // ─────────────────────────────────────────────────────────────
+        // 5. ENRICH WITH SMART TITLES (Place -> Person -> Time/Season -> Date fallback)
+        // ─────────────────────────────────────────────────────────────
+        val enriched = finalMemoryGroups.map { group ->
+            val ids = group.items.mapNotNull { it.id.toLongOrNull() }
+            val smart = resolveSmartTitle(
+                group = group,
+                mediaIds = ids,
+                placeByMediaId = placeByMediaId,
+                faceDao = faceDao,
+                usedTitles = usedSmartTitles,
+                allowTimeHeuristic = finalMemoryGroups.size > 1
+            )
+            if (smart == group.title) group else group.copy(title = smart)
+        }
+        return@withContext enriched
+    }
+
+    private suspend fun resolveSmartTitle(
+        group: MemoryDayGroup,
+        mediaIds: List<Long>,
+        placeByMediaId: Map<Long, String>,
+        faceDao: FaceDao?,
+        usedTitles: MutableSet<String>,
+        allowTimeHeuristic: Boolean = true
+    ): String {
+        val isAnniversary = group.key.startsWith("memory_anniversary_")
+        val isRecent = group.key == "memory_recent_highlights" || group.key == "memory_fallback_recent_general"
+
+        // 1. Indexed Place (e.g., "Kyoto" or "1 Year Ago · Kyoto")
+        if (placeByMediaId.isNotEmpty() && mediaIds.isNotEmpty()) {
+            val topPlace = mediaIds.mapNotNull { placeByMediaId[it] }
+                .groupingBy { it }
+                .eachCount()
+                .maxByOrNull { it.value }
+                ?.takeIf { it.value >= 2 || mediaIds.size <= 3 }
+                ?.key
+            if (!topPlace.isNullOrBlank()) {
+                val candidate = if (isAnniversary) {
+                    if (group.yearsAgo == 1) "1 Year Ago · $topPlace" else "${group.yearsAgo} Years Ago · $topPlace"
+                } else {
+                    topPlace
+                }
+                if (usedTitles.add(candidate)) return candidate
+            }
+        }
+
+        // 2. Indexed Named Person (e.g., "Moments with Alex")
+        if (!isAnniversary && faceDao != null && mediaIds.isNotEmpty()) {
+            val personName = runCatching {
+                faceDao.getTopNamedPersonForMediaIds(mediaIds.take(40))
+            }.getOrNull()?.trim()
+            if (!personName.isNullOrBlank()) {
+                val candidate = "Moments with $personName"
+                if (usedTitles.add(candidate)) return candidate
+            }
+        }
+
+        // 3. Unindexed heuristic fallback for archive/recent clusters (time-of-day, weekend, season)
+        // Preserve explicit fallback ("Recent Highlights"), named-folder titles, and past-month year titles.
+        val isNamedFolder = group.key.startsWith("memory_archive_") && group.title.contains(" · ")
+        val isPastMonth = group.key.startsWith("memory_month_")
+        val isGeneralFallback = group.key == "memory_fallback_recent_general"
+        if (allowTimeHeuristic && !isAnniversary && !isNamedFolder && !isPastMonth && !isGeneralFallback && group.items.isNotEmpty()) {
+            var goldenCount = 0
+            var nightCount = 0
+            var morningCount = 0
+            var weekendCount = 0
+            val cal = Calendar.getInstance()
+            for (item in group.items) {
+                val ms = if (item.dateAdded > 100_000_000_000L) item.dateAdded else item.dateAdded * 1000L
+                cal.timeInMillis = ms
+                val hr = cal.get(Calendar.HOUR_OF_DAY)
+                val dow = cal.get(Calendar.DAY_OF_WEEK)
+                if (hr in 17..19) goldenCount++
+                if (hr >= 20 || hr <= 4) nightCount++
+                if (hr in 6..9) morningCount++
+                if (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY) weekendCount++
+            }
+            val n = group.items.size.toFloat()
+            val coverMs = if (group.coverItem.dateAdded > 100_000_000_000L) group.coverItem.dateAdded else group.coverItem.dateAdded * 1000L
+            cal.timeInMillis = coverMs
+            val month = cal.get(Calendar.MONTH)
+
+            val heuristic = when {
+                goldenCount / n >= 0.38f -> "Golden Hour"
+                nightCount / n >= 0.42f -> "City Nights"
+                morningCount / n >= 0.42f -> "Morning Light"
+                weekendCount / n >= 0.60f -> "Weekend Escape"
+                isRecent -> "Recent Highlights"
+                month in 4..7 -> "Sunny Days"
+                month in 8..10 -> "Autumn Days"
+                else -> "Winter Moments"
+            }
+            if (usedTitles.add(heuristic)) return heuristic
+        }
+
+        usedTitles.add(group.title)
+        return group.title
     }
 
     private fun entityToGalleryItem(

@@ -466,7 +466,7 @@ fun GalleryScreen(
                     scrollToTopKey = nativeScrollToTopKey,
                     onScrolledAwayFromTop = onScrolledAwayFromTopStable,
                     onSaveScrollPosition = onSaveScrollPositionStable,
-                    onScrollDateStateChanged = if (showDateBadge) onScrollDateStateChangedStable else null,
+                    onScrollDateStateChanged = null,
                     showFastScroller = showFastScroller,
                     showFastScrollerDateBubble = showDateBadge,
                     onFastScrollStateChanged = remember(viewModel) {
@@ -581,7 +581,7 @@ fun GalleryScreen(
             }
         }
 
-        if (showDateBadge) {
+        if (showDateBadge && timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) {
             DynamicDateBadge(
                 // Lambda, not a value: reading showDateBadge/activeDateBadge in the screen's
                 // composition subscribed the whole GalleryScreen to state that is written every
@@ -590,16 +590,14 @@ fun GalleryScreen(
                 visible = {
                     !isFastScrolling &&
                         (!isMainTab || topBarCollapseFractionProvider() >= 0.5f) &&
-                        (if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) showMosaicDateBadge else showNativeDateBadge)
+                        showMosaicDateBadge
                 },
-                dateText = {
-                    if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) activeMosaicDateBadge else activeNativeDateBadge
-                },
+                dateText = { activeMosaicDateBadge },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(
                         top = topBarContentPadding + 12.dp,
-                        start = 14.dp
+                        start = 4.dp
                     )
                     .graphicsLayer {
                         translationY = -topBarCollapseFractionProvider() * maxUpwardShiftPx
@@ -942,7 +940,7 @@ private fun DynamicDateBadge(
         Surface(
             shape = ShapeFull,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shadowElevation = 3.dp,
+            shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(
                 width = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
@@ -959,7 +957,7 @@ private fun DynamicDateBadge(
                 style = com.inferno.gallery.ui.theme.TimelineDateHeaderStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(
-                    horizontal = 12.dp,
+                    horizontal = 10.dp,
                     vertical = 6.dp
                 )
             )
