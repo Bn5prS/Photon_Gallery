@@ -24,6 +24,9 @@ out/
 # ============================================================
 *.log
 *.txt
+!app/src/main/assets/models/
+!app/src/main/assets/models/face_detection_yunet_2026may.onnx
+!app/src/main/assets/models/ppocrv5_dict.txt
 *.dump
 *.stackdump
 hs_err_pid*.log
