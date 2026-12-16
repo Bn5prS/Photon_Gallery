@@ -11,7 +11,7 @@ import java.io.File
 import java.nio.FloatBuffer
 import kotlin.math.sqrt
 
-class FaceRecognitionEngine(private val context: Context) {
+class FaceRecognitionEngine(private val context: Context, private val threads: Int = 2) {
 
     companion object {
         private const val TAG = "FaceRecognitionEngine"
@@ -130,7 +130,7 @@ class FaceRecognitionEngine(private val context: Context) {
                 OrtSession.SessionOptions().use { options ->
                     options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
-                    options.setIntraOpNumThreads(2)
+                    options.setIntraOpNumThreads(threads)
                     // Disable busy-wait spinning on mobile big.LITTLE CPUs to prevent thread contention
                     // with active video decoders (MediaCodec / ExoPlayer) and reduce thermal throttling.
                     options.addConfigEntry("session.intra_op.allow_spinning", "0")
