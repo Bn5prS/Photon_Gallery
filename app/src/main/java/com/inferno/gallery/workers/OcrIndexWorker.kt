@@ -301,7 +301,9 @@ class OcrIndexWorker(
                             continue
                         }
                         try {
-                            val bitmap = decodeOcrBitmap(applicationContext, entity.filePath, entity.uriString)
+                            val bitmap = com.inferno.gallery.workers.utils.atFullSpeed(parallel) {
+                                decodeOcrBitmap(applicationContext, entity.filePath, entity.uriString)
+                            }
                             if (bitmap != null) {
                                 val rotation = getExifOrientationDegrees(applicationContext, entity.filePath, entity.uriString)
                                 loadChannel.send(LoadedImage(entity, bitmap, rotation))
@@ -346,14 +348,14 @@ class OcrIndexWorker(
                             delay(50L)
                         }
                         try {
-                            val recognize = {
+                            val recognize = { com.inferno.gallery.workers.utils.atFullSpeed(parallel) {
                                 engine.recognize(
                                     bitmap = loaded.bitmap,
                                     rotationDegrees = loaded.rotationDegrees,
                                     detLimitSideLen = com.inferno.gallery.data.ai.OcrModelRegistry.DET_INDEX_LIMIT_SIDE_LEN,
                                     recMaxWidth = com.inferno.gallery.data.ai.OcrModelRegistry.VIEWER_REC_MAX_WIDTH
                                 )
-                            }
+                            } }
                             val ocrResult = when {
                                 !engineLoaded -> null
                                 heat == null -> recognize()

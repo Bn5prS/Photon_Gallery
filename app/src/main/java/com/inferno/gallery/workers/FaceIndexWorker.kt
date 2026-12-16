@@ -101,10 +101,17 @@ class FaceIndexWorker(
         var processedCount = 0
         var totalPhotos = 0
 
-        // Faces are grouped photo by photo, so detection stays one at a time; parallel scanning decodes
-        // the next photos ahead on other cores and rests by temperature.
+        // Parallel scanning finds and embeds the faces of the next photos at once, each with its own
+        // single-core models, and rests by temperature. Faces are still saved and grouped photo by photo, in order.
         val parallel = com.inferno.gallery.workers.utils.isParallelScanningEnabled(context)
         val heat = if (parallel) com.inferno.gallery.workers.utils.ScanHeatLimiter(context) else null
+        val faceScans = com.inferno.gallery.workers.utils.FACE_PARALLEL_SCANS
+        val scanModels = kotlinx.coroutines.channels.Channel<Pair<YuNetFaceDetector, FaceRecognitionEngine>>(
+            faceScans
+        )
+        val createdScanModels = if (!parallel) emptyList() else List(faceScans) {
+            YuNetFaceDetector.createForScan(context) to FaceRecognitionEngine(context.applicationContext, threads = 1)
+        }.onEach { scanModels.trySend(it) }
 
         try {
             notification.update(0, 0)
@@ -182,7 +189,7 @@ class FaceIndexWorker(
                     })
                 }
 
-                val ahead = HashMap<Long, kotlinx.coroutines.Deferred<FaceScanHelper.SampledDecodeOutcome>>()
+                val ahead = HashMap<Long, kotlinx.coroutines.Deferred<FaceScanHelper.PreparedImage>>()
                 coroutineScope {
                 for ((index, media) in mediaEntities.withIndex()) {
                     if (isStopped) {
@@ -190,10 +197,25 @@ class FaceIndexWorker(
                         break
                     }
                     if (parallel) {
-                        for (next in mediaEntities.subList(index, minOf(index + com.inferno.gallery.workers.utils.PARALLEL_SCANS, mediaEntities.size))) {
+                        for (next in mediaEntities.subList(index, minOf(index + faceScans, mediaEntities.size))) {
                             if (next.isVideo || next.id in ahead || RawImageHelper.isDng(next.mimeType, next.name, next.filePath)) continue
-                            ahead[next.id] = async(Dispatchers.IO) {
-                                FaceScanHelper.decodeForScan(context, next.filePath, Uri.parse(next.uriString))
+                            if (!aiConfig.isBucketEligible(
+                                    com.inferno.gallery.data.ai.AiIndexingFeature.FACE_RECOGNITION,
+                                    next.bucketName,
+                                    galleryExcluded
+                                )
+                            ) continue
+                            ahead[next.id] = async(Dispatchers.Default) {
+                                val models = scanModels.receive()
+                                try {
+                                    com.inferno.gallery.workers.utils.atFullSpeed(true) {
+                                        FaceScanHelper.prepareImage(
+                                            context, next.filePath, Uri.parse(next.uriString), models.second, models.first
+                                        )
+                                    }
+                                } finally {
+                                    scanModels.trySend(models)
+                                }
                             }
                         }
                     }
@@ -216,7 +238,11 @@ class FaceIndexWorker(
                     }
 
                     val uri = Uri.parse(media.uriString)
-                    val decoded = ahead.remove(media.id)?.await()
+                    val waitStartMs = android.os.SystemClock.elapsedRealtime()
+                    val prepared = ahead.remove(media.id)?.await()
+                    if (prepared != null) {
+                        Log.i(FaceScanHelper.TIMING_TAG, "wait ${android.os.SystemClock.elapsedRealtime() - waitStartMs} ms")
+                    }
                     val scan: suspend () -> Int = { FaceScanHelper.scanSingleMedia(
                         context = context,
                         mediaId = media.id,
@@ -228,11 +254,12 @@ class FaceIndexWorker(
                         detector = detector,
                         isVideo = media.isVideo,
                         durationMs = media.durationMs,
-                        decoded = decoded
+                        prepared = prepared,
+                        fullSpeed = parallel
                     ) }
                     // Stopped while paused for heat: leave the photo for the next scan.
                     val savedFaceCount = if (heat == null) scan() else heat.pace({ isStopped }) { scan() } ?: run {
-                        (decoded as? FaceScanHelper.SampledDecodeOutcome.Success)?.bitmap?.recycle()
+                        (prepared?.decoded as? FaceScanHelper.SampledDecodeOutcome.Success)?.bitmap?.recycle()
                         stoppedBySystemOrUser = true
                         null
                     } ?: break
@@ -270,7 +297,7 @@ class FaceIndexWorker(
                 for (pending in ahead.values) {
                     pending.cancel()
                     if (pending.isCompleted && !pending.isCancelled) {
-                        (pending.getCompleted() as? FaceScanHelper.SampledDecodeOutcome.Success)?.bitmap?.recycle()
+                        (pending.getCompleted().decoded as? FaceScanHelper.SampledDecodeOutcome.Success)?.bitmap?.recycle()
                     }
                 }
                 }
@@ -337,6 +364,10 @@ class FaceIndexWorker(
                     }
                 }
                 runCatching { detector?.unloadModel() }
+                createdScanModels.forEach { (scanDetector, scanEngine) ->
+                    runCatching { scanDetector.unloadModel() }
+                    runCatching { scanEngine.close() }
+                }
                 notification.dismiss()
             }
         }
