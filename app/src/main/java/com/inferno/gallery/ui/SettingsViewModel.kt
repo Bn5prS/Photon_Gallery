@@ -892,9 +892,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stopOcrIndexing() {
-        viewModelScope.launch {
-            WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
-        }
+        WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
+        com.inferno.gallery.data.IndexingProgressManager.markOcrPaused()
     }
 
     fun rebuildOcrIndex() {
@@ -1040,6 +1039,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun stopSmartSearchIndexing() {
         WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+        com.inferno.gallery.data.IndexingProgressManager.markClipPaused()
     }
 
     fun clearSmartSearchEmbeddings() {

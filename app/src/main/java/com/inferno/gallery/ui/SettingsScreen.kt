@@ -282,6 +282,16 @@ fun SettingsScreen(
     val faceAutoIndex by viewModel.faceAutoIndex.collectAsState()
     val faceScanVideosEnabled by viewModel.faceScanVideosEnabled.collectAsState()
 
+    // Asks on opening Settings and again when a scanner becomes active here.
+    val requestNotificationPermission =
+        com.inferno.gallery.ui.components.rememberNotificationPermissionRequest()
+    val isAnyScannerActive = (ocrIndexingEnabled && ocrModelDownloaded) ||
+        (faceRecognitionEnabled && faceModelDownloaded) ||
+        (smartSearchAutoIndex && smartSearchModelDownloaded)
+    androidx.compose.runtime.LaunchedEffect(isAnyScannerActive) {
+        if (isAnyScannerActive) requestNotificationPermission()
+    }
+
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
     val settingsCoroutineScope = rememberCoroutineScope()

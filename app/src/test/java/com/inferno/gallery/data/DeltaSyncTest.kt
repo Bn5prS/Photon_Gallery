@@ -3,6 +3,7 @@ package com.inferno.gallery.data
 import com.inferno.gallery.data.db.CoreMediaEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,12 +47,14 @@ class DeltaSyncTest {
         val rows = LinkedHashMap<Long, CoreMediaEntity>()
         var vaultUris = setOf<String>()
         var applyCalls = 0
+        val edited = ArrayList<Long>()
         override suspend fun roomIds() = rows.keys.toSet()
         override suspend fun existing(ids: Collection<Long>) = ids.mapNotNull { rows[it] }.associateBy { it.id }
         override suspend fun vaultUris() = vaultUris
         override suspend fun vaultPaths() = emptySet<String>()
-        override suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>) {
+        override suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>, edited: List<Long>) {
             applyCalls++
+            this.edited += edited
             deletes.forEach { rows.remove(it) }
             upserts.forEach { rows[it.id] = it }
         }
@@ -141,22 +144,39 @@ class DeltaSyncTest {
         val plan = syncer(FakeSource(ms), room, gen).run()!!
         assertEquals(1, plan.newCount)
         assertEquals(entity(row(2)), room.rows[2L])
+        assertTrue(plan.edited.isEmpty())
     }
 
     @Test
-    fun editedPhoto_keepsIndexingFields() = runBlocking {
+    fun editedPhoto_isScannedAgain_keepingItsOtherFields() = runBlocking {
         val (ms, room, gen) = synced(1)
-        room.rows[1L] = room.rows[1L]!!.copy(isIndexedOcr = true, isIndexedFaces = true, pHash = 42, latitude = 1.5, mimeType = "image/jpeg")
+        room.rows[1L] = room.rows[1L]!!.copy(isIndexedOcr = true, pHash = 42, latitude = 1.5, mimeType = "image/jpeg")
         ms.put(row(1, size = 200, modified = 2000))
         val plan = syncer(FakeSource(ms), room, gen).run()!!
         val r = room.rows[1L]!!
         assertEquals(200L, r.size)
         assertEquals(2000L, r.dateModified)
-        assertTrue(r.isIndexedOcr && r.isIndexedFaces)
+        assertFalse(r.isIndexedOcr)
+        assertEquals(listOf(1L), plan.edited)
+        assertEquals(listOf(1L), room.edited)
         assertEquals(42L, r.pHash)
         assertEquals(1.5, r.latitude!!, 0.0)
         assertEquals("image/jpeg", r.mimeType)
         assertEquals(0, plan.newCount)
+    }
+
+    @Test
+    fun dateModifiedOrSizeChange_eachCountAsEdited_butAMoveOrTouchDoesNot() = runBlocking {
+        val (ms, room, gen) = synced(1, 2, 3, 4)
+        room.rows.replaceAll { _, r -> r.copy(isIndexedOcr = true) }
+        ms.put(row(1, modified = 2000))
+        ms.put(row(2, size = 200))
+        ms.put(row(3, bucket = "Holiday"))
+        ms.put(row(4)) // new generation (e.g. favourited), same file
+        val plan = syncer(FakeSource(ms), room, gen).run()!!
+        assertEquals(listOf(1L, 2L), plan.edited)
+        assertEquals(listOf(false, false, true, true), (1L..4L).map { room.rows[it]!!.isIndexedOcr })
+        assertEquals("Holiday", room.rows[3L]!!.bucketName)
     }
 
     @Test

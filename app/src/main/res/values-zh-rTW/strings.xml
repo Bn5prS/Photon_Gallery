@@ -1939,12 +1939,7 @@
     <string name="err_album_exists">該相簿資料夾已存在</string>
     <string name="err_create_dir_perms">無法建立資料夾，請確認已授予儲存空間權限。</string>
     <string name="err_unknown">未知錯誤</string>
-    <string name="worker_face_preparing">正在準備人臉掃描…</string>
-    <string name="worker_face_channel_name">人臉辨識索引</string>
-    <string name="worker_face_channel_desc">顯示掃描與整理圖庫人臉的進度</string>
     <string name="worker_face_notif_title">人臉辨識</string>
-    <string name="worker_face_scanning_counts">正在掃描人臉：%1$d / %2$d…</string>
-    <string name="worker_face_scanning_item">正在掃描：%1$s（%2$d / %3$d）</string>
     <string name="worker_face_dl_preparing">正在準備下載人臉辨識模型…</string>
     <string name="worker_face_dl_channel_name">人臉模型下載</string>
     <string name="worker_face_dl_channel_desc">顯示下載人臉辨識模型的進度</string>
@@ -1953,9 +1948,6 @@
     <string name="worker_model_dl_channel_name">智慧搜尋模型設定</string>
     <string name="worker_model_dl_channel_desc">顯示下載 AI 模型檔案的進度</string>
     <string name="worker_model_dl_notif_title">正在下載 AI 視覺模型</string>
-    <string name="worker_ocr_preparing">正在準備…</string>
-    <string name="worker_ocr_channel_name">文字索引</string>
-    <string name="worker_ocr_channel_desc">顯示為圖片文字搜尋建立索引的進度</string>
     <string name="worker_ocr_dl_preparing">正在準備下載 OCR 模型…</string>
     <string name="worker_ocr_dl_channel_name">OCR 模型下載</string>
     <string name="worker_ocr_dl_channel_desc">顯示下載 PaddleOCR PP-OCRv5 模型的進度</string>
@@ -1963,12 +1955,7 @@
     <string name="worker_ocr_notif_title">圖片文字（OCR）索引</string>
     <string name="worker_ocr_initializing">正在初始化…</string>
     <string name="worker_ocr_starting">正在啟動…</string>
-    <string name="worker_ocr_images_progress">已處理 %1$d / %2$d 張圖片</string>
-    <string name="worker_smart_preparing">正在準備影像索引…</string>
     <string name="worker_smart_channel_name">智慧搜尋索引</string>
-    <string name="worker_smart_channel_desc">顯示掃描影像語意內容的進度</string>
-    <string name="worker_smart_loading_model">正在載入 AI 模型…</string>
-    <string name="worker_smart_images_scanned">已掃描 %1$d / %2$d 張圖片</string>
     <string name="crash_unknown_error">未知錯誤</string>
     <string name="crash_unexpected_message">發生未預期的錯誤</string>
     <string name="crash_title">應用程式發生異常</string>
@@ -2034,4 +2021,7 @@
     <string name="collections_people_empty_sub">瀏覽人物</string>
     <string name="collections_places_count_one">1 個地點</string>
     <string name="collections_places_count_many">%1$d 個地點</string>
+    <string name="indexing_channel_name">索引進度</string>
+    <string name="indexing_channel_desc">顯示相片索引的進度</string>
+    <string name="indexing_progress">正在建立媒體索引：%1$d / %2$d</string>
 </resources>
