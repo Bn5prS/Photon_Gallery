@@ -120,7 +120,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 ids.chunked(500).flatMap { database.mediaDao().getMediaByIdsList(it) }.associateBy { it.id }
             override suspend fun vaultUris(): Set<String> = database.vaultDao().getAllOriginalUris().toHashSet()
             override suspend fun vaultPaths(): Set<String> = database.vaultDao().getAllOriginalPaths().toHashSet()
-            override suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>) {
+            override suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>, edited: List<Long>) {
                 val trashedUpsertIds = upserts.filter { it.bucketName == "Trash" }.map { it.id }
                 val activeUpsertIds = upserts.filter { it.bucketName != "Trash" }.map { it.id }
                 if (trashedUpsertIds.isNotEmpty()) {
@@ -131,6 +131,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     TrashRetentionTracker.removeTrashed(appContext, clearedIds)
                 }
                 if (deletes.isNotEmpty()) database.mediaDao().deleteByIdsChunked(deletes)
+                dropStaleScanResults(edited)
                 if (upserts.isNotEmpty()) database.mediaDao().insertAllChunked(upserts)
             }
         },
@@ -170,8 +171,21 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         if (plan == null) {
             return if (fallbackToFull) sync(forceFullSync = false) else SyncResult(0, 0)
         }
-        if (plan.newCount > 0) scheduleIndexing(plan.newCount)
+        val toScan = plan.newCount + plan.edited.size
+        if (toScan > 0) scheduleIndexing(toScan)
         return SyncResult(inserted = plan.upserts.size, deleted = plan.deletes.size)
+    }
+
+    /**
+     * Clears the text and face results of files that were edited, so both scanners pick them up again.
+     * Visual search already compares date and size itself.
+     */
+    private suspend fun dropStaleScanResults(mediaIds: List<Long>) {
+        if (mediaIds.isEmpty()) return
+        // Detected faces stay: the rescan matches them up, which keeps names the user assigned.
+        database.faceDao().deleteFaceStatusesByMediaIdsChunked(mediaIds)
+        database.mediaDao().deleteDocumentClassificationsByMediaIdsChunked(mediaIds)
+        DatabaseProvider.deleteFtsRows(database, mediaIds)
     }
 
     private fun syncPrefs() = appContext.getSharedPreferences("photon_sync", Context.MODE_PRIVATE)
@@ -311,6 +325,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
 
                 val toInsert = mutableListOf<CoreMediaEntity>()
                 val toDelete = mutableListOf<Long>()
+                val edited = mutableListOf<Long>()
                 toDelete.addAll(deadIds)
 
                 val vaultUris = database.vaultDao().getAllOriginalUris().toSet()
@@ -347,6 +362,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                         continue
                     }
 
+                    val isEdited = dbItem != null && !dbItem.isSameVersion(media.dateModified, media.size)
+                    if (isEdited) edited.add(media.id)
+
                     toInsert.add(
                         CoreMediaEntity(
                             id = media.id,
@@ -360,7 +378,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                             mimeType = dbItem?.mimeType,
                             isVideo = media.isVideo,
                             durationMs = media.durationMs,
-                            isIndexedOcr = dbItem?.isIndexedOcr ?: false,
+                            isIndexedOcr = dbItem?.isIndexedOcr == true && !isEdited,
                             pHash = dbItem?.pHash,
                             latitude = dbItem?.latitude,
                             longitude = dbItem?.longitude,
@@ -494,10 +512,11 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
 
                 if (toInsert.isNotEmpty()) {
                     Log.d(TAG, "Inserting/Updating ${toInsert.size} items in Room SSOT.")
+                    dropStaleScanResults(edited)
                     database.mediaDao().insertAllChunked(toInsert)
                 }
 
-                scheduleIndexing(newPhotosCount)
+                scheduleIndexing(newPhotosCount + edited.size)
 
                 // Save the generation read BEFORE the MediaStore queries. Saving the value read
                 // here at the end skipped every photo saved while this sync was running.
@@ -522,8 +541,8 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         }
     }
 
-    /** AI indexing, geocoding and photo-sphere jobs after new photos (shared by full and fast sync). */
-    private suspend fun scheduleIndexing(newPhotosCount: Int) {
+    /** AI indexing, geocoding and photo-sphere jobs after new or edited photos (shared by full and fast sync). */
+    private suspend fun scheduleIndexing(changedCount: Int) {
         // AI Indexing & background workers (respect per-feature AI folder policy)
         val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(appContext)
 
@@ -532,7 +551,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val autoIndexSmartEnabled = settingsRepo.smartSearchAutoIndexFlow.first()
         val smartSearchEngine = SmartSearchEngine.getInstance(appContext)
         // Count unindexed items only when this feature would actually use the count
-        if (autoIndexSmartEnabled && newPhotosCount > 0 && smartSearchEngine.isModelDownloaded() &&
+        if (autoIndexSmartEnabled && changedCount > 0 && smartSearchEngine.isModelDownloaded() &&
             com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartCount(database, aiConfig, galleryExcluded) > 0
         ) {
             val indexRequest = com.inferno.gallery.workers.utils.AiWorkerCoordinator
@@ -561,7 +580,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
 
         val ocrEnabled = settingsRepo.ocrIndexingEnabledFlow.first()
         val ocrEngine = com.inferno.gallery.data.ai.OcrEngine.getInstance(appContext)
-        if (ocrEnabled && ocrEngine.isModelDownloaded() && newPhotosCount > 0 &&
+        if (ocrEnabled && ocrEngine.isModelDownloaded() && changedCount > 0 &&
             com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrCount(database, aiConfig, galleryExcluded) > 0
         ) {
             val ocrIndexRequest = com.inferno.gallery.workers.utils.AiWorkerCoordinator
@@ -573,7 +592,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
             )
         }
 
-        if (newPhotosCount > 0) {
+        if (changedCount > 0) {
             val geocodeRequest = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
                 .setConstraints(ReverseGeocodeWorker.buildConstraints())
                 .build()

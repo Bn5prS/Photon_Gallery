@@ -281,6 +281,17 @@ fun SettingsScreen(
     val faceModelDownloadWorkInfo by viewModel.faceModelDownloadWorkInfo.collectAsState(initial = null)
     val faceAutoIndex by viewModel.faceAutoIndex.collectAsState()
     val faceScanVideosEnabled by viewModel.faceScanVideosEnabled.collectAsState()
+    val parallelScanningEnabled by viewModel.parallelScanningEnabled.collectAsState()
+
+    // Asks on opening Settings and again when a scanner becomes active here.
+    val requestNotificationPermission =
+        com.inferno.gallery.ui.components.rememberNotificationPermissionRequest()
+    val isAnyScannerActive = (ocrIndexingEnabled && ocrModelDownloaded) ||
+        (faceRecognitionEnabled && faceModelDownloaded) ||
+        (smartSearchAutoIndex && smartSearchModelDownloaded)
+    androidx.compose.runtime.LaunchedEffect(isAnyScannerActive) {
+        if (isAnyScannerActive) requestNotificationPermission()
+    }
 
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -2778,6 +2789,19 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp)
                                     .padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
+                            )
+
+                            SettingsGroupCard(
+                                title = null,
+                                items = listOf({
+                                    SwitchSettingItem(
+                                        title = stringResource(R.string.ai_parallel_scanning_title),
+                                        subtitle = stringResource(R.string.ai_parallel_scanning_sub),
+                                        icon = ImageVector.vectorResource(R.drawable.ic_ms_speed),
+                                        checked = parallelScanningEnabled,
+                                        onCheckedChange = { viewModel.setParallelScanningEnabled(it) }
+                                    )
+                                })
                             )
 
                             // ── Engine 1: Text in photos (PaddleOCR PP-OCRv5 Mobile) ──

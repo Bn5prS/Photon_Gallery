@@ -83,6 +83,8 @@ data class VideoFaceSample(
 
 object FaceScanHelper {
     private const val TAG = "FaceScanHelper"
+    /** Per-step times of a Faces scan, to find what limits its speed: `adb logcat -s FaceTiming`. */
+    internal const val TIMING_TAG = "FaceTiming"
     const val MAX_THUMBNAIL_DIM = 2048
     const val MAX_VIDEO_DURATION_MS = AiIndexingQueryBuilder.MAX_FACE_VIDEO_DURATION_MS
     const val VIDEO_FRAME_MAX_DIM = 960
@@ -121,7 +123,7 @@ object FaceScanHelper {
         val detectionConfidence: Float
     )
 
-    private class PreparedFaceObservation(
+    internal class PreparedFaceObservation(
         val normLeft: Float,
         val normTop: Float,
         val normRight: Float,
@@ -393,7 +395,8 @@ object FaceScanHelper {
         )
     }
 
-    suspend fun scanSingleMedia(
+    /** [decoded]: the photo already decoded with [decodeForScan] (parallel scanning decodes ahead). */
+    internal suspend fun scanSingleMedia(
         context: Context,
         mediaId: Long,
         filePath: String,
@@ -403,7 +406,9 @@ object FaceScanHelper {
         clusteringManager: FaceClusteringManager,
         detector: YuNetFaceDetector? = null,
         isVideo: Boolean = false,
-        durationMs: Long? = null
+        durationMs: Long? = null,
+        prepared: PreparedImage? = null,
+        fullSpeed: Boolean = false
     ): Int = withContext(Dispatchers.IO) {
         if (!FaceRecognitionEngine.isSupported() || !engine.isModelDownloaded()) {
             return@withContext 0
@@ -441,9 +446,36 @@ object FaceScanHelper {
                 faceCropDir = faceCropDir,
                 engine = engine,
                 clusteringManager = clusteringManager,
-                activeDetector = activeDetector
+                activeDetector = activeDetector,
+                prepared = prepared,
+                fullSpeed = fullSpeed
             )
         }
+    }
+
+    internal fun decodeForScan(context: Context, filePath: String, uri: Uri): SampledDecodeOutcome =
+        decodeSampledBitmapWithOutcome(context, filePath, uri, MAX_THUMBNAIL_DIM)
+
+    /** A photo decoded with its faces found and embedded, not yet saved; [scanSingleMedia] saves it. */
+    internal class PreparedImage(
+        val decoded: SampledDecodeOutcome,
+        internal val faces: kotlin.Result<List<PreparedFaceObservation>>?
+    )
+
+    /** Decoding, detection and embeddings for one photo. Safe to run for several photos at once with separate models. */
+    internal fun prepareImage(
+        context: Context,
+        filePath: String,
+        uri: Uri,
+        engine: FaceRecognitionEngine,
+        detector: YuNetFaceDetector
+    ): PreparedImage {
+        val startMs = android.os.SystemClock.elapsedRealtime()
+        val decoded = decodeForScan(context, filePath, uri)
+        Log.i(TIMING_TAG, "decode ${android.os.SystemClock.elapsedRealtime() - startMs} ms")
+        val bitmap = (decoded as? SampledDecodeOutcome.Success)?.bitmap
+        if (bitmap == null || bitmap.isRecycled || bitmap.width < 24 || bitmap.height < 24) return PreparedImage(decoded, null)
+        return PreparedImage(decoded, runCatching { detectAndEmbed(bitmap, engine, detector) })
     }
 
     private suspend fun scanSingleImage(
@@ -455,9 +487,12 @@ object FaceScanHelper {
         faceCropDir: File,
         engine: FaceRecognitionEngine,
         clusteringManager: FaceClusteringManager,
-        activeDetector: YuNetFaceDetector
+        activeDetector: YuNetFaceDetector,
+        prepared: PreparedImage?,
+        fullSpeed: Boolean
     ): Int {
-        val sampledBitmap = when (val decodeOutcome = decodeSampledBitmapWithOutcome(context, filePath, uri, MAX_THUMBNAIL_DIM)) {
+        val sampledBitmap = when (val decodeOutcome = prepared?.decoded
+            ?: com.inferno.gallery.workers.utils.atFullSpeed(fullSpeed) { decodeForScan(context, filePath, uri) }) {
             is SampledDecodeOutcome.Success -> decodeOutcome.bitmap
             SampledDecodeOutcome.PermanentFailure -> {
                 markMediaScannedEmpty(faceDao, mediaId)
@@ -477,12 +512,50 @@ object FaceScanHelper {
         }
 
         return try {
+            val observations = prepared?.faces?.getOrThrow()
+                ?: com.inferno.gallery.workers.utils.atFullSpeed(fullSpeed) { detectAndEmbed(sampledBitmap, engine, activeDetector) }
+
+            val saveStartMs = android.os.SystemClock.elapsedRealtime()
+            persistMediaFaces(
+                mediaId = mediaId,
+                observations = observations,
+                faceDao = faceDao,
+                faceCropDir = faceCropDir,
+                clusteringManager = clusteringManager
+            ).also {
+                Log.i(TIMING_TAG, "save ${android.os.SystemClock.elapsedRealtime() - saveStartMs} ms (${observations.size} faces)")
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            if (isTransientScanFailure(e)) {
+                Log.w(TAG, "Transient error scanning faces for media $mediaId: ${e.message}")
+            } else {
+                Log.w(TAG, "Error scanning faces for media $mediaId: ${e.message}")
+                markMediaScannedEmpty(faceDao, mediaId)
+            }
+            0
+        } finally {
+            if (!sampledBitmap.isRecycled) {
+                sampledBitmap.recycle()
+            }
+        }
+    }
+
+    private fun detectAndEmbed(
+        sampledBitmap: Bitmap,
+        engine: FaceRecognitionEngine,
+        activeDetector: YuNetFaceDetector
+    ): List<PreparedFaceObservation> {
             val imgW = sampledBitmap.width
             val imgH = sampledBitmap.height
             val rawCandidates = ArrayList<CandidateDetection>()
+            val startMs = android.os.SystemClock.elapsedRealtime()
+            var tileCount = 0
 
             // 1. Full-frame pass
             val fullDetected = activeDetector.detect(sampledBitmap)
+            val fullMs = android.os.SystemClock.elapsedRealtime() - startMs
             val fullBoxes = ArrayList<FaceBox2D>(fullDetected.size)
             for (face in fullDetected) {
                 fullBoxes += face.box
@@ -499,27 +572,17 @@ object FaceScanHelper {
                     val tw = (tile.right.toInt() - tx).coerceIn(1, imgW - tx)
                     val th = (tile.bottom.toInt() - ty).coerceIn(1, imgH - ty)
                     if (tw < 64 || th < 64) continue
+                    tileCount++
 
-                    val tileBitmap = try {
-                        Bitmap.createBitmap(sampledBitmap, tx, ty, tw, th)
-                    } catch (_: Throwable) {
-                        null
-                    } ?: continue
-
-                    try {
-                        val tileFaces = activeDetector.detect(
-                            bitmap = tileBitmap,
-                            scoreThreshold = TILE_SCORE_THRESHOLD,
-                            enableCloseupFallback = false
-                        )
-                        for (face in tileFaces) {
-                            extractCandidate(face, tx, ty, imgW, imgH, fromTile = true)?.let {
-                                rawCandidates += it
-                            }
-                        }
-                    } finally {
-                        if (tileBitmap !== sampledBitmap && !tileBitmap.isRecycled) {
-                            tileBitmap.recycle()
+                    val tileFaces = activeDetector.detect(
+                        bitmap = sampledBitmap,
+                        scoreThreshold = TILE_SCORE_THRESHOLD,
+                        enableCloseupFallback = false,
+                        region = android.graphics.Rect(tx, ty, tx + tw, ty + th)
+                    )
+                    for (face in tileFaces) {
+                        extractCandidate(face, tx, ty, imgW, imgH, fromTile = true)?.let {
+                            rawCandidates += it
                         }
                     }
                 }
@@ -530,6 +593,7 @@ object FaceScanHelper {
             ).map { rawCandidates[it.index] }
                 .sortedByDescending { it.qualityScore }
 
+            val detectedMs = android.os.SystemClock.elapsedRealtime()
             val observations = ArrayList<PreparedFaceObservation>(deduplicated.size)
             for (det in deduplicated) {
                 if (sampledBitmap.isRecycled) break
@@ -566,29 +630,12 @@ object FaceScanHelper {
                     }
                 )
             }
-
-            persistMediaFaces(
-                mediaId = mediaId,
-                observations = observations,
-                faceDao = faceDao,
-                faceCropDir = faceCropDir,
-                clusteringManager = clusteringManager
+            val endMs = android.os.SystemClock.elapsedRealtime()
+            Log.i(TIMING_TAG,
+                "detect ${fullMs} ms, tiles ${detectedMs - startMs - fullMs} ms ($tileCount), " +
+                    "embed ${endMs - detectedMs} ms (${observations.size} of ${deduplicated.size} faces), ${imgW}x$imgH"
             )
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            if (isTransientScanFailure(e)) {
-                Log.w(TAG, "Transient error scanning faces for media $mediaId: ${e.message}")
-            } else {
-                Log.w(TAG, "Error scanning faces for media $mediaId: ${e.message}")
-                markMediaScannedEmpty(faceDao, mediaId)
-            }
-            0
-        } finally {
-            if (!sampledBitmap.isRecycled) {
-                sampledBitmap.recycle()
-            }
-        }
+            return observations
     }
 
     private suspend fun scanSingleVideo(

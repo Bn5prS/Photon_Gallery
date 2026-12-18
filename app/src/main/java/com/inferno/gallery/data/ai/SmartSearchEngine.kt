@@ -13,6 +13,8 @@ import java.io.File
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.util.Locale
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import android.os.Build
@@ -22,25 +24,25 @@ import android.os.Build
  * never be closed concurrently with an in-flight native call or while another worker holds a lease.
  */
 internal class RefCountedResourceGate<T : Any> {
-    private val lock = Any()
+    private val lock = java.util.concurrent.locks.ReentrantReadWriteLock()
     private var resource: T? = null
     private var activeLeases: Int = 0
 
-    fun isLoaded(): Boolean = synchronized(lock) { resource != null }
+    fun isLoaded(): Boolean = lock.read { resource != null }
 
-    fun activeLeaseCount(): Int = synchronized(lock) { activeLeases }
+    fun activeLeaseCount(): Int = lock.read { activeLeases }
 
-    fun ensureLoaded(loader: () -> T): T = synchronized(lock) {
+    fun ensureLoaded(loader: () -> T): T = lock.write {
         resource ?: loader().also { resource = it }
     }
 
-    fun acquire(loader: () -> T): T = synchronized(lock) {
+    fun acquire(loader: () -> T): T = lock.write {
         val loaded = resource ?: loader().also { resource = it }
         activeLeases++
         loaded
     }
 
-    fun release(closer: (T) -> Unit, onClosed: () -> Unit = {}) = synchronized(lock) {
+    fun release(closer: (T) -> Unit, onClosed: () -> Unit = {}) = lock.write {
         if (activeLeases > 0) {
             activeLeases--
         }
@@ -55,13 +57,16 @@ internal class RefCountedResourceGate<T : Any> {
         }
     }
 
-    fun <R> withResource(loader: () -> T, block: (T) -> R): R = synchronized(lock) {
-        val active = resource ?: loader().also { resource = it }
-        block(active)
+    /** Calls may overlap (parallel scanning); closing waits until all of them are done. */
+    fun <R> withResource(loader: () -> T, block: (T) -> R): R {
+        while (true) {
+            lock.read { resource?.let { return block(it) } }
+            ensureLoaded(loader)
+        }
     }
 
-    fun unloadIfUnused(closer: (T) -> Unit, onClosed: () -> Unit = {}): Boolean = synchronized(lock) {
-        if (activeLeases > 0) return false
+    fun unloadIfUnused(closer: (T) -> Unit, onClosed: () -> Unit = {}): Boolean = lock.write {
+        if (activeLeases > 0) return@write false
         val current = resource
         resource = null
         try {
@@ -72,7 +77,7 @@ internal class RefCountedResourceGate<T : Any> {
         true
     }
 
-    fun forceClose(closer: (T) -> Unit, onClosed: () -> Unit = {}) = synchronized(lock) {
+    fun forceClose(closer: (T) -> Unit, onClosed: () -> Unit = {}) = lock.write {
         activeLeases = 0
         val current = resource
         resource = null
@@ -229,8 +234,12 @@ class SmartSearchEngine(private val context: Context) {
     @Volatile
     private var tokenizer: BPETokenizer? = null
     private val queryVectorCache = android.util.LruCache<String, FloatArray>(64)
-    private var reusablePixels: IntArray? = null
-    private var reusableFloatBuffer: FloatArray? = null
+    /**
+     * Set by the indexer before a scan. A change takes effect when the vision model is next loaded;
+     * the indexer unloads it at the end of every scan.
+     */
+    @Volatile
+    var parallelScan: Boolean = false
 
     fun getModelDir(): File = modelDirFile
 
@@ -352,8 +361,9 @@ class SmartSearchEngine(private val context: Context) {
     private fun createVisionSession(): OrtSession {
         val environment = ensurePrerequisites()
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        // Cap to 2 CPU threads during background indexing to prevent thermal throttling & battery drain
-        val threads = cores.coerceIn(1, 2)
+        // Cap to 2 CPU threads during background indexing to prevent thermal throttling & battery drain.
+        // Parallel scanning runs several photos at once instead, one core each.
+        val threads = if (parallelScan) 1 else cores.coerceIn(1, 2)
         val visionFile = File(modelDirFile, VISION_MODEL_NAME)
         return createCpuSessionOptions(threads).use { visionOptions ->
             environment.createSession(visionFile.absolutePath, visionOptions)
@@ -402,10 +412,7 @@ class SmartSearchEngine(private val context: Context) {
                     session.close()
                     Log.d(TAG, "SigLIP 2 vision model unloaded to free RAM.")
                 },
-                onClosed = {
-                    reusablePixels = null
-                    reusableFloatBuffer = null
-                }
+                onClosed = {}
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error releasing vision model: ${e.message}", e)
@@ -419,10 +426,7 @@ class SmartSearchEngine(private val context: Context) {
                     session.close()
                     Log.d(TAG, "SigLIP 2 vision model unloaded to free RAM.")
                 },
-                onClosed = {
-                    reusablePixels = null
-                    reusableFloatBuffer = null
-                }
+                onClosed = {}
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error unloading vision model: ${e.message}", e)
@@ -453,10 +457,7 @@ class SmartSearchEngine(private val context: Context) {
             )
             visionSessionGate.forceClose(
                 closer = { it.close() },
-                onClosed = {
-                    reusablePixels = null
-                    reusableFloatBuffer = null
-                }
+                onClosed = {}
             )
             // Never call OrtEnvironment.close(): OrtEnvironment.getEnvironment() is a process-wide
             // native singleton shared with FaceRecognitionEngine; destroying it causes native
@@ -569,8 +570,9 @@ class SmartSearchEngine(private val context: Context) {
 
         return visionSessionGate.withResource(::createVisionSession) { session ->
             val inputName = session.inputNames.firstOrNull() ?: "pixel_values"
-            val pixels = reusablePixels ?: IntArray(planeSize).also { reusablePixels = it }
-            val floatBuffer = reusableFloatBuffer ?: FloatArray(3 * planeSize).also { reusableFloatBuffer = it }
+            // Per call: several photos may be encoded at once when parallel scanning is on.
+            val pixels = IntArray(planeSize)
+            val floatBuffer = FloatArray(3 * planeSize)
 
             inputBitmap.getPixels(pixels, 0, IMAGE_SIZE, 0, 0, IMAGE_SIZE, IMAGE_SIZE)
 

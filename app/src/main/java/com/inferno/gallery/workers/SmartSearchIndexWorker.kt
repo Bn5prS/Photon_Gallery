@@ -1,9 +1,6 @@
 package com.inferno.gallery.workers
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
-import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -11,7 +8,6 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
@@ -22,6 +18,8 @@ import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.data.decoder.RawImageHelper
 import com.inferno.gallery.data.db.MediaEmbeddingEntity
 import com.inferno.gallery.data.db.MediaEmbeddingStatusEntity
+import com.inferno.gallery.workers.utils.IndexingNotification
+import com.inferno.gallery.workers.utils.ScanQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,8 +40,6 @@ class SmartSearchIndexWorker(
 
     companion object {
         private const val TAG = "SmartSearchIndexWorker"
-        private const val NOTIFICATION_ID = 66
-        private const val CHANNEL_ID = "smart_search_indexing_channel"
         private const val DNG_PREVIEW_DIM = 320 // Enough for the 256px vision model
         private const val LOAD_CHANNEL_CAPACITY = 4
         private const val EMBED_CHANNEL_CAPACITY = 4
@@ -57,37 +53,9 @@ class SmartSearchIndexWorker(
         }
     }
 
-    override suspend fun getForegroundInfo(): ForegroundInfo =
-        createForegroundInfo(applicationContext.getString(R.string.worker_smart_preparing))
+    private val notification = IndexingNotification(this, R.string.worker_smart_channel_name)
 
-    private fun createForegroundInfo(progress: String): ForegroundInfo {
-        val context = applicationContext
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.worker_smart_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply { description = context.getString(R.string.worker_smart_channel_desc) }
-        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .createNotificationChannel(channel)
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle(context.getString(R.string.worker_smart_channel_name))
-            .setContentText(progress)
-            .setSmallIcon(android.R.drawable.ic_menu_gallery)
-            .setOngoing(true)
-            .setSilent(true)
-            .build()
-
-        return ForegroundInfo(
-            NOTIFICATION_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        )
-    }
-
-    private suspend fun safeSetForeground(progress: String) {
-        // Disabled: do not show image processing progress in notifications per user request
-    }
+    override suspend fun getForegroundInfo(): ForegroundInfo = notification.foregroundInfo(0, 0)
 
     private data class LoadedImage(
         val mediaId: Long,
@@ -206,7 +174,6 @@ class SmartSearchIndexWorker(
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
         } catch (_: Throwable) {}
-        (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
             isIndexing = true,
             progress = 0,
@@ -221,7 +188,6 @@ class SmartSearchIndexWorker(
                 return Result.failure()
             }
 
-            safeSetForeground(applicationContext.getString(R.string.worker_smart_loading_model))
             searchEngine.acquireVisionModel()
             visionModelAcquired = true
 
@@ -293,12 +259,22 @@ class SmartSearchIndexWorker(
                 "total" to totalCount,
                 "current_image" to ""
             ))
+            notification.update(0, unindexedIds.size)
+
+            val queue = ScanQueue(unindexedIds, { it }) {
+                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartIds(db, aiConfig, galleryExcluded)
+            }
 
             val loadChannel = Channel<LoadedImage>(LOAD_CHANNEL_CAPACITY)
             val embedChannel = Channel<EmbeddedImage>(EMBED_CHANNEL_CAPACITY)
 
             // Limited parallelism dispatcher for AI execution (isolated CPU thread context)
-            val aiDispatcher = Dispatchers.Default.limitedParallelism(1)
+            val parallel = com.inferno.gallery.workers.utils.isParallelScanningEnabled(applicationContext)
+            val scans = if (parallel) com.inferno.gallery.workers.utils.PARALLEL_SCANS else 1
+            val heat = if (parallel) com.inferno.gallery.workers.utils.ScanHeatLimiter(applicationContext) else null
+            searchEngine.parallelScan = parallel
+            Log.d(TAG, "Smart Search scanning $scans photo(s) at once.")
+            val aiDispatcher = Dispatchers.Default.limitedParallelism(scans)
 
             val requireCharging = inputData.getBoolean(
                 com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING,
@@ -311,6 +287,8 @@ class SmartSearchIndexWorker(
             val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
                 context = applicationContext,
                 workerTag = "SmartSearch",
+                // Parallel scanning rests by temperature ([heat]) instead of after every batch.
+                batchSize = if (parallel) Int.MAX_VALUE else 25,
                 requireCharging = requireCharging
             )
             if (!pacer.checkCanContinue { isStopped }) {
@@ -321,8 +299,8 @@ class SmartSearchIndexWorker(
             coroutineScope {
                 // 1. Loading Stage (IO thread)
                 launch(Dispatchers.IO) {
-                    for (mediaId in unindexedIds) {
-                        if (isStopped || thermalYielded.get()) break
+                    while (!isStopped && !thermalYielded.get()) {
+                        val mediaId = queue.next() ?: break
                         var entity: com.inferno.gallery.data.db.CoreMediaEntity? = null
                         try {
                             entity = db.mediaDao().getMediaById(mediaId)
@@ -384,13 +362,19 @@ class SmartSearchIndexWorker(
                 // 2. Inference Stage (Isolated CPU/GPU thread)
                 launch(aiDispatcher) {
                     try {
+                      coroutineScope { repeat(scans) { launch {
                         for (loaded in loadChannel) {
                             if (isStopped || thermalYielded.get()) {
                                 loaded.bitmap.recycle()
                                 break
                             }
                             try {
-                                val embedding = searchEngine.encodeImage(loaded.bitmap)
+                                val embedding = if (heat == null) {
+                                    searchEngine.encodeImage(loaded.bitmap)
+                                } else {
+                                    // Stopped while paused for heat: leave the photo for the next scan.
+                                    heat.pace({ isStopped }) { searchEngine.encodeImage(loaded.bitmap) } ?: continue
+                                }
                                 embedChannel.send(
                                     EmbeddedImage(
                                         mediaId = loaded.mediaId,
@@ -414,6 +398,7 @@ class SmartSearchIndexWorker(
                                 break
                             }
                         }
+                      } } }
                     } finally {
                         while (true) {
                             val remaining = loadChannel.tryReceive().getOrNull() ?: break
@@ -447,7 +432,7 @@ class SmartSearchIndexWorker(
                             com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
                                 isIndexing = true,
                                 progress = current,
-                                total = totalCount,
+                                total = totalCount + queue.added,
                                 currentImageName = embedded.name
                             )
                             val nowMs = android.os.SystemClock.elapsedRealtime()
@@ -455,17 +440,11 @@ class SmartSearchIndexWorker(
                                 lastProgressUpdateMs = nowMs
                                 setProgress(workDataOf(
                                     "progress" to current,
-                                    "total" to totalCount,
+                                    "total" to totalCount + queue.added,
                                     "current_image" to embedded.name
                                 ))
                             }
-                            safeSetForeground(
-                                applicationContext.getString(
-                                    R.string.worker_smart_images_scanned,
-                                    current,
-                                    totalCount
-                                )
-                            )
+                            notification.update(processedCount, unindexedIds.size + queue.added)
                         } catch (e: Exception) {
                             Log.e(TAG, "Stage3 db insert failed for media ID ${embedded.mediaId}: ${e.message}")
                         }
@@ -487,6 +466,7 @@ class SmartSearchIndexWorker(
                 if (visionModelAcquired) {
                     searchEngine.releaseVisionModel()
                 }
+                notification.dismiss()
                 val db = DatabaseProvider.getDatabase(applicationContext)
                 val scope = runCatching {
                     com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)

@@ -1108,6 +1108,8 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="ai_engine_faces_sub_videos">Group people across photos &amp; videos (≤15m)</string>
     <string name="ai_face_include_videos_title">Scan videos (≤15m)</string>
     <string name="ai_face_include_videos_sub">Include video frames alongside photos when grouping faces</string>
+    <string name="ai_parallel_scanning_title">Parallel scanning</string>
+    <string name="ai_parallel_scanning_sub">Scan 3 photos at once. Slows to one at a time when the phone gets hot and pauses when it gets too hot. Applies from the next scan.</string>
     <string name="ai_engine_visual_title">Visual search</string>
     <string name="ai_engine_visual_sub">Search scenes like \"beach sunset with friends\"</string>
     <string name="ai_btn_specs">Specifications</string>
@@ -2059,12 +2061,7 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="err_album_exists">Album directory already exists</string>
     <string name="err_create_dir_perms">Could not create directory. Make sure you have storage permissions.</string>
     <string name="err_unknown">Unknown error</string>
-    <string name="worker_face_preparing">Preparing face scanning…</string>
-    <string name="worker_face_channel_name">Face Recognition Indexing</string>
-    <string name="worker_face_channel_desc">Shows progress while scanning and organizing faces in your gallery</string>
     <string name="worker_face_notif_title">Face Recognition</string>
-    <string name="worker_face_scanning_counts">Scanning faces: %1$d of %2$d…</string>
-    <string name="worker_face_scanning_item">Scanning: %1$s (%2$d / %3$d)</string>
     <string name="worker_face_dl_preparing">Preparing face recognition model download…</string>
     <string name="worker_face_dl_channel_name">Face Model Downloads</string>
     <string name="worker_face_dl_channel_desc">Shows progress while downloading face recognition models</string>
@@ -2073,9 +2070,6 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="worker_model_dl_channel_name">Smart Search Model Setup</string>
     <string name="worker_model_dl_channel_desc">Shows progress while downloading AI model files</string>
     <string name="worker_model_dl_notif_title">Downloading AI Vision Models</string>
-    <string name="worker_ocr_preparing">Preparing…</string>
-    <string name="worker_ocr_channel_name">Text Indexing</string>
-    <string name="worker_ocr_channel_desc">Shows progress while indexing photos for text search</string>
     <string name="worker_ocr_dl_preparing">Preparing OCR model download…</string>
     <string name="worker_ocr_dl_channel_name">OCR Model Downloads</string>
     <string name="worker_ocr_dl_channel_desc">Shows progress while downloading PaddleOCR PP-OCRv5 models</string>
@@ -2083,12 +2077,7 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="worker_ocr_notif_title">Text (OCR) Indexing</string>
     <string name="worker_ocr_initializing">Initializing…</string>
     <string name="worker_ocr_starting">Starting…</string>
-    <string name="worker_ocr_images_progress">%1$d / %2$d images</string>
-    <string name="worker_smart_preparing">Preparing image indexing…</string>
     <string name="worker_smart_channel_name">Smart Search Indexing</string>
-    <string name="worker_smart_channel_desc">Shows progress while scanning images for semantic contents</string>
-    <string name="worker_smart_loading_model">Loading AI model…</string>
-    <string name="worker_smart_images_scanned">%1$d / %2$d images scanned</string>
     <string name="crash_unknown_error">Unknown Error</string>
     <string name="crash_unexpected_message">An unexpected error occurred</string>
     <string name="crash_title">Something Went Wrong</string>
@@ -2213,4 +2202,7 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="viewer_cutout_sheet_downloading">Downloading model…</string>
     <string name="section_utilities_spaces">Utilities</string>
     <string name="section_tools">Tools</string>
+    <string name="indexing_channel_name">Indexing progress</string>
+    <string name="indexing_channel_desc">Shows progress while photos are being indexed</string>
+    <string name="indexing_progress">Indexing media: %1$d / %2$d</string>
 </resources>

@@ -892,9 +892,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stopOcrIndexing() {
-        viewModelScope.launch {
-            WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
-        }
+        WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
+        com.inferno.gallery.data.IndexingProgressManager.markOcrPaused()
     }
 
     fun rebuildOcrIndex() {
@@ -1040,6 +1039,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun stopSmartSearchIndexing() {
         WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
+        com.inferno.gallery.data.IndexingProgressManager.markClipPaused()
     }
 
     fun clearSmartSearchEmbeddings() {
@@ -1127,6 +1127,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = true
     )
+
+    val parallelScanningEnabled: StateFlow<Boolean> = repository.parallelScanningEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    /** Takes effect when the next scan starts. */
+    fun setParallelScanningEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.updateParallelScanningEnabled(enabled) }
+    }
 
     val faceScanVideosEnabled: StateFlow<Boolean> = repository.faceScanVideosEnabledFlow.stateIn(
         scope = viewModelScope,

@@ -238,7 +238,7 @@ object YuNetDecoder {
  *
  * Replaces Google ML Kit Face Detection with zero Play Services or proprietary dependencies.
  */
-class YuNetFaceDetector private constructor(private val context: Context) {
+class YuNetFaceDetector private constructor(private val context: Context, private val threads: Int = 2) {
 
     companion object {
         private const val TAG = "YuNetFaceDetector"
@@ -260,6 +260,9 @@ class YuNetFaceDetector private constructor(private val context: Context) {
             return Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }
         }
 
+        /** A separate single-core detector for scanning photos in parallel. The caller must call [unloadModel]. */
+        fun createForScan(context: Context) = YuNetFaceDetector(context.applicationContext, threads = 1)
+
         fun getInstance(context: Context): YuNetFaceDetector {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: YuNetFaceDetector(context.applicationContext).also { INSTANCE = it }
@@ -273,6 +276,12 @@ class YuNetFaceDetector private constructor(private val context: Context) {
     private var session: OrtSession? = null
     @Volatile
     private var isLoaded = false
+    // Reused under [sessionLock]: a 1280 px pass would otherwise allocate about 35 MB per photo.
+    private var reusablePixels: IntArray? = null
+    private var reusableFloats: FloatArray? = null
+    private var reusableDirectInput: FloatBuffer? = null
+    private var reusableScaled: Bitmap? = null
+    private val scalePaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
 
     fun loadModel(): Boolean = synchronized(sessionLock) {
         if (isLoaded && session != null) return true
@@ -283,7 +292,7 @@ class YuNetFaceDetector private constructor(private val context: Context) {
             OrtSession.SessionOptions().use { options ->
                 options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
-                options.setIntraOpNumThreads(2)
+                options.setIntraOpNumThreads(threads)
                 options.addConfigEntry("session.intra_op.allow_spinning", "0")
                 session = environment.createSession(modelBytes, options)
             }
@@ -308,19 +317,22 @@ class YuNetFaceDetector private constructor(private val context: Context) {
         bitmap: Bitmap,
         scoreThreshold: Float = YuNetDecoder.DEFAULT_SCORE_THRESHOLD,
         maxInputDim: Int = YuNetDecoder.MAX_INPUT_DIM,
-        enableCloseupFallback: Boolean = true
+        enableCloseupFallback: Boolean = true,
+        region: android.graphics.Rect? = null
     ): List<DetectedFace> {
-        if (bitmap.isRecycled || bitmap.width < 16 || bitmap.height < 16) return emptyList()
+        val regionW = region?.width() ?: bitmap.width
+        val regionH = region?.height() ?: bitmap.height
+        if (bitmap.isRecycled || regionW < 16 || regionH < 16) return emptyList()
         if (!isSupported()) return emptyList()
 
         return synchronized(sessionLock) {
             if (!loadModel()) return@synchronized emptyList()
-            val primary = runSinglePassLocked(bitmap, maxInputDim, scoreThreshold)
+            val primary = runSinglePassLocked(bitmap, maxInputDim, scoreThreshold, region)
             if (primary.isNotEmpty() || !enableCloseupFallback) {
                 return@synchronized primary
             }
-            if (max(bitmap.width, bitmap.height) >= 800 && maxInputDim > YuNetDecoder.CLOSEUP_FALLBACK_DIM) {
-                runSinglePassLocked(bitmap, YuNetDecoder.CLOSEUP_FALLBACK_DIM, scoreThreshold)
+            if (max(regionW, regionH) >= 800 && maxInputDim > YuNetDecoder.CLOSEUP_FALLBACK_DIM) {
+                runSinglePassLocked(bitmap, YuNetDecoder.CLOSEUP_FALLBACK_DIM, scoreThreshold, region)
             } else {
                 emptyList()
             }
@@ -330,13 +342,17 @@ class YuNetFaceDetector private constructor(private val context: Context) {
     private fun runSinglePassLocked(
         bitmap: Bitmap,
         maxInputDim: Int,
-        scoreThreshold: Float
+        scoreThreshold: Float,
+        region: android.graphics.Rect?
     ): List<DetectedFace> {
         val currentEnv = env ?: return emptyList()
         val currentSession = session ?: return emptyList()
 
-        val srcW = bitmap.width
-        val srcH = bitmap.height
+        // A region is read straight from the bitmap, so tile passes make no crop copy.
+        val srcX = region?.left ?: 0
+        val srcY = region?.top ?: 0
+        val srcW = region?.width() ?: bitmap.width
+        val srcH = region?.height() ?: bitmap.height
         val maxSide = max(srcW, srcH)
         val resizeFactor = if (maxSide > maxInputDim) maxInputDim.toFloat() / maxSide else 1f
         val scaledW = (srcW * resizeFactor).roundToInt().coerceAtLeast(1)
@@ -347,23 +363,29 @@ class YuNetFaceDetector private constructor(private val context: Context) {
         val padW = YuNetDecoder.padToMultipleOf32(scaledW)
         val padH = YuNetDecoder.padToMultipleOf32(scaledH)
 
-        val resizedBitmap = if (scaledW != srcW || scaledH != srcH) {
-            Bitmap.createScaledBitmap(bitmap, scaledW, scaledH, true)
+        val pixels = reusablePixels?.takeIf { it.size >= scaledW * scaledH }
+            ?: IntArray(scaledW * scaledH).also { reusablePixels = it }
+        if (scaledW != srcW || scaledH != srcH) {
+            val scaled = reusableScaled?.takeIf { !it.isRecycled && it.width == scaledW && it.height == scaledH }
+                ?: Bitmap.createBitmap(scaledW, scaledH, Bitmap.Config.ARGB_8888).also {
+                    reusableScaled?.recycle()
+                    reusableScaled = it
+                }
+            android.graphics.Canvas(scaled).drawBitmap(
+                bitmap,
+                android.graphics.Rect(srcX, srcY, srcX + srcW, srcY + srcH),
+                android.graphics.Rect(0, 0, scaledW, scaledH),
+                scalePaint
+            )
+            scaled.getPixels(pixels, 0, scaledW, 0, 0, scaledW, scaledH)
         } else {
-            bitmap
-        }
-
-        val pixels = IntArray(scaledW * scaledH)
-        try {
-            resizedBitmap.getPixels(pixels, 0, scaledW, 0, 0, scaledW, scaledH)
-        } finally {
-            if (resizedBitmap !== bitmap && !resizedBitmap.isRecycled) {
-                resizedBitmap.recycle()
-            }
+            bitmap.getPixels(pixels, 0, scaledW, srcX, srcY, scaledW, scaledH)
         }
 
         val planeSize = padW * padH
-        val floatData = FloatArray(3 * planeSize)
+        val floatData = reusableFloats?.takeIf { it.size >= 3 * planeSize }
+            ?: FloatArray(3 * planeSize).also { reusableFloats = it }
+        java.util.Arrays.fill(floatData, 0, 3 * planeSize, 0f) // the padding must stay zero
         // OpenCV FaceDetectorYN uses cv::dnn::blobFromImage(pad_image):
         // BGR channel order, raw float pixel range [0..255], bottom-right zero-padded to multiple of 32.
         for (y in 0 until scaledH) {
@@ -380,7 +402,13 @@ class YuNetFaceDetector private constructor(private val context: Context) {
 
         val inputShape = longArrayOf(1, 3, padH.toLong(), padW.toLong())
         val inputName = currentSession.inputNames.firstOrNull() ?: "input"
-        val tensor = OnnxTensor.createTensor(currentEnv, FloatBuffer.wrap(floatData), inputShape)
+        val direct = reusableDirectInput?.takeIf { it.capacity() >= 3 * planeSize }
+            ?: java.nio.ByteBuffer.allocateDirect(3 * planeSize * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+                .also { reusableDirectInput = it }
+        direct.clear()
+        direct.put(floatData, 0, 3 * planeSize)
+        direct.flip()
+        val tensor = OnnxTensor.createTensor(currentEnv, direct, inputShape)
 
         return try {
             currentSession.run(mapOf(inputName to tensor)).use { results ->
@@ -433,5 +461,10 @@ class YuNetFaceDetector private constructor(private val context: Context) {
             session?.close()
         } catch (_: Exception) {}
         session = null
+        reusablePixels = null
+        reusableFloats = null
+        reusableDirectInput = null
+        reusableScaled?.recycle()
+        reusableScaled = null
     }
 }
