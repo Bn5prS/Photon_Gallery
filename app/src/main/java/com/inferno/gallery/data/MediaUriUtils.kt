@@ -4,12 +4,10 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Log
-import java.io.File
 
 /**
  * Utility functions for canonicalizing MediaStore URIs and validating their existence.
@@ -62,6 +60,20 @@ object MediaUriUtils {
         }
     }
 
+    /** Returns canonical and `external_primary` URI string variants for Room lookups/deletes. */
+    fun uriVariants(uriString: String): List<String> = listOf(
+        uriString,
+        normalizeUriString(uriString),
+        if (uriString.startsWith("content://media/external/")) {
+            uriString.replaceFirst("content://media/external/", "content://media/external_primary/")
+        } else {
+            uriString
+        }
+    ).distinct()
+
+    fun expandUriVariants(uris: Collection<String>): List<String> =
+        uris.flatMap(::uriVariants).distinct()
+
     internal fun isSecondaryVolume(volumeName: String?): Boolean =
         volumeName != null &&
             !volumeName.equals("external_primary", ignoreCase = true) &&
@@ -79,9 +91,11 @@ object MediaUriUtils {
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ->
                 if (secondary) MediaStore.Images.Media.getContentUri(volumeName!!)
                 else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+
             MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ->
                 if (secondary) MediaStore.Video.Media.getContentUri(volumeName!!)
                 else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+
             else -> return null
         }
         return ContentUris.withAppendedId(base, id)
@@ -237,34 +251,20 @@ object MediaUriUtils {
 
     /**
      * Permanently deletes [entries] (typically `MEDIA_TYPE_NONE = 0` trashed rows that
-     * `MediaStore.createDeleteRequest` rejects with `Invalid Uri`) from disk and `MediaStore.Files`.
+     * `MediaStore.createDeleteRequest` rejects with `Invalid Uri`) via `MediaStore.Files`.
      * Returns all URI strings to remove from Room DB.
      */
     fun deleteDirectEntries(context: Context, entries: List<DirectMediaEntry>): List<String> {
         if (entries.isEmpty()) return emptyList()
         val deletedDbUris = LinkedHashSet<String>()
         for (entry in entries) {
-            var fileGone = false
-            if (entry.filePath.isNotBlank()) {
-                try {
-                    val file = File(entry.filePath)
-                    fileGone = !file.exists() || file.delete()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Direct file delete failed for ${entry.filePath}: ${e.message}")
-                }
-            }
-            var rowDeleted = false
-            try {
-                rowDeleted = context.contentResolver.delete(entry.filesUri, null, null) > 0
+            val rowDeleted = try {
+                context.contentResolver.delete(entry.filesUri, null, null) > 0
             } catch (e: Exception) {
                 Log.w(TAG, "Direct MediaStore.Files delete failed for ${entry.filesUri}: ${e.message}")
+                false
             }
-            if (fileGone && entry.filePath.isNotBlank()) {
-                try {
-                    MediaScannerConnection.scanFile(context, arrayOf(entry.filePath), null, null)
-                } catch (_: Exception) {}
-            }
-            if (fileGone || rowDeleted) {
+            if (rowDeleted) {
                 deletedDbUris.add(entry.originalUri.toString())
                 deletedDbUris.add(normalizeUriString(entry.originalUri.toString()))
                 deletedDbUris.add(entry.filesUri.toString())
@@ -275,48 +275,21 @@ object MediaUriUtils {
 
     /**
      * Restores [entries] (typically `MEDIA_TYPE_NONE = 0` trashed rows) out of Trash by clearing
-     * `IS_TRASHED` or renaming `.trashed-<ts>-<name>` back to `<name>` and scanning.
+     * `IS_TRASHED` via `MediaStore.Files`.
      * Returns URI strings of successfully restored entries.
      */
     fun restoreDirectEntries(context: Context, entries: List<DirectMediaEntry>): List<String> {
         if (entries.isEmpty()) return emptyList()
         val restoredDbUris = LinkedHashSet<String>()
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.IS_TRASHED, 0)
+        }
         for (entry in entries) {
-            var restored = false
-            try {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.IS_TRASHED, 0)
-                }
-                restored = context.contentResolver.update(entry.filesUri, values, null, null) > 0
+            val restored = try {
+                context.contentResolver.update(entry.filesUri, values, null, null) > 0
             } catch (e: Exception) {
                 Log.w(TAG, "Direct MediaStore.Files untrash failed for ${entry.filesUri}: ${e.message}")
-            }
-            if (!restored && entry.filePath.isNotBlank()) {
-                try {
-                    val src = File(entry.filePath)
-                    val parent = src.parentFile
-                    val restoredName = stripTrashedPrefix(src.name)
-                    if (src.exists() && parent != null && !restoredName.isNullOrBlank()) {
-                        var dest = File(parent, restoredName)
-                        if (dest.exists()) {
-                            val dot = restoredName.lastIndexOf('.')
-                            val stem = if (dot > 0) restoredName.substring(0, dot) else restoredName
-                            val ext = if (dot > 0) restoredName.substring(dot) else ""
-                            dest = File(parent, "${stem}_restored_${System.currentTimeMillis()}$ext")
-                        }
-                        if (src.renameTo(dest)) {
-                            restored = true
-                            MediaScannerConnection.scanFile(
-                                context,
-                                arrayOf(src.absolutePath, dest.absolutePath),
-                                null,
-                                null
-                            )
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Direct file rename restore failed for ${entry.filePath}: ${e.message}")
-                }
+                false
             }
             if (restored) {
                 restoredDbUris.add(entry.originalUri.toString())
@@ -340,4 +313,3 @@ object MediaUriUtils {
         )
     }
 }
-

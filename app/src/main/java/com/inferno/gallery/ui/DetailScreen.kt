@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.Brush
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.utils.formatEpochMillis
+import com.inferno.gallery.data.media.MediaOpResult
 import com.inferno.gallery.ui.components.thumbnailMemoryKey
 import com.inferno.gallery.ui.components.thumbnailTargetPx
 import androidx.compose.foundation.Canvas
@@ -1337,40 +1338,16 @@ fun DetailScreen(
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
-                coroutineScope.launch(Dispatchers.IO) {
-                    try {
-                        val normUri = com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(item.uri)
-                        val intentSender = if (isPermanent) {
-                            MediaStore.createDeleteRequest(
-                                context.contentResolver,
-                                listOf(normUri)
-                            ).intentSender
-                        } else {
-                            MediaStore.createTrashRequest(
-                                context.contentResolver,
-                                listOf(normUri),
-                                true
-                            ).intentSender
-                        }
-                        val request = IntentSenderRequest.Builder(intentSender).build()
-                        withContext(Dispatchers.Main) {
-                            launcher.launch(request)
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
-                                viewModel.deleteMediaPermanentlyOptimistically(item.uri.toString())
-                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
-                            } else {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    resources.getString(R.string.toast_unable_delete, e.message ?: ""),
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                }
+                launchDetailTrashOrDelete(
+                    item = item,
+                    permanent = isPermanent,
+                    context = context,
+                    resources = resources,
+                    coroutineScope = coroutineScope,
+                    viewModel = viewModel,
+                    launcher = launcher,
+                    onClearPending = { pendingDeleteItem = null }
+                )
             },
             dismissText = stringResource(R.string.action_cancel),
             onDismiss = { showDeleteConfirmDialog = false },
@@ -1457,15 +1434,14 @@ fun DetailScreen(
             itemCount = 1,
             albums = allAlbumsList,
             showPrivateSpaceOption = false,
-            confirmPathButtonText = stringResource(R.string.sheet_copy_here),
             onDismissRequest = { showCopySheet = false },
             onSelectAlbum = { bucket ->
                 showCopySheet = false
                 viewModel.copyMedia(listOf(currentItem.uri), bucket)
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 showCopySheet = false
-                viewModel.copyMediaToPath(listOf(currentItem.uri), path)
+                viewModel.copyMediaToTreeUri(listOf(currentItem.uri), treeUri)
             }
         )
     }
@@ -1478,15 +1454,14 @@ fun DetailScreen(
             itemCount = 1,
             albums = allAlbumsList,
             showPrivateSpaceOption = true,
-            confirmPathButtonText = stringResource(R.string.sheet_move_here),
             onDismissRequest = { showMoveSheet = false },
             onSelectAlbum = { bucket ->
                 showMoveSheet = false
                 viewModel.moveMedia(listOf(currentItem.uri), bucket)
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 showMoveSheet = false
-                viewModel.moveMediaToPath(listOf(currentItem.uri), path)
+                viewModel.moveMediaToTreeUri(listOf(currentItem.uri), treeUri)
             },
             onSelectPrivateSpace = {
                 showMoveSheet = false
@@ -2854,16 +2829,27 @@ fun DetailScreen(
                     pendingDeleteItem = currentItem
                     pendingDeletePage = pagerState.currentPage
                     coroutineScope.launch(Dispatchers.IO) {
-                        try {
-                            val normUri = com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(currentItem.uri)
-                            val restoreIntent = MediaStore.createTrashRequest(context.contentResolver, listOf(normUri), false)
-                            val request = androidx.activity.result.IntentSenderRequest.Builder(restoreIntent.intentSender).build()
-                            withContext(Dispatchers.Main) {
-                                restoreLauncher.launch(request)
-                            }
-                        } catch (e: Exception) {
-                            withContext(Dispatchers.Main) {
-                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_restore, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+                        val result = viewModel.mediaOps.trash(listOf(currentItem.uri), trashed = false)
+                        withContext(Dispatchers.Main) {
+                            when (result) {
+                                is MediaOpResult.Completed -> {
+                                    viewModel.restoreMediaOptimistically(currentItem.uri.toString())
+                                    pendingDeleteItem = null
+                                }
+
+                                is MediaOpResult.NeedsConsent -> {
+                                    restoreLauncher.launch(IntentSenderRequest.Builder(result.intentSender).build())
+                                }
+
+                                is MediaOpResult.NothingToDo -> {
+                                    viewModel.deleteMediaPermanentlyOptimistically(currentItem.uri.toString())
+                                    pendingDeleteItem = null
+                                }
+
+                                is MediaOpResult.Failed -> {
+                                    pendingDeleteItem = null
+                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_restore, result.message), android.widget.Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     }
@@ -2878,25 +2864,16 @@ fun DetailScreen(
                     pendingDeleteItem = currentItem
                     pendingDeletePage = pagerState.currentPage
                     pendingDeleteWasPermanent = true
-                    coroutineScope.launch(Dispatchers.IO) {
-                        try {
-                            val normUri = com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(currentItem.uri)
-                            val deleteIntent = MediaStore.createDeleteRequest(context.contentResolver, listOf(normUri))
-                            val request = androidx.activity.result.IntentSenderRequest.Builder(deleteIntent.intentSender).build()
-                            withContext(Dispatchers.Main) {
-                                launcher.launch(request)
-                            }
-                        } catch (e: Exception) {
-                            withContext(Dispatchers.Main) {
-                                if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
-                                    viewModel.deleteMediaPermanentlyOptimistically(currentItem.uri.toString())
-                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
-                                } else {
-                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_delete, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                    }
+                    launchDetailTrashOrDelete(
+                        item = currentItem,
+                        permanent = true,
+                        context = context,
+                        resources = resources,
+                        coroutineScope = coroutineScope,
+                        viewModel = viewModel,
+                        launcher = launcher,
+                        onClearPending = { pendingDeleteItem = null }
+                    )
                 }
             }
         }
@@ -2946,33 +2923,16 @@ fun DetailScreen(
                         if (isSessionPermanent) {
                             onPermanentDeleteAction()
                         } else {
-                            coroutineScope.launch(Dispatchers.IO) {
-                                try {
-                                    val normUri = com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(currentItem.uri)
-                                    val trashIntent = MediaStore.createTrashRequest(
-                                        context.contentResolver,
-                                        listOf(normUri),
-                                        true
-                                    )
-                                    val request = IntentSenderRequest.Builder(trashIntent.intentSender).build()
-                                    withContext(Dispatchers.Main) {
-                                        launcher.launch(request)
-                                    }
-                                } catch (e: Exception) {
-                                    withContext(Dispatchers.Main) {
-                                        if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
-                                            viewModel.deleteMediaPermanentlyOptimistically(currentItem.uri.toString())
-                                            android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            android.widget.Toast.makeText(
-                                                context,
-                                                resources.getString(R.string.toast_unable_trash, e.message ?: ""),
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                }
-                            }
+                            launchDetailTrashOrDelete(
+                                item = currentItem,
+                                permanent = false,
+                                context = context,
+                                resources = resources,
+                                coroutineScope = coroutineScope,
+                                viewModel = viewModel,
+                                launcher = launcher,
+                                onClearPending = { pendingDeleteItem = null }
+                            )
                         }
                     } else {
                         showDeleteConfirmDialog = true
@@ -3913,25 +3873,44 @@ fun DetailScreen(
                             pendingKeepBestBestId = bestShotId
                             pendingKeepBestTrashUris = extras.map { it.uri.toString() }
                             coroutineScope.launch(Dispatchers.IO) {
-                                try {
-                                    val trashIntent = MediaStore.createTrashRequest(
-                                        context.contentResolver,
-                                        contentUris,
-                                        true
-                                    )
-                                    val request = IntentSenderRequest.Builder(trashIntent.intentSender).build()
-                                    withContext(Dispatchers.Main) {
-                                        keepBestTrashLauncher.launch(request)
-                                    }
-                                } catch (e: Exception) {
-                                    withContext(Dispatchers.Main) {
+                                when (val result = viewModel.mediaOps.trash(contentUris, trashed = true)) {
+                                    is MediaOpResult.Completed -> {
+                                        val uris = pendingKeepBestTrashUris
                                         pendingKeepBestTrashUris = emptyList()
                                         pendingKeepBestBestId = null
-                                        Toast.makeText(
-                                            context,
-                                            resources.getString(R.string.toast_unable_trash_extras, e.message ?: ""),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        if (uris.isNotEmpty()) {
+                                            uris.forEach { viewModel.removeMediaOptimistically(it) }
+                                            withContext(Dispatchers.Main) {
+                                                Toast.makeText(
+                                                    context,
+                                                    resources.getString(R.string.stack_kept_best_toast, uris.size),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    }
+
+                                    is MediaOpResult.NeedsConsent -> {
+                                        withContext(Dispatchers.Main) {
+                                            keepBestTrashLauncher.launch(IntentSenderRequest.Builder(result.intentSender).build())
+                                        }
+                                    }
+
+                                    is MediaOpResult.NothingToDo -> {
+                                        pendingKeepBestTrashUris = emptyList()
+                                        pendingKeepBestBestId = null
+                                    }
+
+                                    is MediaOpResult.Failed -> {
+                                        withContext(Dispatchers.Main) {
+                                            pendingKeepBestTrashUris = emptyList()
+                                            pendingKeepBestBestId = null
+                                            Toast.makeText(
+                                                context,
+                                                resources.getString(R.string.toast_unable_trash_extras, result.message),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                     }
                                 }
                             }
@@ -4452,4 +4431,57 @@ internal fun computeDoubleTapTargetScale(
     val imageH = (imageW / imageAspectRatio).coerceAtLeast(1f)
     val fillScale = maxOf(composableW / imageW, composableH / imageH)
     return if (fillScale > defaultScale) fillScale.coerceAtMost(maxFillScale) else defaultScale
+}
+
+private fun launchDetailTrashOrDelete(
+    item: GalleryItem,
+    permanent: Boolean,
+    context: Context,
+    resources: android.content.res.Resources,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    viewModel: GalleryViewModel,
+    launcher: androidx.activity.result.ActivityResultLauncher<IntentSenderRequest>,
+    onClearPending: () -> Unit
+) {
+    coroutineScope.launch(Dispatchers.IO) {
+        val result = if (permanent) {
+            viewModel.mediaOps.deletePermanently(listOf(item.uri))
+        } else {
+            viewModel.mediaOps.trash(listOf(item.uri), trashed = true)
+        }
+        withContext(Dispatchers.Main) {
+            when (result) {
+                is MediaOpResult.Completed -> {
+                    if (permanent || item.bucketName == "Trash") {
+                        viewModel.deleteMediaPermanentlyOptimistically(item.uri.toString())
+                    } else {
+                        viewModel.removeMediaOptimistically(item.uri.toString())
+                    }
+                    onClearPending()
+                }
+
+                is MediaOpResult.NeedsConsent -> {
+                    launcher.launch(IntentSenderRequest.Builder(result.intentSender).build())
+                }
+
+                is MediaOpResult.NothingToDo -> {
+                    viewModel.deleteMediaPermanentlyOptimistically(item.uri.toString())
+                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_item_missing), android.widget.Toast.LENGTH_SHORT).show()
+                    onClearPending()
+                }
+
+                is MediaOpResult.Failed -> {
+                    onClearPending()
+                    android.widget.Toast.makeText(
+                        context,
+                        resources.getString(
+                            if (permanent) R.string.toast_unable_delete else R.string.toast_unable_trash,
+                            result.message
+                        ),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
 }
