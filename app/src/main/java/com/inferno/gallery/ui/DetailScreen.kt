@@ -488,6 +488,8 @@ fun DetailScreen(
             if (offset == 0) continue
             val prefetchItem = galleryItems.getOrNull(pagerState.currentPage + offset) ?: continue
             val prefetchUri = prefetchItem.uri
+            // Developing neighbouring RAW files would delay the one on screen by several seconds.
+            if (com.inferno.gallery.data.decoder.RawImageHelper.isDng(null, prefetchItem.name, prefetchItem.path)) continue
             val req = if (prefetchItem.isVideo) {
                 coil3.request.ImageRequest.Builder(context)
                     .data(prefetchUri)
@@ -3861,9 +3863,15 @@ fun DetailScreen(
                         members = activeStackMembers,
                         activeMediaId = currentIdLong,
                         onSelectMember = { member ->
-                            val targetPage = galleryItems.indexOfFirst { it.id == member.id }
-                            if (targetPage >= 0 && targetPage != pagerState.currentPage) {
-                                coroutineScope.launch {
+                            coroutineScope.launch {
+                                var pages = galleryItems
+                                if (pages.none { it.id == member.id }) {
+                                    viewModel.showStackMembersInViewer(currentItem.id, activeStackMembers)
+                                    pages = viewModel.detailMedia.value
+                                }
+                                val targetPage = pages.indexOfFirst { it.id == member.id }
+                                if (targetPage >= 0 && targetPage != pagerState.currentPage) {
+                                    androidx.compose.runtime.snapshotFlow { pagerState.pageCount }.first { it == pages.size }
                                     pagerState.animateScrollToPage(targetPage)
                                 }
                             }

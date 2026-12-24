@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.inferno.gallery.data.decoder.RawImageHelper
 import com.inferno.gallery.ui.GalleryItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,6 +76,13 @@ class DeepZoomController(
         if (item.isVideo) return@withContext false
 
         try {
+            if (RawImageHelper.isDngMedia(context, item.path, item.uri)) {
+                // BitmapRegionDecoder cannot read RAW. Tile the embedded JPEG, or stay on the Coil bitmap.
+                val (jpeg, rotation) = RawImageHelper.readDngZoomPreview(context, item.uri)
+                    ?: return@withContext false
+                return@withContext useDecoder(BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size), rotation)
+            }
+
             val file = if (item.path.isNotBlank()) File(item.path) else null
             val createdDecoder = if (file != null && file.exists()) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -108,7 +116,7 @@ class DeepZoomController(
                 androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
             }
 
-            rotationDegrees = when (exifOrientation) {
+            val rotation = when (exifOrientation) {
                 androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
                 androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
                 androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
@@ -116,24 +124,31 @@ class DeepZoomController(
             }
 
             if (createdDecoder != null) {
-                decoder = createdDecoder
-                val rawW = createdDecoder.width
-                val rawH = createdDecoder.height
-                if (rotationDegrees == 90 || rotationDegrees == 270) {
-                    imageWidth = rawH
-                    imageHeight = rawW
-                } else {
-                    imageWidth = rawW
-                    imageHeight = rawH
-                }
-                // Any decodable image is eligible regardless of rotation or resolution
-                isEligible = imageWidth > 0 && imageHeight > 0
-                return@withContext isEligible
+                return@withContext useDecoder(createdDecoder, rotation)
             }
         } catch (e: Exception) {
             android.util.Log.e("DeepZoomController", "Failed to create region decoder for ${item.name}", e)
+        } catch (e: OutOfMemoryError) {
+            android.util.Log.e("DeepZoomController", "Out of memory creating region decoder for ${item.name}", e)
         }
         return@withContext false
+    }
+
+    private fun useDecoder(created: BitmapRegionDecoder, rotation: Int): Boolean {
+        decoder = created
+        rotationDegrees = rotation
+        val rawW = created.width
+        val rawH = created.height
+        if (rotation == 90 || rotation == 270) {
+            imageWidth = rawH
+            imageHeight = rawW
+        } else {
+            imageWidth = rawW
+            imageHeight = rawH
+        }
+        // Any decodable image is eligible regardless of rotation or resolution
+        isEligible = imageWidth > 0 && imageHeight > 0
+        return isEligible
     }
 
     fun decodeTile(
@@ -217,6 +232,8 @@ class DeepZoomController(
                 }
             } catch (e: Exception) {
                 android.util.Log.e("DeepZoomController", "Error decoding tile $key", e)
+            } catch (e: OutOfMemoryError) {
+                android.util.Log.e("DeepZoomController", "Out of memory decoding tile $key", e)
             }
         }
     }
