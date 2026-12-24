@@ -6,15 +6,17 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.NotFoundException
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.Result
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.multi.GenericMultipleBarcodeReader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.coroutines.resume
 
 data class DetectedBarcodeLink(
     val displayUrl: String,
@@ -33,38 +35,50 @@ object BarcodeLinkDetector {
     private val URL_SCHEME_REGEX = Regex("^(https?://|upi://|mailto:|tel:).+", RegexOption.IGNORE_CASE)
     private val WWW_URL_REGEX = Regex("^www\\.[a-z0-9.-]+\\.[a-z]{2,}.*", RegexOption.IGNORE_CASE)
 
-    private val scanner by lazy {
-        val options = BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
-            .build()
-        BarcodeScanning.getClient(options)
-    }
+    private val decodeHints: Map<DecodeHintType, Any> = mapOf(
+        DecodeHintType.TRY_HARDER to true,
+        DecodeHintType.ALSO_INVERTED to true
+    )
 
     suspend fun detectLinks(context: Context, uri: Uri, filePath: String): List<DetectedBarcodeLink> =
         withContext(Dispatchers.IO) {
             val bitmap = decodeUprightBitmap(context, uri, filePath) ?: return@withContext emptyList()
             try {
-                val width = bitmap.width.coerceAtLeast(1).toFloat()
-                val height = bitmap.height.coerceAtLeast(1).toFloat()
-                val image = InputImage.fromBitmap(bitmap, 0)
-                val barcodes = suspendCancellableCoroutine<List<Barcode>> { cont ->
-                    scanner.process(image)
-                        .addOnSuccessListener { result ->
-                            if (cont.isActive) cont.resume(result)
-                        }
-                        .addOnFailureListener {
-                            if (cont.isActive) cont.resume(emptyList())
-                        }
-                }
+                val w = bitmap.width
+                val h = bitmap.height
+                if (w <= 0 || h <= 0) return@withContext emptyList()
+                val pixels = IntArray(w * h)
+                bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+                val source = RGBLuminanceSource(w, h, pixels)
+                val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
+                val results = decodeAll(binaryBitmap)
+
+                val widthF = w.toFloat()
+                val heightF = h.toFloat()
                 val seen = HashSet<String>()
-                barcodes.mapNotNull { barcode ->
-                    val raw = extractLinkUrl(barcode) ?: return@mapNotNull null
+                results.mapNotNull { result ->
+                    val raw = extractLinkUrl(result.text) ?: return@mapNotNull null
                     if (!seen.add(raw)) return@mapNotNull null
-                    val box = barcode.boundingBox ?: return@mapNotNull null
-                    val cx = (box.exactCenterX() / width).coerceIn(0.05f, 0.95f)
-                    val cy = (box.exactCenterY() / height).coerceIn(0.05f, 0.95f)
-                    val topY = (box.top / height).coerceIn(0.0f, 1.0f)
-                    val bottomY = (box.bottom / height).coerceIn(0.0f, 1.0f)
+                    val pts = result.resultPoints?.filterNotNull().orEmpty()
+                    val cx: Float
+                    val cy: Float
+                    val topY: Float
+                    val bottomY: Float
+                    if (pts.isNotEmpty()) {
+                        val minX = pts.minOf { it.x }
+                        val maxX = pts.maxOf { it.x }
+                        val minY = pts.minOf { it.y }
+                        val maxY = pts.maxOf { it.y }
+                        cx = (((minX + maxX) * 0.5f) / widthF).coerceIn(0.05f, 0.95f)
+                        cy = (((minY + maxY) * 0.5f) / heightF).coerceIn(0.05f, 0.95f)
+                        topY = (minY / heightF).coerceIn(0.0f, 1.0f)
+                        bottomY = (maxY / heightF).coerceIn(0.0f, 1.0f)
+                    } else {
+                        cx = 0.5f
+                        cy = 0.5f
+                        topY = 0.4f
+                        bottomY = 0.6f
+                    }
                     DetectedBarcodeLink(
                         displayUrl = formatDisplayUrl(raw),
                         rawUrl = raw,
@@ -81,13 +95,22 @@ object BarcodeLinkDetector {
             }
         }
 
-    private fun extractLinkUrl(barcode: Barcode): String? {
-        val urlCandidate = barcode.url?.url?.trim()
-        if (!urlCandidate.isNullOrBlank()) {
-            return normalizeUrl(urlCandidate)
+    private fun decodeAll(binaryBitmap: BinaryBitmap): List<Result> {
+        val reader = MultiFormatReader()
+        return try {
+            GenericMultipleBarcodeReader(reader).decodeMultiple(binaryBitmap, decodeHints).toList()
+        } catch (_: NotFoundException) {
+            try {
+                listOf(reader.decode(binaryBitmap, decodeHints))
+            } catch (_: NotFoundException) {
+                emptyList()
+            }
         }
-        val raw = barcode.rawValue?.trim() ?: return null
-        if (barcode.valueType == Barcode.TYPE_URL || URL_SCHEME_REGEX.matches(raw) || WWW_URL_REGEX.matches(raw)) {
+    }
+
+    private fun extractLinkUrl(text: String?): String? {
+        val raw = text?.trim() ?: return null
+        if (URL_SCHEME_REGEX.matches(raw) || WWW_URL_REGEX.matches(raw)) {
             return normalizeUrl(raw)
         }
         return null

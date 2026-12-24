@@ -59,10 +59,7 @@ enum class SmartSearchBackend(val id: String) {
     EMBEDDING_GEMMA2("embedding_gemma2");
 
     companion object {
-        fun fromId(id: String?): SmartSearchBackend = when (id) {
-            "embedding_gemma2" -> EMBEDDING_GEMMA2
-            else -> MOBILECLIP2
-        }
+        fun fromId(id: String?): SmartSearchBackend = MOBILECLIP2
     }
 }
 
