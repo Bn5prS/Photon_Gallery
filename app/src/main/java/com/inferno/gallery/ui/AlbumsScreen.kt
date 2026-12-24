@@ -375,7 +375,7 @@ fun AlbumsScreen(
                 if (albumLayoutMode == AlbumLayoutMode.LIST) {
                     items(
                         items = unpinnedAlbums,
-                        key = { "album_${it.bucketName}" },
+                        key = { "album_${it.routeKey}_${it.directoryPath}" },
                         contentType = { "album_list_row" }
                     ) { bucket ->
                         val screenRecName = stringResource(R.string.album_screen_recordings)
@@ -396,7 +396,7 @@ fun AlbumsScreen(
                                 showAlbumSize = showAlbumSize,
                                 customShape = albumShape,
                                 isPinned = isPinned,
-                                onClick = { onAlbumClick(bucket.bucketName) },
+                                onClick = { onAlbumClick(bucket.routeKey) },
                                 onLongPress = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     showCardMenu = true
@@ -436,7 +436,7 @@ fun AlbumsScreen(
                 } else {
                     items(
                         items = unpinnedAlbums,
-                        key = { "album_${it.bucketName}" },
+                        key = { "album_${it.routeKey}_${it.directoryPath}" },
                         contentType = { "album_grid_card" }
                     ) { bucket ->
                         val screenRecName = stringResource(R.string.album_screen_recordings)
@@ -461,7 +461,7 @@ fun AlbumsScreen(
                                 customShape = albumShape,
                                 isCompact = albumsGridCellsCount >= 3,
                                 isPinned = isPinned,
-                                onClick = { onAlbumClick(bucket.bucketName) },
+                                onClick = { onAlbumClick(bucket.routeKey) },
                                 onLongPress = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     showCardMenu = true
@@ -882,9 +882,14 @@ fun AlbumCard(
                 } else {
                     stringResource(R.string.media_count_multiple, bucket.itemCount)
                 }
+                val metadataLine = if (!bucket.parentLabel.isNullOrBlank()) {
+                    "${bucket.parentLabel} • $countText"
+                } else {
+                    countText
+                }
 
                 Text(
-                    text = countText,
+                    text = metadataLine,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     maxLines = 1,
@@ -1039,8 +1044,13 @@ fun AlbumListRow(
                     } else {
                         stringResource(R.string.media_count_multiple, bucket.itemCount)
                     }
+                    val metadataLine = if (!bucket.parentLabel.isNullOrBlank()) {
+                        "${bucket.parentLabel} • $countText"
+                    } else {
+                        countText
+                    }
                     Text(
-                        text = countText,
+                        text = metadataLine,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                     )

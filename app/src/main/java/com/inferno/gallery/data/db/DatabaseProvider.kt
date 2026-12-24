@@ -516,6 +516,13 @@ object DatabaseProvider {
                 }
             }
 
+            val MIGRATION_32_33 = object : androidx.room.migration.Migration(32, 33) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE core_media ADD COLUMN trashedAt INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("UPDATE core_media SET trashedAt = dateModified WHERE bucketName = 'Trash' AND trashedAt = 0")
+                }
+            }
+
             val appContext = context.applicationContext
             val instance = Room.databaseBuilder(
                 appContext,
@@ -530,7 +537,7 @@ object DatabaseProvider {
                 MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_22_24,
                 MIGRATION_24_25, MIGRATION_23_25, MIGRATION_22_25, MIGRATION_25_26,
                 MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
-                MIGRATION_30_31, MIGRATION_31_32
+                MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33
             )
             .fallbackToDestructiveMigrationOnDowngrade(true)
             .fallbackToDestructiveMigration(true)

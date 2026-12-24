@@ -215,13 +215,10 @@ class SmartSearchIndexWorker(
             total = 0,
             currentImageName = applicationContext.getString(R.string.worker_ocr_initializing)
         )
-        val activeBackend = inputData.getString(KEY_BACKEND)?.let { SmartSearchBackend.fromId(it) }
-            ?: runCatching {
-                SettingsRepository.getInstance(applicationContext).smartSearchBackendFlow.first()
-            }.getOrDefault(SmartSearchBackend.MOBILECLIP2)
+        val activeBackend = SmartSearchBackend.MOBILECLIP2
         val gemmaEngine = EmbeddingGemmaEngine.getInstance(applicationContext)
-        val useGemma2 = activeBackend == SmartSearchBackend.EMBEDDING_GEMMA2 && gemmaEngine.isModelDownloaded()
-        val expectedDim = if (useGemma2) EmbeddingGemmaEngine.MRL_DIM else SmartSearchEngine.EMBEDDING_DIM
+        val useGemma2 = false
+        val expectedDim = SmartSearchEngine.EMBEDDING_DIM
 
         val searchEngine = SmartSearchEngine.getInstance(applicationContext)
         var visionModelAcquired = false
@@ -337,8 +334,8 @@ class SmartSearchIndexWorker(
             val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
                 context = applicationContext,
                 workerTag = "SmartSearch",
-                batchSize = if (useGemma2) 16 else 25,
-                cooldownMs = if (useGemma2) 2000L else 2500L,
+                batchSize = if (useGemma2) 20 else 25,
+                cooldownMs = if (useGemma2) 1500L else 2500L,
                 interItemYieldMs = if (useGemma2) 0L else 40L,
                 requireCharging = requireCharging
             )
@@ -350,8 +347,21 @@ class SmartSearchIndexWorker(
             coroutineScope {
                 // 1. Loading Stage (IO thread)
                 launch(Dispatchers.IO) {
-                    for (mediaId in unindexedIds) {
+                    val queue = com.inferno.gallery.workers.utils.ScanQueue(
+                        first = unindexedIds,
+                        id = { it },
+                        reload = {
+                            val (cfg, excl) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+                            if (useGemma2) {
+                                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedGemma2Ids(db, cfg, excl)
+                            } else {
+                                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedSmartIds(db, cfg, excl)
+                            }
+                        }
+                    )
+                    while (true) {
                         if (isStopped || thermalYielded.get()) break
+                        val mediaId = queue.next() ?: break
                         var entity: com.inferno.gallery.data.db.CoreMediaEntity? = null
                         try {
                             entity = db.mediaDao().getMediaById(mediaId)

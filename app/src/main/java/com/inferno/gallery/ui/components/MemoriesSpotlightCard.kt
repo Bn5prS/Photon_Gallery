@@ -532,10 +532,6 @@ private fun MemoryCardContent(
 ) {
     val cardRadius = if (isSpotlight) 28.dp else 22.dp
     val titleText = localizedMemoryTitle(group)
-    val photosText = stringResource(
-        if (group.items.size == 1) R.string.photo_count_single else R.string.photo_count_multiple,
-        group.items.size
-    )
 
     Surface(
         shape = RoundedCornerShape(cardRadius),
@@ -599,25 +595,6 @@ private fun MemoryCardContent(
                     maxLines = if (isSpotlight) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (isSpotlight) {
-                    Surface(
-                        shape = ShapeFull,
-                        color = Color.White.copy(alpha = 0.16f),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp
-                    ) {
-                        Text(
-                            text = photosText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = Color.White.copy(alpha = 0.88f),
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                }
             }
         }
     }

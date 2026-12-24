@@ -29,9 +29,9 @@ object SemanticSearchScorer {
     const val MIN_ITEM_FLOOR = 0.158f
     const val MAX_RESULTS = 200
 
-    private const val GEMMA_MIN_ABSOLUTE_TOP = 0.612f
-    private const val GEMMA_STRONG_ABSOLUTE = 0.655f
-    private const val GEMMA_MIN_ITEM_FLOOR = 0.605f
+    private const val GEMMA_MIN_ABSOLUTE_TOP = 0.555f
+    private const val GEMMA_STRONG_ABSOLUTE = 0.635f
+    private const val GEMMA_MIN_ITEM_FLOOR = 0.545f
 
     data class ScoredMatch(
         val mediaId: Long,
@@ -69,36 +69,47 @@ object SemanticSearchScorer {
             if (topScore < absMinTop) {
                 return ScoringResult(emptyList(), topScore, absMinTop, median)
             }
-        } else if (topScore < MIN_RESCUE_TOP_SCORE) {
+        } else if (topScore < MIN_ABSOLUTE_TOP_SCORE) {
             return ScoringResult(emptyList(), topScore, MIN_ABSOLUTE_TOP_SCORE, median)
         }
 
         val minItemFloor: Float
         if (n >= 12) {
-            val p25Index = ((n * 3) / 4).coerceIn(0, n - 1)
-            val p10Index = ((n * 9) / 10).coerceIn(p25Index, n - 1)
-            val p25 = sorted[p25Index].second
-            val p10 = sorted[p10Index].second
-            val tailSpread = (p25 - p10).coerceAtLeast(0.006f)
-            val tailSigma = (tailSpread / 0.607f).coerceIn(0.010f, 0.024f)
-            val lowerSpread = (median - p25).coerceAtLeast(0.008f)
-            // When >50% of photos match a common concept ("person"), median sits inside the
-            // positive cluster, so estimate noise sigma from the lower background tail alone.
-            val medianHighCutoff = if (profile == SearchScorerProfile.GEMMA2) 0.545f else 0.175f
-            val noiseSigma = if (median > medianHighCutoff) {
-                tailSigma
-            } else {
-                minOf(lowerSpread / 0.6745f, tailSigma * 1.4f).coerceIn(0.010f, 0.028f)
-            }
-
-            if (profile == SearchScorerProfile.CLIP && topScore < MIN_ABSOLUTE_TOP_SCORE) {
-                // Dark/moody query rescue: accept only when topScore stands >= 2.75 sigma above median
-                val rescueGate = maxOf(MIN_RESCUE_TOP_SCORE, median + maxOf(0.032f, 2.75f * noiseSigma))
-                if (topScore < rescueGate) {
-                    return ScoringResult(emptyList(), topScore, rescueGate, median)
+            if (profile == SearchScorerProfile.CLIP) {
+                // Lower-half Median Absolute Deviation (MAD) is immune to positive clusters
+                val lowerStart = n / 2
+                val lowerMed = sorted[(lowerStart + n - 1) / 2].second
+                val absDevs = FloatArray(n - lowerStart) { idx ->
+                    kotlin.math.abs(sorted[lowerStart + idx].second - lowerMed)
                 }
-                minItemFloor = maxOf(MIN_RESCUE_TOP_SCORE, median + maxOf(0.024f, 2.0f * noiseSigma))
+                absDevs.sort()
+                val mad = absDevs[absDevs.size / 2]
+                val robustSigma = (mad * 1.4826f).coerceIn(0.010f, 0.030f)
+                val lift = topScore - median
+                val zTop = lift / robustSigma
+
+                // Reject partial/absent noise unless score is very strong or clearly separated from background
+                if (topScore < 0.265f && (zTop < 9.2f || lift < 0.185f)) {
+                    val statisticalGate = maxOf(MIN_ABSOLUTE_TOP_SCORE, median + maxOf(0.185f, 9.2f * robustSigma))
+                    return ScoringResult(emptyList(), topScore, statisticalGate, median)
+                }
+
+                minItemFloor = maxOf(MIN_ITEM_FLOOR, median + maxOf(0.135f, 5.5f * robustSigma))
             } else {
+                val p25Index = ((n * 3) / 4).coerceIn(0, n - 1)
+                val p10Index = ((n * 9) / 10).coerceIn(p25Index, n - 1)
+                val p25 = sorted[p25Index].second
+                val p10 = sorted[p10Index].second
+                val tailSpread = (p25 - p10).coerceAtLeast(0.006f)
+                val tailSigma = (tailSpread / 0.607f).coerceIn(0.010f, 0.024f)
+                val lowerSpread = (median - p25).coerceAtLeast(0.008f)
+                val medianHighCutoff = 0.515f
+                val noiseSigma = if (median > medianHighCutoff) {
+                    tailSigma
+                } else {
+                    minOf(lowerSpread / 0.6745f, tailSigma * 1.4f).coerceIn(0.010f, 0.028f)
+                }
+
                 if (topScore < absStrong) {
                     val requiredLift = maxOf(0.028f, 2.3f * noiseSigma)
                     val statisticalGate = maxOf(absMinTop, median + requiredLift)
@@ -107,14 +118,13 @@ object SemanticSearchScorer {
                     }
                 }
 
-                // Cap effective baseline so ultra-common concepts (e.g. "person") don't raise the cutoff.
-                val baselineCap = if (profile == SearchScorerProfile.GEMMA2) 0.545f else 0.165f
+                val baselineCap = 0.515f
                 val effectiveBaseline = minOf(median, p25 + 0.015f).coerceAtMost(baselineCap)
                 minItemFloor = maxOf(absItemFloor, effectiveBaseline + maxOf(0.020f, 1.6f * noiseSigma))
             }
         } else {
             val smallGalleryGate = if (profile == SearchScorerProfile.GEMMA2) {
-                if (n >= 4) 0.575f else 0.565f
+                if (n >= 4) 0.545f else 0.535f
             } else {
                 if (n >= 4) 0.172f else 0.165f
             }
@@ -166,8 +176,8 @@ object SemanticSearchScorer {
         floor: Float = MIN_ITEM_FLOOR,
         profile: SearchScorerProfile = SearchScorerProfile.CLIP
     ): Int {
-        val low = if (profile == SearchScorerProfile.GEMMA2) 0.545f else 0.145f
-        val high = if (profile == SearchScorerProfile.GEMMA2) 0.720f else 0.275f
+        val low = if (profile == SearchScorerProfile.GEMMA2) 0.515f else 0.145f
+        val high = if (profile == SearchScorerProfile.GEMMA2) 0.695f else 0.275f
         val absNorm = ((score - low) / (high - low)).coerceIn(0f, 1f)
         val relDenom = (topScore - floor).coerceAtLeast(0.025f)
         val relNorm = ((score - floor) / relDenom).coerceIn(0f, 1f)

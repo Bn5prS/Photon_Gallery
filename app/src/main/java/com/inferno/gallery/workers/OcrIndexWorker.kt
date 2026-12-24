@@ -37,7 +37,7 @@ class OcrIndexWorker(
         private const val TAG = "OcrIndexWorker"
         private const val NOTIFICATION_ID = 44
         private const val CHANNEL_ID = "ocr_indexing_channel"
-        private const val WRITE_BATCH_SIZE = 25
+        private const val WRITE_BATCH_SIZE = 5
         private const val LOAD_CHANNEL_CAPACITY = 2
         private const val EMBED_CHANNEL_CAPACITY = 2
         private const val WORKER_PREFS = "ocr_index_worker_state"
@@ -311,8 +311,17 @@ class OcrIndexWorker(
                     try {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     } catch (_: Throwable) {}
-                    for (entity in unindexed) {
+                    val queue = com.inferno.gallery.workers.utils.ScanQueue(
+                        first = unindexed,
+                        id = { it.id },
+                        reload = {
+                            val (cfg, excl) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+                            com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrMedia(db, cfg, excl)
+                        }
+                    )
+                    while (true) {
                         if (isStopped || thermalYielded.get()) break
+                        val entity = queue.next() ?: break
                         try {
                             val bitmap = decodeOcrBitmap(applicationContext, entity.filePath, entity.uriString)
                             if (bitmap != null) {

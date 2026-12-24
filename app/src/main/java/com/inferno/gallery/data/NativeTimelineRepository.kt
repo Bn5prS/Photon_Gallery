@@ -253,6 +253,42 @@ class NativeTimelineRepository(
     }
 
     /**
+     * Immediately bumps `dateModified` in memory (both `_timelineItems` and `bucketCache`)
+     * so grid cells invalidate their Coil cache key right away after an edit or rotation,
+     * without waiting for Room's `InvalidationTracker` + full SQLite reload.
+     */
+    fun bumpItemDateModified(uriString: String, newDateModified: Long, itemId: String? = null) {
+        fun updateList(list: List<NativeTimelineItem>): List<NativeTimelineItem> {
+            var changed = false
+            val updated = list.map { entry ->
+                if (entry is NativeTimelineItem.Media &&
+                    (entry.uriString == uriString || (itemId != null && entry.id == itemId))
+                ) {
+                    changed = true
+                    entry.copy(dateModified = newDateModified)
+                } else {
+                    entry
+                }
+            }
+            return if (changed) updated else list
+        }
+
+        bucketCache.keys.toList().forEach { key ->
+            val current = bucketCache[key] ?: return@forEach
+            val updated = updateList(current)
+            if (updated !== current) {
+                bucketCache[key] = updated
+            }
+        }
+        val currentItems = _timelineItems.value
+        val updatedItems = updateList(currentItems)
+        if (updatedItems !== currentItems) {
+            _timelineItems.value = updatedItems
+            _timelineSnapshot.value = _timelineSnapshot.value.copy(items = updatedItems)
+        }
+    }
+
+    /**
      * Executes a fast SQLite query over `core_media` fetching media stubs:
      * (id, filePath, uriString, dateAdded, dateModified, isVideo, durationMs, bucketName, size).
      */

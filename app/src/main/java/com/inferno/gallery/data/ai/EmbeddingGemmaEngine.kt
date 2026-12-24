@@ -10,6 +10,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.Log
@@ -55,6 +56,7 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
         const val VISION_FEAT_DIM = 512
         const val FULL_EMBED_DIM = 768
         const val MRL_DIM = 256
+        private const val MAX_BATCH_IMAGES = 4
 
         @Volatile
         private var instance: EmbeddingGemmaEngine? = null
@@ -77,7 +79,7 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
     private var tokenizerHasBpe: Boolean = false
     private val lock = Any()
 
-    // Reusable per-image buffers (only accessed inside synchronized(lock))
+    // Reusable per-image & batch buffers (only accessed inside synchronized(lock))
     private val reusablePixels = IntArray(IMAGE_SIZE * IMAGE_SIZE)
     private val reusablePatchFloats = FloatArray(NUM_PATCHES * PATCH_SIZE * PATCH_SIZE * 3)
     private val reusablePosIds = LongArray(NUM_PATCHES * 2).apply {
@@ -89,10 +91,23 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
             }
         }
     }
+    private val reusableBatchPatches = FloatArray(MAX_BATCH_IMAGES * NUM_PATCHES * PATCH_SIZE * PATCH_SIZE * 3)
+    private val reusableBatchPos = LongArray(MAX_BATCH_IMAGES * NUM_PATCHES * 2).apply {
+        val singleLen = NUM_PATCHES * 2
+        for (i in 0 until MAX_BATCH_IMAGES) {
+            System.arraycopy(reusablePosIds, 0, this, i * singleLen, singleLen)
+        }
+    }
     private var cachedImagePromptIds: LongArray? = null
+    private val cachedHannWindow: FloatArray by lazy {
+        FloatArray(320) { i -> (0.5f * (1f - cos((2.0 * PI * i) / 320).toFloat())) }
+    }
+    private val cachedHtkMelBank: FloatArray by lazy {
+        buildHtkMelFilterbank(16000f, 512, 128)
+    }
 
     private fun buildSessionOptions(): OrtSession.SessionOptions {
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 3)
         return OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
@@ -100,6 +115,7 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
             setInterOpNumThreads(1)
             addConfigEntry("session.intra_op.allow_spinning", "0")
             addConfigEntry("session.set_denormal_as_zero", "1")
+            addConfigEntry("session.use_env_allocators", "1")
         }
     }
 
@@ -172,6 +188,19 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
         }
     }
 
+    /**
+     * Releases vision/audio indexing encoders while keeping the text model & tokenizer warm
+     * so interactive search queries stay fast and avoid reloading 350 MB from disk.
+     */
+    fun releaseMediaEncoders() {
+        synchronized(lock) {
+            runCatching { visionSession?.close() }
+            runCatching { audioSession?.close() }
+            visionSession = null
+            audioSession = null
+        }
+    }
+
     private fun fillPatchFloats(bitmap: Bitmap, dst: FloatArray, dstOffset: Int) {
         val scaled = if (bitmap.width == IMAGE_SIZE && bitmap.height == IMAGE_SIZE) {
             bitmap
@@ -218,23 +247,34 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
 
             val b = bitmaps.size
             val singlePatchSize = NUM_PATCHES * PATCH_SIZE * PATCH_SIZE * 3
-            val batchPatches = FloatArray(b * singlePatchSize)
-            val batchPos = LongArray(b * NUM_PATCHES * 2)
+            val batchPatches = if (b <= MAX_BATCH_IMAGES) {
+                reusableBatchPatches
+            } else {
+                FloatArray(b * singlePatchSize)
+            }
+            val batchPos = if (b <= MAX_BATCH_IMAGES) {
+                reusableBatchPos
+            } else {
+                LongArray(b * NUM_PATCHES * 2).also { arr ->
+                    for (i in 0 until b) {
+                        System.arraycopy(reusablePosIds, 0, arr, i * NUM_PATCHES * 2, NUM_PATCHES * 2)
+                    }
+                }
+            }
             for (i in 0 until b) {
                 fillPatchFloats(bitmaps[i], batchPatches, i * singlePatchSize)
-                System.arraycopy(reusablePosIds, 0, batchPos, i * NUM_PATCHES * 2, NUM_PATCHES * 2)
             }
 
             val tensors = mutableListOf<OnnxTensor>()
             return try {
                 val pvTensor = OnnxTensor.createTensor(
                     env,
-                    FloatBuffer.wrap(batchPatches),
+                    FloatBuffer.wrap(batchPatches, 0, b * singlePatchSize),
                     longArrayOf(b.toLong(), NUM_PATCHES.toLong(), 768L)
                 ).also { tensors.add(it) }
                 val posTensor = OnnxTensor.createTensor(
                     env,
-                    LongBuffer.wrap(batchPos),
+                    LongBuffer.wrap(batchPos, 0, b * NUM_PATCHES * 2),
                     longArrayOf(b.toLong(), NUM_PATCHES.toLong(), 2L)
                 ).also { tensors.add(it) }
 
@@ -389,15 +429,26 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
                 retriever.setDataSource(context, Uri.parse(uriString))
             }
             val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            // 2 frames per 10s, capped at 12 frames so long videos stay fast & cool
-            val numFrames = if (durMs <= 2_000L) {
-                1
-            } else {
-                (((durMs + 9_999L) / 10_000L).toInt() * 2).coerceIn(2, 12)
+            // Balanced temporal sampling: 1..6 evenly spaced frames keeps video indexing fast & battery-friendly
+            val numFrames = when {
+                durMs <= 3_000L -> 1
+                durMs <= 15_000L -> 2
+                durMs <= 60_000L -> 4
+                else -> 6
             }
-            val stepMs = (durMs.coerceAtLeast(1000L)) / (numFrames + 1)
             for (i in 1..numFrames) {
-                val bmp = retriever.getFrameAtTime(i * stepMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                val frac = i.toDouble() / (numFrames + 1).toDouble()
+                val timeUs = (durMs.coerceAtLeast(1000L) * frac).toLong() * 1000L
+                val bmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    retriever.getScaledFrameAtTime(
+                        timeUs,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        IMAGE_SIZE,
+                        IMAGE_SIZE
+                    )
+                } else {
+                    retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                }
                 if (bmp != null) frames.add(bmp)
             }
         } catch (e: Throwable) {
@@ -431,7 +482,7 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
     }
 
     private fun encodeVideoAudioTrack(context: Context, uriString: String, filePath: String): FloatArray? {
-        val pcm = extractAudioPcm16k(context, uriString, filePath, maxSeconds = 8) ?: return null
+        val pcm = extractAudioPcm16k(context, uriString, filePath, maxSeconds = 6) ?: return null
         if (pcm.size < 1600) return null
         val mel = computeLogMel128(pcm)
         val numFrames = mel.size / 128
@@ -576,8 +627,8 @@ class EmbeddingGemmaEngine private constructor(context: Context) {
         val nBins = fftSize / 2 + 1
         val nMels = 128
         val numFrames = ((pcm.size - winSize) / hop + 1).coerceAtLeast(1)
-        val hann = FloatArray(winSize) { i -> (0.5f * (1f - cos((2.0 * PI * i) / winSize).toFloat())) }
-        val melBank = buildHtkMelFilterbank(16000f, fftSize, nMels)
+        val hann = cachedHannWindow
+        val melBank = cachedHtkMelBank
         val out = FloatArray(numFrames * nMels)
         val re = FloatArray(fftSize)
         val im = FloatArray(fftSize)
@@ -890,8 +941,25 @@ internal class GemmaBpeTokenizer private constructor(
         val chunks = Regex("\u2581?[^\u2581]+").findAll(normalized).map { it.value }
         for (chunk in chunks) {
             for (piece in bpe(chunk)) {
-                val id = vocab[piece] ?: addedTokens[piece] ?: unkId
-                out.add(id.toLong())
+                val directId = vocab[piece] ?: addedTokens[piece]
+                if (directId != null) {
+                    out.add(directId.toLong())
+                } else {
+                    // SentencePiece UTF-8 byte fallback (<0xXX>) so multilingual & emoji queries never collapse to <unk>
+                    val bytes = piece.toByteArray(Charsets.UTF_8)
+                    var emittedByte = false
+                    for (b in bytes) {
+                        val hex = "<0x%02X>".format(b.toInt() and 0xFF)
+                        val byteId = vocab[hex]
+                        if (byteId != null) {
+                            out.add(byteId.toLong())
+                            emittedByte = true
+                        }
+                    }
+                    if (!emittedByte) {
+                        out.add(unkId.toLong())
+                    }
+                }
             }
         }
         return out.toLongArray()

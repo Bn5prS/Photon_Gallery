@@ -39,7 +39,8 @@ interface DeltaStore {
     suspend fun existing(ids: Collection<Long>): Map<Long, CoreMediaEntity>
     suspend fun vaultUris(): Set<String>
     suspend fun vaultPaths(): Set<String>
-    suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>)
+    /** [edited] are the upserts whose file content changed: their old scan results must be dropped. */
+    suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>, edited: List<Long>)
 }
 
 interface DeltaFiles {
@@ -54,7 +55,9 @@ data class DeltaPlan(
     val upserts: List<CoreMediaEntity>,
     val deletes: List<Long>,
     /** Rows that were not in Room before (new photos), for AI/geocode scheduling. */
-    val newCount: Int
+    val newCount: Int,
+    /** Rows already in Room whose file content changed, so they need scanning again. */
+    val edited: List<Long> = emptyList()
 )
 
 object DeltaPlanner {
@@ -78,6 +81,7 @@ object DeltaPlanner {
     ): DeltaPlan {
         val upserts = ArrayList<CoreMediaEntity>()
         val deletes = LinkedHashSet<Long>()
+        val edited = ArrayList<Long>()
         var newCount = 0
 
         for (row in changed) {
@@ -101,6 +105,9 @@ object DeltaPlanner {
                 inRoom.name == row.name
             ) continue
 
+            val isEdited = inRoom != null && !inRoom.isSameVersion(row.dateModified, row.size)
+            if (isEdited) edited.add(row.id)
+
             upserts.add(
                 inRoom?.copy(
                     uriString = row.uriString,
@@ -111,7 +118,8 @@ object DeltaPlanner {
                     size = row.size,
                     name = row.name,
                     isVideo = row.isVideo,
-                    durationMs = row.durationMs
+                    durationMs = row.durationMs,
+                    isIndexedOcr = inRoom.isIndexedOcr && !isEdited
                 ) ?: CoreMediaEntity(
                     id = row.id,
                     uriString = row.uriString,
@@ -131,7 +139,7 @@ object DeltaPlanner {
 
         deletes.addAll(goneIds(roomIds, storeIds, trashedIds))
         val upsertIds = upserts.mapTo(HashSet()) { it.id }
-        return DeltaPlan(upserts, deletes.filter { it !in upsertIds }, newCount)
+        return DeltaPlan(upserts, deletes.filter { it !in upsertIds }, newCount, edited)
     }
 }
 
@@ -183,14 +191,14 @@ class DeltaSyncer(
             showHiddenAlbums = showHiddenAlbums(),
             files = files
         )
-        if (rows.upserts.isNotEmpty() || rows.deletes.isNotEmpty()) store.apply(rows.upserts, rows.deletes)
+        if (rows.upserts.isNotEmpty() || rows.deletes.isNotEmpty()) store.apply(rows.upserts, rows.deletes, rows.edited)
 
         // Phase 2: rows deleted in other apps
         val gone = goneIds(store.roomIds(), source.allIds(), source.trashedIds())
             .filter { id -> rows.upserts.none { it.id == id } }
-        if (gone.isNotEmpty()) store.apply(emptyList(), gone)
+        if (gone.isNotEmpty()) store.apply(emptyList(), gone, emptyList())
 
         if (genBefore > saved) generations.save(genBefore)
-        return DeltaPlan(rows.upserts, rows.deletes + gone, rows.newCount)
+        return DeltaPlan(rows.upserts, rows.deletes + gone, rows.newCount, rows.edited)
     }
 }

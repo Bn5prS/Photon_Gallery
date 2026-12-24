@@ -4,14 +4,17 @@ package com.inferno.gallery.ui.components
 
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -303,7 +306,9 @@ internal fun isIgnoredLine(line: String): Boolean {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UpdateDialog() {
+fun UpdateDialog(
+    featurePreview: (@Composable () -> Unit)? = null
+) {
     val updateState by UpdateManager.state.collectAsState()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -346,7 +351,7 @@ fun UpdateDialog() {
             tonalElevation = if (isUpdateAvailable) 4.dp else 6.dp
         ) {
             Column(
-                modifier = if (isUpdateAvailable) {
+                modifier = (if (isUpdateAvailable) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = 620.dp)
@@ -355,7 +360,7 @@ fun UpdateDialog() {
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = SpacingTokens.XL, vertical = SpacingTokens.XL)
-                },
+                }).animateContentSize(MotionTokens.gentleSpring()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = if (isUpdateAvailable) Arrangement.spacedBy(6.dp) else Arrangement.Top
             ) {
@@ -508,6 +513,29 @@ fun UpdateDialog() {
                                         .weight(0.46f)
                                         .fillMaxHeight()
                                 )
+                            }
+                        }
+
+                        // Optional Compose-animated feature spotlight segment
+                        AnimatedVisibility(
+                            visible = featurePreview != null,
+                            enter = fadeIn(MotionTokens.fastEffectsSpec()) + expandVertically(MotionTokens.gentleSpring()),
+                            exit = fadeOut(MotionTokens.fastEffectsSpec()) + shrinkVertically(MotionTokens.gentleSpring())
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = innerTileColor,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clipToBounds()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp)
+                                ) {
+                                    featurePreview?.invoke()
+                                }
                             }
                         }
 

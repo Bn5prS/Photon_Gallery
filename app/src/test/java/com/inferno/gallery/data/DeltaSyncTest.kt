@@ -50,7 +50,7 @@ class DeltaSyncTest {
         override suspend fun existing(ids: Collection<Long>) = ids.mapNotNull { rows[it] }.associateBy { it.id }
         override suspend fun vaultUris() = vaultUris
         override suspend fun vaultPaths() = emptySet<String>()
-        override suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>) {
+        override suspend fun apply(upserts: List<CoreMediaEntity>, deletes: List<Long>, edited: List<Long>) {
             applyCalls++
             deletes.forEach { rows.remove(it) }
             upserts.forEach { rows[it.id] = it }
@@ -144,7 +144,7 @@ class DeltaSyncTest {
     }
 
     @Test
-    fun editedPhoto_keepsIndexingFields() = runBlocking {
+    fun editedPhoto_clearsOcrFlagAndSchedulesRescan() = runBlocking {
         val (ms, room, gen) = synced(1)
         room.rows[1L] = room.rows[1L]!!.copy(isIndexedOcr = true, isIndexedFaces = true, pHash = 42, latitude = 1.5, mimeType = "image/jpeg")
         ms.put(row(1, size = 200, modified = 2000))
@@ -152,7 +152,9 @@ class DeltaSyncTest {
         val r = room.rows[1L]!!
         assertEquals(200L, r.size)
         assertEquals(2000L, r.dateModified)
-        assertTrue(r.isIndexedOcr && r.isIndexedFaces)
+        assertTrue(!r.isIndexedOcr)
+        assertTrue(r.isIndexedFaces)
+        assertEquals(listOf(1L), plan.edited)
         assertEquals(42L, r.pHash)
         assertEquals(1.5, r.latitude!!, 0.0)
         assertEquals("image/jpeg", r.mimeType)

@@ -18,18 +18,27 @@ object ImageCacheEvictor {
      * Purges memory and disk cache entries across Coil and triggers OS-level MediaScanner and
      * ContentResolver notifications when a media item has been edited or overwritten in place.
      */
-    fun evictMedia(context: Context, uri: Uri, explicitId: String? = null) {
+    fun evictMedia(
+        context: Context,
+        uri: Uri,
+        explicitId: String? = null,
+        oldDateModified: Long = 0L
+    ) {
         try {
             val imageLoader = SingletonImageLoader.get(context)
             val uriStr = uri.toString()
             val resolvedId = explicitId ?: if (uri.scheme == "content") uri.lastPathSegment else null
 
-            // 1. Evict from Coil 3 MemoryCache
+            // 1. Evict from Coil 3 MemoryCache (both legacy t_ and versioned t2_ keys)
             imageLoader.memoryCache?.let { mem ->
                 val keysToRemove = mem.keys.filter { key ->
                     key.key == uriStr ||
                             key.key.contains(uriStr) ||
-                            (resolvedId != null && key.key.startsWith("t_${resolvedId}"))
+                            (resolvedId != null && (
+                                key.key.startsWith("t_${resolvedId}") ||
+                                    key.key.startsWith("t2_${resolvedId}_") ||
+                                    key.key.startsWith("t2_${resolvedId}@")
+                                ))
                 }
                 keysToRemove.forEach { mem.remove(it) }
             }
@@ -40,8 +49,12 @@ object ImageCacheEvictor {
                 if (resolvedId != null) {
                     disk.remove(resolvedId)
                     disk.remove("t_${resolvedId}")
-                    for (size in listOf(128, 160, 240, 320, 512)) {
+                    for (size in listOf(128, 160, 192, 224, 240, 288, 320, 384, 512, 576)) {
                         disk.remove("t_${resolvedId}@$size")
+                        disk.remove("t2_${resolvedId}@$size")
+                        if (oldDateModified > 0L) {
+                            disk.remove("t2_${resolvedId}_${oldDateModified}@$size")
+                        }
                     }
                 }
             }

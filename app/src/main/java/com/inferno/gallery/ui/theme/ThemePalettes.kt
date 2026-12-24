@@ -105,42 +105,42 @@ object ThemePalettes {
         ),
     )
 
-    val SkyBlue = createPresetPalette(
-        id = "sky_blue",
-        name = "Sky Blue",
-        nameRes = R.string.palette_sky_blue,
-        seedColor = Color(0xFF0288D1),
+    val PrussianCyanotype = createPresetPalette(
+        id = "prussian_cyanotype",
+        name = "Prussian Cyanotype",
+        nameRes = R.string.palette_prussian_cyanotype,
+        seedColor = Color(0xFF2C5E7A),
         quadrantColors = listOf(
-            Color(0xFF81D4FA), // Clear Summer Sky
-            Color(0xFFB3E5FC), // Pale Cloud Blue
-            Color(0xFF00B0FF), // Vibrant Cerulean
-            Color(0xFF01579B), // Deep Ocean Navy
+            Color(0xFF79AEC4), // Cyanotype Mist
+            Color(0xFFF3EFE4), // Cotton Parchment
+            Color(0xFFB8986E), // Antique Brass
+            Color(0xFF193A4F), // Deep Blueprint Indigo
         ),
     )
 
-    val SunnyYellow = createPresetPalette(
-        id = "sunny_yellow",
-        name = "Sunny Yellow",
-        nameRes = R.string.palette_sunny_yellow,
-        seedColor = Color(0xFFFFB300),
+    val ObsidianSaffron = createPresetPalette(
+        id = "obsidian_saffron",
+        name = "Obsidian Saffron",
+        nameRes = R.string.palette_obsidian_saffron,
+        seedColor = Color(0xFFC8922D),
         quadrantColors = listOf(
-            Color(0xFFFFEE58), // Bright Sunny Lemon
-            Color(0xFFFFF9C4), // Morning Sunlight
-            Color(0xFFFFCA28), // Sunburst Gold
-            Color(0xFFE65100), // Deep Honey Amber
+            Color(0xFFE2B154), // Burnished Saffron
+            Color(0xFFF5F0E4), // Warm Alabaster
+            Color(0xFFC88A28), // Ochre Gold
+            Color(0xFF2B3036), // Matte Volcanic Slate
         ),
     )
 
-    val PurplePink = createPresetPalette(
-        id = "purple_pink",
-        name = "Purple Pink",
-        nameRes = R.string.palette_purple_pink,
-        seedColor = Color(0xFFE91E63),
+    val FigSage = createPresetPalette(
+        id = "fig_sage",
+        name = "Fig & Sage",
+        nameRes = R.string.palette_fig_sage,
+        seedColor = Color(0xFF74475E),
         quadrantColors = listOf(
-            Color(0xFFFF80AB), // Neon Pink
-            Color(0xFFF8BBD0), // Pale Magenta Mist
-            Color(0xFFEA80FC), // Electric Orchid
-            Color(0xFF880E4F), // Deep Mulberry Wine
+            Color(0xFFB68BA3), // Ripe Fig Mist
+            Color(0xFFF4EEF1), // Soft Linen
+            Color(0xFF8BA88E), // Eucalyptus Sage
+            Color(0xFF4A2B3D), // Deep Aubergine
         ),
     )
 
@@ -158,16 +158,16 @@ object ThemePalettes {
         ),
     )
 
-    val EmeraldMint = createPresetPalette(
-        id = "emerald_mint",
-        name = "Emerald Mint",
-        nameRes = R.string.palette_emerald_mint,
-        seedColor = Color(0xFF00C853),
+    val SeaGlassMist = createPresetPalette(
+        id = "glacier_seaglass",
+        name = "Sea-Glass Mist",
+        nameRes = R.string.palette_glacier_seaglass,
+        seedColor = Color(0xFF4F8C84),
         quadrantColors = listOf(
-            Color(0xFF69F0AE), // Crisp Mint
-            Color(0xFFB9F6CA), // Frost Mint
-            Color(0xFF00E676), // Radiant Jade Green
-            Color(0xFF00600F), // Deep Pine Forest
+            Color(0xFF89C2B8), // Frosted Celadon
+            Color(0xFFEFF5F3), // Seafoam Mist
+            Color(0xFFD9B29C), // Driftwood Sand
+            Color(0xFF254E48), // Deep Tidewater
         ),
     )
 
@@ -184,16 +184,16 @@ object ThemePalettes {
         ),
     )
 
-    val SunsetOrange = createPresetPalette(
-        id = "sunset_orange",
-        name = "Sunset Orange",
-        nameRes = R.string.palette_sunset_orange,
-        seedColor = Color(0xFFFF6D00),
+    val VeronaClay = createPresetPalette(
+        id = "verona_terracotta",
+        name = "Verona Clay",
+        nameRes = R.string.palette_verona_terracotta,
+        seedColor = Color(0xFFB5533C),
         quadrantColors = listOf(
-            Color(0xFFFFAB40), // Juicy Tangerine
-            Color(0xFFFFE0B2), // Apricot Cream
-            Color(0xFFFF6D00), // Vibrant Sunset
-            Color(0xFFBF360C), // Deep Burnt Sienna
+            Color(0xFFDF8A74), // Sunlit Terracotta
+            Color(0xFFF7EFEA), // Warm Plaster
+            Color(0xFF5C7880), // Mineral Slate Teal
+            Color(0xFF6B2E21), // Deep Brick Clay
         ),
     )
 
@@ -224,16 +224,16 @@ object ThemePalettes {
         ),
     )
 
-    val ElectricLime = createPresetPalette(
-        id = "electric_lime",
-        name = "Electric Lime",
-        nameRes = R.string.palette_electric_lime,
-        seedColor = Color(0xFFAEEA00),
+    val MatchaPersimmon = createPresetPalette(
+        id = "matcha_persimmon",
+        name = "Matcha Persimmon",
+        nameRes = R.string.palette_matcha_persimmon,
+        seedColor = Color(0xFF5A7D56),
         quadrantColors = listOf(
-            Color(0xFFEEFF41), // Luminous Citron
-            Color(0xFFF4FF81), // Chartreuse Tint
-            Color(0xFF76FF03), // Acid Lime
-            Color(0xFF436000), // Deep Olive Moss
+            Color(0xFF8DB584), // Ceremonial Matcha
+            Color(0xFFF4EFE2), // Rice Paper Cream
+            Color(0xFFD9724B), // Warm Persimmon
+            Color(0xFF2D472D), // Deep Tea Leaf
         ),
     )
 
@@ -305,16 +305,16 @@ object ThemePalettes {
 
     val allPalettes: List<PresetThemePalette> = listOf(
         DefaultPhotonBlue,
-        SkyBlue,
-        SunnyYellow,
-        PurplePink,
+        PrussianCyanotype,
+        ObsidianSaffron,
+        FigSage,
         RichGold,
-        EmeraldMint,
+        SeaGlassMist,
         CrimsonRuby,
-        SunsetOrange,
+        VeronaClay,
         RoyalAmethyst,
         AquaTurquoise,
-        ElectricLime,
+        MatchaPersimmon,
         BubblegumPink,
         DesertPeach,
         SageForest,
@@ -326,13 +326,15 @@ object ThemePalettes {
 
     fun getById(id: String): PresetThemePalette {
         return paletteMap[id] ?: when (id) {
-            "ocean_periwinkle", "electric_cyan" -> SkyBlue
-            "sunlit_ochre", "warm_amber" -> SunnyYellow
-            "lavender_plum" -> PurplePink
+            "sky_blue", "ocean_periwinkle", "electric_cyan" -> PrussianCyanotype
+            "sunny_yellow", "sunlit_ochre", "warm_amber" -> ObsidianSaffron
+            "purple_pink", "lavender_plum" -> FigSage
+            "emerald_mint" -> SeaGlassMist
+            "sunset_orange" -> VeronaClay
+            "electric_lime", "citrus_olive" -> MatchaPersimmon
             "flamingo_terracotta" -> DesertPeach
             "dusty_rose" -> BubblegumPink
             "twilight_iris" -> RoyalAmethyst
-            "citrus_olive" -> ElectricLime
             "aqua_marine" -> AquaTurquoise
             else -> DefaultPhotonBlue
         }

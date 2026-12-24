@@ -109,6 +109,16 @@ interface MediaDao {
     """)
     fun observeBuckets(): Flow<List<BucketMetadata>>
 
+    @Query("""
+        SELECT bucketName, filePath, uriString, dateAdded, size, isVideo
+        FROM core_media
+        WHERE bucketName != 'Trash' AND bucketName IS NOT NULL
+          AND uriString NOT IN (SELECT originalUri FROM vault_media)
+          AND filePath NOT IN (SELECT originalPath FROM vault_media)
+        ORDER BY dateAdded DESC, id DESC
+    """)
+    fun observeActiveMediaForAlbums(): Flow<List<MediaPathEntry>>
+
     @Query("SELECT * FROM core_media WHERE uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)")
     suspend fun getAllMedia(): List<CoreMediaEntity>
 
@@ -158,26 +168,41 @@ interface MediaDao {
     @Query("UPDATE core_media SET bucketName = :bucket WHERE uriString = :uriString")
     suspend fun updateBucketByUri(uriString: String, bucket: String)
 
-    @Query("UPDATE core_media SET bucketName = :bucket WHERE uriString IN (:uris)")
-    suspend fun updateBucketByUris(uris: List<String>, bucket: String)
+    @Query("""
+        UPDATE core_media
+        SET bucketName = :bucket,
+            trashedAt = CASE WHEN :bucket = 'Trash' THEN CASE WHEN trashedAt > 0 THEN trashedAt ELSE :trashedAt END ELSE 0 END
+        WHERE uriString IN (:uris)
+    """)
+    suspend fun updateBucketByUris(uris: List<String>, bucket: String, trashedAt: Long = System.currentTimeMillis() / 1000L)
 
-    @Query("UPDATE core_media SET bucketName = :bucket WHERE id = :id")
-    suspend fun updateBucketById(id: Long, bucket: String)
+    @Query("""
+        UPDATE core_media
+        SET bucketName = :bucket,
+            trashedAt = CASE WHEN :bucket = 'Trash' THEN CASE WHEN trashedAt > 0 THEN trashedAt ELSE :trashedAt END ELSE 0 END
+        WHERE id = :id
+    """)
+    suspend fun updateBucketById(id: Long, bucket: String, trashedAt: Long = System.currentTimeMillis() / 1000L)
 
-    @Query("UPDATE core_media SET bucketName = :bucket WHERE id IN (:ids)")
-    suspend fun updateBucketByIds(ids: List<Long>, bucket: String)
+    @Query("""
+        UPDATE core_media
+        SET bucketName = :bucket,
+            trashedAt = CASE WHEN :bucket = 'Trash' THEN CASE WHEN trashedAt > 0 THEN trashedAt ELSE :trashedAt END ELSE 0 END
+        WHERE id IN (:ids)
+    """)
+    suspend fun updateBucketByIds(ids: List<Long>, bucket: String, trashedAt: Long = System.currentTimeMillis() / 1000L)
 
     @androidx.room.Transaction
-    suspend fun updateBucketByIdsChunked(ids: List<Long>, bucket: String) {
+    suspend fun updateBucketByIdsChunked(ids: List<Long>, bucket: String, trashedAt: Long = System.currentTimeMillis() / 1000L) {
         ids.chunked(500).forEach { chunk ->
-            updateBucketByIds(chunk, bucket)
+            updateBucketByIds(chunk, bucket, trashedAt)
         }
     }
 
     @androidx.room.Transaction
-    suspend fun updateBucketByUrisChunked(uris: List<String>, bucket: String) {
+    suspend fun updateBucketByUrisChunked(uris: List<String>, bucket: String, trashedAt: Long = System.currentTimeMillis() / 1000L) {
         uris.chunked(500).forEach { chunk ->
-            updateBucketByUris(chunk, bucket)
+            updateBucketByUris(chunk, bucket, trashedAt)
         }
     }
 
@@ -655,7 +680,7 @@ interface OcrLayoutDao {
         // The FTS5 virtual table is instead created manually in DatabaseProvider's
         // RoomDatabase.Callback onCreate hook using raw CREATE VIRTUAL TABLE SQL.
     ],
-    version = 32,
+    version = 33,
     exportSchema = true
 )
 @androidx.room.TypeConverters(EmbeddingConverter::class)

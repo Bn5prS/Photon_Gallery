@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.76"
+        android:scaleY="0.76">
+        <group android:pivotX="54" android:pivotY="54" android:rotation="0">
+            <path android:fillColor="#3C6487" android:pathData="M 63,27 A 8,8 0 0 1 71,35 V 45 A 8,8 0 0 1 63,53 A 8,8 0 0 1 55,45 V 35 A 8,8 0 0 1 63,27 Z" />
+        </group>
+        <group android:pivotX="54" android:pivotY="54" android:rotation="60">
+            <path android:fillColor="#648FB5" android:pathData="M 63,27 A 8,8 0 0 1 71,35 V 45 A 8,8 0 0 1 63,53 A 8,8 0 0 1 55,45 V 35 A 8,8 0 0 1 63,27 Z" />
+        </group>
+        <group android:pivotX="54" android:pivotY="54" android:rotation="120">
+            <path android:fillColor="#3C6487" android:pathData="M 63,27 A 8,8 0 0 1 71,35 V 45 A 8,8 0 0 1 63,53 A 8,8 0 0 1 55,45 V 35 A 8,8 0 0 1 63,27 Z" />
+        </group>
+        <group android:pivotX="54" android:pivotY="54" android:rotation="180">
+            <path android:fillColor="#648FB5" android:pathData="M 63,27 A 8,8 0 0 1 71,35 V 45 A 8,8 0 0 1 63,53 A 8,8 0 0 1 55,45 V 35 A 8,8 0 0 1 63,27 Z" />
+        </group>
+        <group android:pivotX="54" android:pivotY="54" android:rotation="240">
+            <path android:fillColor="#3C6487" android:pathData="M 63,27 A 8,8 0 0 1 71,35 V 45 A 8,8 0 0 1 63,53 A 8,8 0 0 1 55,45 V 35 A 8,8 0 0 1 63,27 Z" />
+        </group>
+        <group android:pivotX="54" android:pivotY="54" android:rotation="300">
+            <path android:fillColor="#648FB5" android:pathData="M 63,27 A 8,8 0 0 1 71,35 V 45 A 8,8 0 0 1 63,53 A 8,8 0 0 1 55,45 V 35 A 8,8 0 0 1 63,27 Z" />
+        </group>
+        <path android:fillColor="#FAFBFD" android:pathData="M 54,43.5 A 10.5,10.5 0 1 0 54,64.5 A 10.5,10.5 0 1 0 54,43.5 Z" />
+    </group>
+</vector>

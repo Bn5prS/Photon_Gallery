@@ -166,7 +166,10 @@ data class AlbumBucket(
     val totalSizeBytes: Long = 0L,
     val maxDate: Long = 0L,
     val coverUris: List<Uri> = emptyList(),
-    val defaultCoverUri: Uri = coverUri
+    val defaultCoverUri: Uri = coverUri,
+    val directoryPath: String = "",
+    val parentLabel: String? = null,
+    val routeKey: String = bucketName
 )
 
 @Immutable
@@ -2314,7 +2317,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
 
                     // Invalidate grid thumbnail cache entries across Coil and notify MediaScanner
-                    com.inferno.gallery.ui.utils.ImageCacheEvictor.evictMedia(context, uri, explicitId = item.id)
+                    com.inferno.gallery.ui.utils.ImageCacheEvictor.evictMedia(
+                        context = context,
+                        uri = uri,
+                        explicitId = item.id,
+                        oldDateModified = item.dateModified
+                    )
+                    nativeTimelineRepository.bumpItemDateModified(uri.toString(), now, item.id)
 
                     withContext(Dispatchers.Main) {
                         onSuccess()
@@ -2672,11 +2681,23 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         return results
     }
 
+    private data class MutableAlbumGroup(
+        val bucketName: String,
+        val directoryPath: String,
+        var itemCount: Int = 0,
+        var totalSizeBytes: Long = 0L,
+        var maxDate: Long = 0L,
+        var coverUriString: String? = null
+    )
+
     val allAlbums: StateFlow<List<AlbumBucket>> = combine(
-        database.mediaDao().observeBuckets(),
+        database.mediaDao().observeActiveMediaForAlbums(),
         albumSortOrder,
         combine(excludedFolders, excludedPathRules) { e, ep -> e to ep },
-        settingsRepository.showHiddenAlbumsFlow,
+        combine(
+            settingsRepository.showHiddenAlbumsFlow,
+            settingsRepository.mergeDuplicateAlbumsFlow
+        ) { showHidden, mergeDuplicates -> showHidden to mergeDuplicates },
         combine(
             settingsRepository.showEmptyAlbumsFlow,
             settingsRepository.albumCustomCoversFlow,
@@ -2684,43 +2705,87 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         ) { showEmpty, customCovers, _ ->
             Pair(showEmpty, customCovers)
         }
-    ) { buckets, order, (excluded, excludedPaths), showHidden, (showEmpty, customCovers) ->
+    ) { mediaEntries, order, (excluded, excludedPaths), (showHidden, mergeDuplicates), (showEmpty, customCovers) ->
         val excludedKeywords = setOf(BucketNames.TRASH, BucketNames.ALL, BucketNames.FAVORITES)
 
-        val existingBuckets = buckets.filter { bucket ->
-            !excludedKeywords.contains(bucket.bucketName) &&
-            !excluded.contains(bucket.bucketName) &&
-            !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(bucket.sampleFilePath, excludedPaths) &&
-            (showHidden || !bucket.bucketName.startsWith("."))
-        }.map { b ->
-            val defaultUri = if (b.coverUriString != null) Uri.parse(b.coverUriString) else Uri.EMPTY
-            val customUriString = customCovers[b.bucketName]
+        val grouped = linkedMapOf<String, MutableAlbumGroup>()
+        for (entry in mediaEntries) {
+            if (excludedKeywords.contains(entry.bucketName)) continue
+            if (excluded.contains(entry.bucketName)) continue
+            if (com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(entry.filePath, excludedPaths)) continue
+            if (!showHidden && entry.bucketName.startsWith(".")) continue
+
+            val dirPath = com.inferno.gallery.data.ExcludedFolderMatcher.parentDirectoryOf(entry.filePath)
+            val groupKey = if (mergeDuplicates || dirPath.isEmpty()) entry.bucketName else dirPath
+            val group = grouped.getOrPut(groupKey) {
+                MutableAlbumGroup(
+                    bucketName = entry.bucketName,
+                    directoryPath = if (mergeDuplicates) "" else dirPath,
+                    maxDate = entry.dateAdded,
+                    coverUriString = entry.uriString
+                )
+            }
+            group.itemCount += 1
+            group.totalSizeBytes += entry.size
+            if (entry.dateAdded > group.maxDate) {
+                group.maxDate = entry.dateAdded
+                group.coverUriString = entry.uriString
+            }
+        }
+
+        val nameCounts = grouped.values.groupingBy { it.bucketName }.eachCount()
+
+        val existingBuckets = grouped.values.map { group ->
+            val isDuplicateName = !mergeDuplicates && (nameCounts[group.bucketName] ?: 0) > 1
+            val parentLabel = if (isDuplicateName && group.directoryPath.isNotEmpty()) {
+                val parentDir = com.inferno.gallery.data.ExcludedFolderMatcher.parentDirectoryOf(group.directoryPath)
+                when {
+                    parentDir == "/storage/emulated/0" || parentDir == "/sdcard" -> "Internal"
+                    parentDir.isNotEmpty() -> parentDir.substringAfterLast('/', "").ifEmpty { null }
+                    else -> null
+                }
+            } else {
+                null
+            }
+            val routeKey = if (isDuplicateName && group.directoryPath.isNotEmpty()) {
+                "dir:${group.directoryPath}"
+            } else {
+                group.bucketName
+            }
+            val defaultUri = if (group.coverUriString != null) Uri.parse(group.coverUriString) else Uri.EMPTY
+            val coverLookupKey = if (customCovers.containsKey(routeKey)) routeKey else group.bucketName
+            val customUriString = customCovers[coverLookupKey]
             val customUri = if (customUriString != null && isCoverValid(customUriString)) {
                 Uri.parse(customUriString)
             } else {
                 if (customUriString != null) {
                     viewModelScope.launch(Dispatchers.IO) {
-                        settingsRepository.removeAlbumCustomCover(b.bucketName)
+                        settingsRepository.removeAlbumCustomCover(coverLookupKey)
                     }
                 }
                 null
             }
             AlbumBucket(
-                bucketName = b.bucketName,
+                bucketName = group.bucketName,
                 coverUri = customUri ?: defaultUri,
-                itemCount = b.itemCount,
-                totalSizeBytes = b.totalSizeBytes,
-                maxDate = b.maxDate,
-                defaultCoverUri = defaultUri
+                itemCount = group.itemCount,
+                totalSizeBytes = group.totalSizeBytes,
+                maxDate = group.maxDate,
+                defaultCoverUri = defaultUri,
+                directoryPath = group.directoryPath,
+                parentLabel = parentLabel,
+                routeKey = routeKey
             )
         }.toMutableList()
 
         if (showEmpty) {
-            val existingNames = buckets.map { it.bucketName }.toSet()
+            val existingNames = existingBuckets.map { it.bucketName }.toSet()
             val emptyDirs = scanEmptyAlbumDirectories(showHidden, existingNames)
             for (dir in emptyDirs) {
+                val dirPath = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(dir.absolutePath)
                 if (!excludedKeywords.contains(dir.name) &&
                     !excluded.contains(dir.name) &&
+                    !com.inferno.gallery.data.ExcludedFolderMatcher.matchesDirectory(dirPath, excludedPaths) &&
                     (showHidden || !dir.name.startsWith("."))
                 ) {
                     val customUriString = customCovers[dir.name]
@@ -2735,7 +2800,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                             itemCount = 0,
                             totalSizeBytes = 0L,
                             maxDate = dir.lastModified() / 1000L,
-                            defaultCoverUri = Uri.EMPTY
+                            defaultCoverUri = Uri.EMPTY,
+                            directoryPath = dirPath,
+                            routeKey = dir.name
                         )
                     )
                 }
@@ -2759,14 +2826,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // All bucket names for the Settings "Excluded Folders" UI (includes all folders)
-    val folderTreeNodes: StateFlow<List<com.inferno.gallery.data.FolderTreeNode>> = database.mediaDao().observeBuckets()
-        .map { buckets ->
+    val folderTreeNodes: StateFlow<List<com.inferno.gallery.data.FolderTreeNode>> = database.mediaDao().observeActiveMediaForAlbums()
+        .map { entries ->
             val dirCounts = linkedMapOf<String, Int>()
-            for (b in buckets) {
-                if (b.bucketName == "Trash") continue
-                val dir = com.inferno.gallery.data.ExcludedFolderMatcher.parentDirectoryOf(b.sampleFilePath)
+            for (entry in entries) {
+                if (entry.bucketName == "Trash") continue
+                val dir = com.inferno.gallery.data.ExcludedFolderMatcher.parentDirectoryOf(entry.filePath)
                 if (dir.isNotEmpty()) {
-                    dirCounts[dir] = (dirCounts[dir] ?: 0) + b.itemCount
+                    dirCounts[dir] = (dirCounts[dir] ?: 0) + 1
                 }
             }
             com.inferno.gallery.data.ExcludedFolderMatcher.buildFolderTree(dirCounts)
@@ -3661,46 +3728,25 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                             val cleanQuery = query.trim()
                             val smartSearchEnabled = settingsRepository.smartSearchAutoIndexFlow.first()
                             if (!smartSearchEnabled) return@async emptyList()
-                            val activeBackend = settingsRepository.smartSearchBackendFlow.first()
-                            val gemmaEngine = com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication())
                             val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication())
 
                             if (cleanQuery.length >= 2) {
                                 var searchedCount = 0
-                                val scoringResult = when (activeBackend) {
-                                    com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2 -> {
-                                        searchEngine.close()
-                                        if (!gemmaEngine.isModelDownloaded()) return@async emptyList()
-                                        val gemmaEmbeddings = database.gemma2EmbeddingDao().getAllEmbeddings()
-                                        if (gemmaEmbeddings.isEmpty()) return@async emptyList()
-                                        searchedCount = gemmaEmbeddings.size
-                                        val qVec = gemmaEngine.encodeText(cleanQuery) ?: return@async emptyList()
-                                        val scored = gemmaEmbeddings.map { record ->
-                                            record.mediaId to gemmaEngine.dotProduct(qVec, record.embedding)
-                                        }
-                                        com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
-                                            scored = scored,
-                                            query = cleanQuery,
-                                            profile = com.inferno.gallery.data.ai.SearchScorerProfile.GEMMA2
-                                        )
+                                val scoringResult = run {
+                                    if (!searchEngine.isModelDownloaded()) return@async emptyList()
+                                    val allEmbeddings = database.embeddingDao().getAllEmbeddings()
+                                    if (allEmbeddings.isEmpty()) return@async emptyList()
+                                    searchedCount = allEmbeddings.size
+                                    searchEngine.loadTextModel()
+                                    val queryVector = searchEngine.encodeText(cleanQuery)
+                                    val scored = allEmbeddings.map { record ->
+                                        record.mediaId to searchEngine.dotProduct(queryVector, record.embedding)
                                     }
-                                    com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2 -> {
-                                        gemmaEngine.closeSessions()
-                                        if (!searchEngine.isModelDownloaded()) return@async emptyList()
-                                        val allEmbeddings = database.embeddingDao().getAllEmbeddings()
-                                        if (allEmbeddings.isEmpty()) return@async emptyList()
-                                        searchedCount = allEmbeddings.size
-                                        searchEngine.loadTextModel()
-                                        val queryVector = searchEngine.encodeText(cleanQuery)
-                                        val scored = allEmbeddings.map { record ->
-                                            record.mediaId to searchEngine.dotProduct(queryVector, record.embedding)
-                                        }
-                                        com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
-                                            scored = scored,
-                                            query = cleanQuery,
-                                            profile = com.inferno.gallery.data.ai.SearchScorerProfile.CLIP
-                                        )
-                                    }
+                                    com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
+                                        scored = scored,
+                                        query = cleanQuery,
+                                        profile = com.inferno.gallery.data.ai.SearchScorerProfile.CLIP
+                                    )
                                 }
                                 android.util.Log.i(
                                     "GalleryViewModel",
@@ -3972,9 +4018,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             database.mediaDao().updateBucketByUrisChunked(allPossibleUris, "Trash")
-            // Also remove from the detail pager list immediately
+            // Also remove from the detail pager list & active search results immediately
             withContext(Dispatchers.Main) {
                 _detailMedia.value = _detailMedia.value.filter { it.uri.toString() !in allPossibleUris }
+                _ftsSearchResults.value = _ftsSearchResults.value.filter { it.uri.toString() !in allPossibleUris }
+                _smartSearchResults.value = _smartSearchResults.value.filter { it.uri.toString() !in allPossibleUris }
                 if (_initialDetailItem.value?.uri?.toString() in allPossibleUris) {
                     _initialDetailItem.value = null
                 }
@@ -3995,6 +4043,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             database.mediaDao().deleteByUrisChunked(allPossibleUris)
             withContext(Dispatchers.Main) {
                 _detailMedia.value = _detailMedia.value.filter { it.uri.toString() !in allPossibleUris }
+                _ftsSearchResults.value = _ftsSearchResults.value.filter { it.uri.toString() !in allPossibleUris }
+                _smartSearchResults.value = _smartSearchResults.value.filter { it.uri.toString() !in allPossibleUris }
                 if (_initialDetailItem.value?.uri?.toString() in allPossibleUris) {
                     _initialDetailItem.value = null
                 }
@@ -4026,6 +4076,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             // 1. Evict all caches (Coil memory, Coil disk, MediaStore OS thumbnail)
             com.inferno.gallery.ui.utils.ImageCacheEvictor.evictMedia(getApplication(), savedUri)
+            if (isOverwrite) {
+                nativeTimelineRepository.bumpItemDateModified(savedUri.toString(), now)
+            }
 
             if (isOverwrite) {
                 // 2. Update Room DB dateModified so timeline & paging detect modification
@@ -4092,10 +4145,20 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val resolver = getApplication<android.app.Application>().contentResolver
                 var successCount = 0
                 val allMedia = database.mediaDao().getAllMedia().associateBy { it.uriString }
-                val targetDir = java.io.File(
-                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES),
-                    targetBucket
-                )
+                val existingDirPath = allAlbums.value
+                    .firstOrNull { it.bucketName.equals(targetBucket, ignoreCase = true) && it.directoryPath.isNotEmpty() }
+                    ?.directoryPath
+                    ?: database.mediaDao().getMediaByBucket(targetBucket)
+                        .firstOrNull { it.filePath.isNotBlank() }
+                        ?.let { java.io.File(it.filePath).parentFile?.absolutePath }
+                val targetDir = if (!existingDirPath.isNullOrBlank()) {
+                    java.io.File(existingDirPath)
+                } else {
+                    java.io.File(
+                        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES),
+                        targetBucket
+                    )
+                }
                 if (!targetDir.exists()) {
                     targetDir.mkdirs()
                 }
@@ -4548,6 +4611,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun copyMedia(uris: List<Uri>, targetBucket: String, onComplete: ((Boolean) -> Unit)? = null) {
         if (uris.isEmpty()) return
+
+        val existingDirPath = allAlbums.value
+            .firstOrNull { it.bucketName.equals(targetBucket, ignoreCase = true) && it.directoryPath.isNotEmpty() }
+            ?.directoryPath
+        if (!existingDirPath.isNullOrBlank()) {
+            copyMediaToPath(uris, existingDirPath, onComplete)
+            return
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -5036,8 +5107,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                     val afterTitle = formatGroupHeader(afterDate, groupBy)
 
+                    val headerId = "${afterTitle}_${after.id}"
                     if (before == null) {
-                        GalleryListItem.Header(title = afterTitle, id = afterTitle)
+                        GalleryListItem.Header(title = afterTitle, id = headerId)
                     } else {
                         val beforeDate = if (order == SortOrder.DateModifiedNewToOld || order == SortOrder.DateModifiedOldToNew) {
                             before.dateModified
@@ -5046,7 +5118,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         }
                         val beforeTitle = formatGroupHeader(beforeDate, groupBy)
                         if (beforeTitle != afterTitle) {
-                            GalleryListItem.Header(title = afterTitle, id = afterTitle)
+                            GalleryListItem.Header(title = afterTitle, id = headerId)
                         } else {
                             null
                         }
