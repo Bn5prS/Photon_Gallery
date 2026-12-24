@@ -19,8 +19,8 @@ android {
         applicationId = "com.inferno.gallery"
         minSdk = 31
         targetSdk = 37
-        versionCode = 22
-        versionName = "4.4.4"
+        versionCode = 23
+        versionName = "4.4.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -182,6 +182,9 @@ dependencies {
 
     // ── ONNX Runtime (Smart Search, Face Detection/Recognition, OCR) ──
     implementation(libs.onnxruntime.android)
+
+    // ── QR & Barcode Link Detection (offline, bundled) ──
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
 
     // ── WorkManager ──

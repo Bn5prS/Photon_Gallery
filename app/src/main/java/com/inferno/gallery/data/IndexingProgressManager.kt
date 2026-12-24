@@ -3,6 +3,7 @@ package com.inferno.gallery.data
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 object IndexingProgressManager {
     data class ProgressState(
@@ -20,6 +21,11 @@ object IndexingProgressManager {
 
     private val _faceProgress = MutableStateFlow(ProgressState())
     val faceProgress: StateFlow<ProgressState> = _faceProgress.asStateFlow()
+
+    /** Shows a paused scan as stopped at once; the worker still needs a moment to finish its current photo. */
+    fun markOcrPaused() = _ocrProgress.update { it.copy(isIndexing = false) }
+
+    fun markClipPaused() = _clipProgress.update { it.copy(isIndexing = false) }
 
     fun updateOcrProgress(isIndexing: Boolean, progress: Int, total: Int, currentImageName: String? = null) {
         _ocrProgress.value = ProgressState(isIndexing, progress, total, currentImageName)

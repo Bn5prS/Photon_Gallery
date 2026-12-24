@@ -123,10 +123,18 @@ class MediaStoreThumbnailFetcher(
                     com.inferno.gallery.data.decoder.RawImageHelper.decodeRawBitmap(context, effectiveUri, targetDim)
                 }
             } else {
-                // For 2-4 column grids (targetDim >= 256), decode directly via ImageDecoder so
-                // MediaProvider never returns blurry 160-240px EXIF previews. Dense 5-8 column
-                // mini-grids stay on the fast MediaProvider loadThumbnail path.
-                var tempBitmap: Bitmap? = if (targetDim >= 256) {
+                // For 2-4 column grids (targetDim >= 256) or recently edited/rotated items
+                // (whose OS MediaProvider thumbnail may still be stale before MediaScanner finishes),
+                // decode directly via ImageDecoder so updated EXIF orientation is shown immediately.
+                val keyDateModified = options.diskCacheKey
+                    ?.substringAfter('_', "")
+                    ?.substringAfter('_', "")
+                    ?.substringBefore('@')
+                    ?.toLongOrNull() ?: 0L
+                val isRecentlyModified = keyDateModified > 0L &&
+                    ((System.currentTimeMillis() / 1000L) - keyDateModified) in 0L..120L
+
+                var tempBitmap: Bitmap? = if (targetDim >= 256 || isRecentlyModified) {
                     mediaProviderSemaphore.withPermit {
                         coroutineContext.ensureActive()
                         decodeSharpImageThumbnail(context, effectiveUri, targetDim, preserveFullAspect)
@@ -222,8 +230,18 @@ class MediaStoreThumbnailFetcher(
      * are passed through untouched.
      */
     private fun rightSizeToTarget(bitmap: Bitmap, targetPx: Int): Bitmap {
-        if (bitmap.config == Bitmap.Config.HARDWARE) return bitmap
         val scaledDims = computeRightSizedDimensions(bitmap.width, bitmap.height, targetPx) ?: return bitmap
+        if (bitmap.config == Bitmap.Config.HARDWARE) {
+            if (minOf(bitmap.width, bitmap.height) <= targetPx * 2) return bitmap
+            return try {
+                val sw = bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return bitmap
+                val scaled = Bitmap.createScaledBitmap(sw, scaledDims.first, scaledDims.second, true)
+                if (scaled != sw) sw.recycle()
+                scaled ?: bitmap
+            } catch (_: Throwable) {
+                bitmap
+            }
+        }
         return try {
             val scaled = Bitmap.createScaledBitmap(bitmap, scaledDims.first, scaledDims.second, true)
             if (scaled != null && scaled != bitmap) {
@@ -479,7 +497,7 @@ class MediaStoreThumbnailFetcher(
         }
 
         internal fun computeProviderRequestDim(targetDim: Int): Int =
-            maxOf((targetDim * 1.5f).toInt(), 512).coerceAtMost(768)
+            maxOf(targetDim, 256).coerceAtMost(576)
 
         /**
          * Detects when Android's MediaProvider returned a severely under-resolved sliver for an

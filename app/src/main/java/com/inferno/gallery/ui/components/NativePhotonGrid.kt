@@ -227,11 +227,6 @@ fun NativePhotonGrid(
     }
 
     val currentOnGridCountChange by rememberUpdatedState(onGridCountChange)
-    val surfaceContainerHighestArgb = colorScheme.surfaceContainerHighest.toArgb()
-    val outlineVariantArgb = colorScheme.outlineVariant.copy(alpha = 0.35f).toArgb()
-    val currentSurfaceContainerHighest by rememberUpdatedState(surfaceContainerHighestArgb)
-    val currentOutlineVariant by rememberUpdatedState(outlineVariantArgb)
-    val currentShowDatePill by rememberUpdatedState(showFastScrollerDateBubble)
     val currentSelectedUris by rememberUpdatedState(selectedUris)
     val currentOnMediaClick by rememberUpdatedState(onMediaClick)
     val currentOnToggleSelection by rememberUpdatedState(onToggleSelection)
@@ -307,6 +302,7 @@ fun NativePhotonGrid(
         onDispose {
             ThumbnailScrollThrottle.isFastScrolling = false
             currentOnFastScrollStateChanged?.invoke(false)
+            com.inferno.gallery.ui.utils.RefreshRateBoost.clear(targetRecyclerView)
         }
     }
 
@@ -399,94 +395,11 @@ fun NativePhotonGrid(
                     addItemDecoration(GridSpacingItemDecoration(spacingPx) { gridLayoutManager.spanCount })
 
                     // Scroll state and position tracking
-                    var lastEmittedDate = ""
-                    var lastEmittedVisible = false
-                    var lastPillFirstPos = -1
                     var lastEmittedScrolledAway: Boolean? = null
-                    var hideDatePillRunnable: Runnable? = null
                     fun emitScrolledAway(scrolled: Boolean) {
                         if (lastEmittedScrolledAway != scrolled) {
                             lastEmittedScrolledAway = scrolled
                             currentOnScrolledAwayFromTop?.invoke(scrolled)
-                        }
-                    }
-                    val todayLabel = ctx.getString(com.inferno.gallery.R.string.today)
-                    val yesterdayLabel = ctx.getString(com.inferno.gallery.R.string.yesterday)
-                    fun updateDatePill(rv: RecyclerView, visible: Boolean) {
-                        val callback = currentOnScrollDateStateChanged
-                        val pillView = scroller.findViewWithTag<TextView>("native_date_pill")
-                        if (!visible || !currentShowDatePill) {
-                            if (lastEmittedVisible) {
-                                lastEmittedVisible = false
-                                lastPillFirstPos = -1
-                                callback?.invoke(false, lastEmittedDate)
-                                if (callback == null && pillView != null) {
-                                    pillView.animate().cancel()
-                                    pillView.animate()
-                                        .alpha(0f)
-                                        .setDuration(140L)
-                                        .withEndAction {
-                                            if (!lastEmittedVisible) pillView.visibility = View.GONE
-                                        }
-                                        .start()
-                                }
-                            }
-                            return
-                        }
-                        val lm = rv.layoutManager as? GridLayoutManager ?: return
-                        val adapterRef = rv.adapter as? NativePhotonAdapter ?: return
-                        val firstPos = lm.findFirstVisibleItemPosition()
-                        if (firstPos != RecyclerView.NO_POSITION && firstPos >= 0) {
-                            val firstItem = adapterRef.getItem(firstPos)
-                            val atTopArea = adapterRef.getItemViewType(firstPos) == VIEW_TYPE_COMPOSE_HEADER ||
-                                firstItem == null ||
-                                (firstPos <= 0 && !rv.canScrollVertically(-1))
-                            if (atTopArea) {
-                                if (lastEmittedVisible) {
-                                    lastEmittedVisible = false
-                                    lastPillFirstPos = -1
-                                    callback?.invoke(false, lastEmittedDate)
-                                    if (callback == null && pillView != null) {
-                                        pillView.animate().cancel()
-                                        pillView.animate()
-                                            .alpha(0f)
-                                            .setDuration(140L)
-                                            .withEndAction {
-                                                if (!lastEmittedVisible) pillView.visibility = View.GONE
-                                            }
-                                            .start()
-                                    }
-                                }
-                                return
-                            }
-                            if (lastEmittedVisible && firstPos == lastPillFirstPos) return
-                            lastPillFirstPos = firstPos
-                            val date = when (firstItem) {
-                                is NativeTimelineItem.Header -> firstItem.title
-                                is NativeTimelineItem.Media -> com.inferno.gallery.ui.GalleryViewModel.formatGroupHeader(firstItem.dateAdded)
-                                else -> ""
-                            }
-                            if (date.isNotEmpty() && (!lastEmittedVisible || date != lastEmittedDate)) {
-                                val wasVisible = lastEmittedVisible
-                                lastEmittedVisible = true
-                                lastEmittedDate = date
-                                callback?.invoke(true, date)
-                                if (callback == null && pillView != null) {
-                                    val displayDate = when (date) {
-                                        "Today" -> todayLabel
-                                        "Yesterday" -> yesterdayLabel
-                                        else -> date
-                                    }
-                                    if (pillView.text != displayDate) {
-                                        pillView.text = displayDate
-                                    }
-                                    if (!wasVisible || pillView.visibility != View.VISIBLE) {
-                                        pillView.animate().cancel()
-                                        pillView.visibility = View.VISIBLE
-                                        pillView.animate().alpha(1f).setDuration(140L).start()
-                                    }
-                                }
-                            }
                         }
                     }
 
@@ -494,10 +407,12 @@ fun NativePhotonGrid(
                     addOnScrollListener(object : RecyclerView.OnScrollListener() {
                         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                             super.onScrollStateChanged(recyclerView, newState)
+                            com.inferno.gallery.ui.utils.RefreshRateBoost.setScrolling(
+                                recyclerView,
+                                newState != RecyclerView.SCROLL_STATE_IDLE
+                            )
                             if (newState == RecyclerView.SCROLL_STATE_DRAGGING || newState == RecyclerView.SCROLL_STATE_SETTLING) {
                                 userInitiatedScroll = true
-                                hideDatePillRunnable?.let { recyclerView.removeCallbacks(it) }
-                                updateDatePill(recyclerView, true)
                             } else if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                                 if (userInitiatedScroll) {
                                     val lm = recyclerView.layoutManager as? GridLayoutManager
@@ -508,10 +423,6 @@ fun NativePhotonGrid(
                                         (firstView == null || firstView.top >= recyclerView.paddingTop - 4)
                                     userInitiatedScroll = false
                                 }
-                                hideDatePillRunnable?.let { recyclerView.removeCallbacks(it) }
-                                val r = Runnable { updateDatePill(recyclerView, false) }
-                                hideDatePillRunnable = r
-                                recyclerView.postDelayed(r, 900L)
                             }
                             if (hasRestoredScroll && (newState == RecyclerView.SCROLL_STATE_IDLE || newState == RecyclerView.SCROLL_STATE_DRAGGING)) {
                                 val lm = recyclerView.layoutManager as? GridLayoutManager
@@ -542,9 +453,6 @@ fun NativePhotonGrid(
                             }
                             val isScrolled = lm.findFirstVisibleItemPosition() > 0 || recyclerView.computeVerticalScrollOffset() > 32
                             emitScrolledAway(isScrolled)
-                            if (recyclerView.scrollState != RecyclerView.SCROLL_STATE_IDLE) {
-                                updateDatePill(recyclerView, true)
-                            }
                         }
                     })
 
@@ -599,52 +507,10 @@ fun NativePhotonGrid(
                 }
 
                 scroller.addView(rv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-                val pillDensity = ctx.resources.displayMetrics.density
-                val nativeDatePill = TextView(ctx).apply {
-                    tag = "native_date_pill"
-                    visibility = View.GONE
-                    alpha = 0f
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    val gsFlex = try {
-                        androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.google_sans_flex)
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (gsFlex != null) {
-                        typeface = gsFlex
-                        fontVariationSettings = "'wght' 520, 'opsz' 16, 'ROND' 0, 'GRAD' 0"
-                    } else {
-                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    }
-                    letterSpacing = 0.01f
-                    setTextColor(currentColorScheme.onSurface)
-                    val padH = (10 * pillDensity).toInt()
-                    val padV = (6 * pillDensity).toInt()
-                    setPadding(padH, padV, padH, padV)
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = 999f * pillDensity
-                        setColor(currentSurfaceContainerHighest)
-                        setStroke((0.5f * pillDensity).toInt().coerceAtLeast(1), currentOutlineVariant)
-                    }
-                }
-                val pillLp = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP or Gravity.START
-                ).apply {
-                    marginStart = (4 * pillDensity).toInt()
-                    topMargin = topPaddingPx + (12 * pillDensity).toInt()
-                }
-                scroller.addView(nativeDatePill, pillLp)
                 scroller.isFastScrollEnabled = showFastScroller
                 scroller.showDateBubble = showFastScrollerDateBubble
                 scroller.onFastScrollStateChanged = { active ->
-                    if (active && nativeDatePill.visibility == View.VISIBLE) {
-                        nativeDatePill.animate().cancel()
-                        nativeDatePill.alpha = 0f
-                        nativeDatePill.visibility = View.GONE
-                    }
+                    com.inferno.gallery.ui.utils.RefreshRateBoost.setScrolling(scroller, active)
                     currentOnFastScrollStateChanged?.invoke(active)
                 }
                 scroller.attachRecyclerView(rv)
@@ -665,35 +531,8 @@ fun NativePhotonGrid(
 
                 scroller.isFastScrollEnabled = showFastScroller
                 scroller.showDateBubble = showFastScrollerDateBubble
-                scroller.findViewWithTag<TextView>("native_date_pill")?.let { pill ->
-                    pill.setTextColor(currentColorScheme.onSurface)
-                    (pill.background as? GradientDrawable)?.apply {
-                        setColor(currentSurfaceContainerHighest)
-                        setStroke((0.5f * recyclerView.resources.displayMetrics.density).toInt().coerceAtLeast(1), currentOutlineVariant)
-                    }
-                    val expectedTop = topPaddingPx + (12 * recyclerView.resources.displayMetrics.density).toInt()
-                    (pill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                        if (lp.topMargin != expectedTop) {
-                            lp.topMargin = expectedTop
-                            pill.layoutParams = lp
-                        }
-                    }
-                    if (!showFastScrollerDateBubble && pill.visibility != View.GONE) {
-                        pill.animate().cancel()
-                        pill.alpha = 0f
-                        pill.visibility = View.GONE
-                    }
-                }
                 scroller.onFastScrollStateChanged = { active ->
-                    if (active) {
-                        scroller.findViewWithTag<TextView>("native_date_pill")?.let { pill ->
-                            if (pill.visibility == View.VISIBLE) {
-                                pill.animate().cancel()
-                                pill.alpha = 0f
-                                pill.visibility = View.GONE
-                            }
-                        }
-                    }
+                    com.inferno.gallery.ui.utils.RefreshRateBoost.setScrolling(scroller, active)
                     currentOnFastScrollStateChanged?.invoke(active)
                 }
                 scroller.timelineItems = items
@@ -1575,6 +1414,7 @@ private class MediaViewHolder(
     }
 
     private var boundStackCount: Int = 1
+    private var loadedCacheKey: String? = null
     private var appliedColors: GridColorScheme? = null
     private var appliedCornerRadiusDp: Float = Float.NaN
     private var appliedSpanCount: Int = -1
@@ -1851,7 +1691,7 @@ private class MediaViewHolder(
     fun bindThumbnail(item: NativeTimelineItem.Media, spanCount: Int) {
         val targetPx = thumbnailTargetPx(spanCount)
         val cacheKey = thumbnailMemoryKey(item.id, targetPx, item.dateModified)
-        val isSameItem = loadedUri == item.uri
+        val isSameItem = loadedUri == item.uri && loadedCacheKey == cacheKey
 
         if (isSameItem && loadedTargetPx >= targetPx && components.thumbnailView.drawable != null) {
             return
@@ -1864,6 +1704,7 @@ private class MediaViewHolder(
             currentDisposable?.dispose()
             currentDisposable = null
             loadedUri = item.uri
+            loadedCacheKey = cacheKey
             loadedTargetPx = targetPx
             val bitmap = (cached.image as? coil3.BitmapImage)?.bitmap
             if (bitmap != null) {
@@ -1878,6 +1719,7 @@ private class MediaViewHolder(
         // Keep the existing drawable visible while upgrading resolution on zoom-in to avoid flicker.
         currentDisposable?.dispose()
         loadedUri = item.uri
+        loadedCacheKey = cacheKey
         if (!isSameItem) {
             loadedTargetPx = 0
             components.thumbnailView.setImageDrawable(null)
@@ -1919,6 +1761,7 @@ private class MediaViewHolder(
         currentDisposable?.dispose()
         currentDisposable = null
         loadedUri = null
+        loadedCacheKey = null
         loadedTargetPx = 0
         components.thumbnailView.setImageDrawable(null)
     }

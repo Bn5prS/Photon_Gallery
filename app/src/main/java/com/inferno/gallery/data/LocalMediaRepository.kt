@@ -168,25 +168,20 @@ class LocalMediaRepository(
                 else -> return null
             }
 
-            if (uriKind == TrashedUriKind.FILE) {
-                val accessibleOnDisk = hasAllFilesAccess && path.isNotBlank() && fileExistsNonEmpty(path)
                 val fallbackKind = if (isVideo) TrashedUriKind.VIDEO else TrashedUriKind.IMAGE
-                val resolvedKind = when {
-                    accessibleOnDisk -> TrashedUriKind.FILE
-                    size > 0L && uriReadable(TrashedUriKind.FILE) -> TrashedUriKind.FILE
-                    size > 0L && uriReadable(fallbackKind) -> fallbackKind
-                    else -> return null
+                val diskPresent = hasAllFilesAccess && path.isNotBlank() && fileExistsNonEmpty(path)
+                val resolvedKind = if (diskPresent) {
+                    uriKind
+                } else if (size > 0L && uriReadable(uriKind)) {
+                    uriKind
+                } else if (uriKind != TrashedUriKind.FILE && size > 0L && uriReadable(TrashedUriKind.FILE)) {
+                    TrashedUriKind.FILE
+                } else if (uriKind == TrashedUriKind.FILE && size > 0L && uriReadable(fallbackKind)) {
+                    fallbackKind
+                } else {
+                    return null
                 }
                 return TrashedDecision(isVideo = isVideo, uriKind = resolvedKind)
-            } else {
-                if (hasAllFilesAccess && path.isNotBlank()) {
-                    if (!fileExistsNonEmpty(path)) return null
-                } else {
-                    if (size <= 0L) return null
-                    if (!uriReadable(uriKind)) return null
-                }
-                return TrashedDecision(isVideo = isVideo, uriKind = uriKind)
-            }
         }
     }
 
@@ -210,9 +205,11 @@ class LocalMediaRepository(
         if (isFileExistsNonEmpty(path)) return true
         val file = File(path)
         val fileName = file.name
-        if (fileName.startsWith(".trashed-")) return false
         val parent = file.parentFile ?: return false
-        val expectedNames = setOf(fileName, displayName).filter { it.isNotBlank() }
+        val expectedNames = listOf(fileName, displayName)
+            .map { MediaUriUtils.stripTrashedPrefix(it) ?: it }
+            .filter { it.isNotBlank() }
+            .toSet()
         if (expectedNames.isEmpty()) return false
         return try {
             parent.listFiles()?.any { sibling ->

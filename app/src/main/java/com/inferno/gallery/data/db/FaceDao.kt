@@ -325,6 +325,12 @@ interface FaceDao {
         return paths
     }
 
+    @Query("UPDATE faces SET mediaId = :newMediaId WHERE mediaId = :oldMediaId")
+    suspend fun reassignFacesMediaId(oldMediaId: Long, newMediaId: Long)
+
+    @Query("UPDATE OR REPLACE media_face_status SET mediaId = :newMediaId WHERE mediaId = :oldMediaId")
+    suspend fun reassignFaceStatusMediaId(oldMediaId: Long, newMediaId: Long)
+
     @Query("DELETE FROM faces WHERE mediaId IN (:mediaIds)")
     suspend fun deleteFacesByMediaIds(mediaIds: List<Long>)
 

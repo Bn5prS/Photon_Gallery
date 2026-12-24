@@ -30,6 +30,8 @@
     <string name="action_details">Details</string>
     <string name="action_save">Save</string>
     <string name="action_copy">Copy</string>
+    <string name="action_open">Open</string>
+    <string name="toast_link_copied">Link copied</string>
     <string name="action_copy_to_album">Copy to album</string>
     <string name="action_copy_to_clipboard">Copy to clipboard</string>
     <string name="toast_copied_to_clipboard">Copied to clipboard</string>
@@ -201,6 +203,8 @@
     <string name="setting_show_hidden_sub">Display dot-prefixed and hidden system media folders</string>
     <string name="setting_show_empty">Show Empty Albums</string>
     <string name="setting_show_empty_sub">Display album folders containing zero photos</string>
+    <string name="setting_merge_duplicate_albums">Merge albums with the same name</string>
+    <string name="setting_merge_duplicate_albums_sub">Combine folders that share a name across different locations</string>
     <string name="setting_haptics">Haptic Feedback</string>
     <string name="setting_haptics_sub">Vibrate subtly on gestures, button presses, and sliders</string>
     <string name="setting_video_autoplay">Video Autoplay</string>
@@ -483,7 +487,7 @@
     <string name="setting_no_folders_found">No folders found</string>
     <string name="setting_no_folders_found_sub">Media folders will appear here once scanned</string>
     <string name="tip_albums_customize">Press &amp; hold any album to change its cover photo or choose custom shapes like Cookie, Clover &amp; Pill.</string>
-    <string name="tip_motion_photo">Press &amp; hold anywhere on the photo to play live motion video.</string>
+    <string name="tip_motion_photo">Tap the Live badge to play or pause live motion video.</string>
     <string name="tip_markup_gesture">Tap placed text or arrows to move, scale, and rotate freely with two fingers.</string>
     <string name="action_create">Create</string>
     <string name="action_discard">Discard</string>
@@ -2247,4 +2251,17 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="ai_section_viewer_tools">Photo viewer tools</string>
     <string name="search_section_best_matches">Best matches</string>
     <string name="search_section_more_results">More results</string>
+    <string name="setting_app_icon">App icon</string>
+    <string name="setting_app_icon_sub">Choose your home screen logo style</string>
+    <string name="app_icon_default">Default</string>
+    <string name="app_icon_classic_frame">Classic</string>
+    <string name="app_icon_cookie12">Cookie</string>
+    <string name="app_icon_iris">Iris</string>
+    <string name="app_icon_rings">Rings</string>
+    <string name="palette_matcha_persimmon">Matcha Persimmon</string>
+    <string name="palette_obsidian_saffron">Obsidian Saffron</string>
+    <string name="palette_prussian_cyanotype">Prussian Cyanotype</string>
+    <string name="palette_fig_sage">Fig &amp; Sage</string>
+    <string name="palette_verona_terracotta">Verona Clay</string>
+    <string name="palette_glacier_seaglass">Sea-Glass Mist</string>
 </resources>

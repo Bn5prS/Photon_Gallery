@@ -145,8 +145,8 @@ fun ExpressiveScrollBar(
     val currentLabelProvider by rememberUpdatedState(labelProvider)
     val currentOnFastScrollStateChanged by rememberUpdatedState(onFastScrollStateChanged)
 
-    // Matches NativeFastScroller hit zone: 30dp expanded thumb + 22dp inward touch buffer
-    val touchStripWidth = 52.dp + paddingEnd
+    // Matches NativeFastScroller hit zone: 30dp expanded thumb + 14dp inward touch buffer
+    val touchStripWidth = 44.dp + paddingEnd
     var trackHeightPx by remember { mutableFloatStateOf(0f) }
 
     var isPressed by remember(listState, gridState) { mutableStateOf(false) }
@@ -210,7 +210,9 @@ fun ExpressiveScrollBar(
     )
 
     // Throttled scroll dispatcher (prevents main-thread choking & Coil queue flooding)
+    val hostView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(isDragging) {
+        com.inferno.gallery.ui.utils.RefreshRateBoost.setScrolling(hostView, isDragging)
         if (!isDragging) {
             com.inferno.gallery.data.ThumbnailScrollThrottle.isFastScrolling = false
             currentOnFastScrollStateChanged?.invoke(false)
@@ -263,7 +265,10 @@ fun ExpressiveScrollBar(
             }
             .pointerInput(listState, gridState, totalItemsCount) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                    )
 
                     val trackHeight = size.height.toFloat()
                     val currentHandleHeightPx = (50f + 4f * interactionProgress).dp.toPx()
@@ -275,7 +280,7 @@ fun ExpressiveScrollBar(
                         calculateScrollProgress(gridState, listState, totalItemsCount)
                     }
                     val handleY = currentProgress * currentScrollableHeight
-                    val touchBuffer = 20.dp.toPx()
+                    val touchBuffer = 16.dp.toPx()
 
                     val isTouchOnHandle = down.position.y >= (handleY - touchBuffer) &&
                         down.position.y <= (handleY + currentHandleHeightPx + touchBuffer)
@@ -285,7 +290,26 @@ fun ExpressiveScrollBar(
                         return@awaitEachGesture
                     }
 
-                    down.consume()
+                    // Watch Initial pass so LazyGrid cannot steal a vertical drag from the
+                    // scrollbar, while pure taps pass through untouched.
+                    val pointerId = down.id
+                    val touchSlop = viewConfiguration.touchSlop
+                    var dragStartChange: androidx.compose.ui.input.pointer.PointerInputChange? = null
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) return@awaitEachGesture
+                        val dy = kotlin.math.abs(change.position.y - down.position.y)
+                        val dx = kotlin.math.abs(change.position.x - down.position.x)
+                        if (dy > touchSlop && dy >= dx) {
+                            dragStartChange = change
+                            break
+                        } else if (dx > touchSlop) {
+                            return@awaitEachGesture
+                        }
+                    }
+                    val startChange = dragStartChange ?: return@awaitEachGesture
+                    startChange.consume()
                     val grabOffset = (down.position.y - handleY).coerceIn(0f, currentHandleHeightPx)
 
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -331,10 +355,9 @@ fun ExpressiveScrollBar(
                         }
                     }
 
-                    updateTouch(down.position.y)
+                    updateTouch(startChange.position.y)
 
                     try {
-                        val pointerId = down.id
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == pointerId } ?: break

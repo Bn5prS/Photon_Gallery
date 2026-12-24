@@ -188,7 +188,13 @@ fun AlbumPickerSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectAlbum(album.bucketName) }
+                                .clickable {
+                                    if (album.directoryPath.isNotEmpty()) {
+                                        onSelectPath(album.directoryPath)
+                                    } else {
+                                        onSelectAlbum(album.bucketName)
+                                    }
+                                }
                                 .padding(vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -206,12 +212,18 @@ fun AlbumPickerSheet(
                                     text = album.bucketName,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
                                 )
+                                val countLabel = if (album.itemCount == 1) {
+                                    stringResource(R.string.media_count_single, 1)
+                                } else {
+                                    stringResource(R.string.media_count_multiple, album.itemCount)
+                                }
+                                val subtitleText = if (!album.parentLabel.isNullOrBlank()) {
+                                    "${album.parentLabel} • $countLabel"
+                                } else {
+                                    countLabel
+                                }
                                 Text(
-                                    text = if (album.itemCount == 1) {
-                                        stringResource(R.string.media_count_single, 1)
-                                    } else {
-                                        stringResource(R.string.media_count_multiple, album.itemCount)
-                                    },
+                                    text = subtitleText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

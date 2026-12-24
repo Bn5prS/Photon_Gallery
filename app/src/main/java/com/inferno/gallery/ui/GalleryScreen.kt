@@ -246,23 +246,10 @@ fun GalleryScreen(
     val showDateBadge = !com.inferno.gallery.data.BucketNames.isFlatGridBucket(bucketName) && isDateSorted
     val showFastScroller = com.inferno.gallery.data.BucketNames.supportsFastScroller(bucketName)
 
-    var showNativeDateBadge by remember { mutableStateOf(false) }
-    var activeNativeDateBadge by remember { mutableStateOf("") }
-
-    var showMosaicDateBadge by remember { mutableStateOf(false) }
-    var activeMosaicDateBadge by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(showDateBadge) {
-        if (!showDateBadge) {
-            showNativeDateBadge = false
-            showMosaicDateBadge = false
-        }
-    }
     var isMosaicEmpty by remember { mutableStateOf(false) }
     var isMosaicNotLoading by remember { mutableStateOf(false) }
 
     val isSelectionMode by viewModel.isSelectionMode.collectAsState()
-    val isFastScrolling by viewModel.isFastScrolling.collectAsState()
     val selectedUrisRaw by viewModel.selectedUris.collectAsState()
     // Re-wrap so the grid receives a stable, content-comparable type. See StableUriSet.
     val selectedUris = remember(selectedUrisRaw) { StableUriSet(selectedUrisRaw) }
@@ -332,14 +319,6 @@ fun GalleryScreen(
     }
     val onSaveScrollPositionStable = remember(viewModel, bucketName) {
         { index: Int, offset: Int -> viewModel.saveGridScrollPosition(bucketName, index, offset) }
-    }
-    val onScrollDateStateChangedStable = remember {
-        { visible: Boolean, dateText: String ->
-            showNativeDateBadge = visible
-            if (dateText.isNotEmpty()) {
-                activeNativeDateBadge = dateText
-            }
-        }
     }
 
     val isGridEmpty = remember(timelineLayoutMode, isMosaicEmpty, nativeTimelineItems) {
@@ -421,12 +400,7 @@ fun GalleryScreen(
                 showFastScroller = showFastScroller,
                 showDateBadge = showDateBadge,
                 headerContent = memoriesHeaderContent,
-                onDateBadgeChanged = { visible, dateText ->
-                    showMosaicDateBadge = visible
-                    if (!dateText.isNullOrBlank()) {
-                        activeMosaicDateBadge = dateText
-                    }
-                },
+                onDateBadgeChanged = { _, _ -> },
                 onLoadStateChanged = { empty, notLoading ->
                     isMosaicEmpty = empty
                     isMosaicNotLoading = notLoading
@@ -565,43 +539,6 @@ fun GalleryScreen(
                             1.0f to Color.Transparent
                         )
                     )
-            )
-        }
-
-        // ── Dynamic Date Badge ──────────────────────────────────────────────
-        val topBarContentPadding = contentPadding.calculateTopPadding()
-        val density = LocalDensity.current
-        val maxUpwardShiftPx = remember(topBarContentPadding, statusBarTop, density) {
-            with(density) {
-                // Expanded top offset: topBarContentPadding + 12dp.
-                // Collapsed top offset: statusBarTop + 8dp.
-                val expandedTop = topBarContentPadding + 12.dp
-                val collapsedTop = statusBarTop + 8.dp
-                (expandedTop - collapsedTop).coerceAtLeast(0.dp).toPx()
-            }
-        }
-
-        if (showDateBadge && timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) {
-            DynamicDateBadge(
-                // Lambda, not a value: reading showDateBadge/activeDateBadge in the screen's
-                // composition subscribed the whole GalleryScreen to state that is written every
-                // ~60ms while scrolling, forcing a full-screen recompose mid-fling. The reads now
-                // happen inside DynamicDateBadge's own (small) restart scope.
-                visible = {
-                    !isFastScrolling &&
-                        (!isMainTab || topBarCollapseFractionProvider() >= 0.5f) &&
-                        showMosaicDateBadge
-                },
-                dateText = { activeMosaicDateBadge },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(
-                        top = topBarContentPadding + 12.dp,
-                        start = 4.dp
-                    )
-                    .graphicsLayer {
-                        translationY = -topBarCollapseFractionProvider() * maxUpwardShiftPx
-                    }
             )
         }
 

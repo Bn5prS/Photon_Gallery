@@ -163,6 +163,14 @@ object MediaQueryBuilder {
                 conditions.add("(cm.filePath LIKE '%/Stickers/%' OR cm.bucketName = 'Stickers' OR cm.name LIKE 'Sticker_%') AND cm.isVideo = 0")
                 conditions.add(NOT_HIDDEN)
             }
+            bucket?.startsWith("dir:") == true -> {
+                val normDir = ExcludedFolderMatcher.normalizePath(bucket.removePrefix("dir:"))
+                if (normDir.isNotEmpty()) {
+                    conditions.add("(cm.filePath LIKE ? AND cm.filePath NOT LIKE ?)")
+                    args.add("$normDir/%")
+                    args.add("$normDir/%/%")
+                }
+            }
             bucket != null -> {
                 conditions.add("cm.bucketName = ?")
                 args.add(bucket)
@@ -257,6 +265,14 @@ object MediaQueryBuilder {
                 val cases = numericIds.mapIndexed { index, id -> "WHEN $id THEN $index" }
                     .joinToString(" ")
                 return "ORDER BY CASE cm.id $cases ELSE ${numericIds.size} END, cm.id DESC"
+            }
+        }
+        if (bucket == BucketNames.TRASH) {
+            return when (order) {
+                "OldToNew", "DateModifiedOldToNew" ->
+                    "ORDER BY COALESCE(NULLIF(cm.trashedAt, 0), cm.dateModified) ASC, cm.id ASC"
+                "SmallToBig", "BigToSmall", "NameAsc", "NameDesc" -> buildOrderClause(order)
+                else -> "ORDER BY COALESCE(NULLIF(cm.trashedAt, 0), cm.dateModified) DESC, cm.id DESC"
             }
         }
         return buildOrderClause(order)

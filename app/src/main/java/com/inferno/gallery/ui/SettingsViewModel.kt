@@ -908,10 +908,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun toggleVisualSearchMaster(enable: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
-            val currentBackend = smartSearchBackend.value
             if (enable) {
+                repository.updateSmartSearchBackend(com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2)
                 repository.updateSmartSearchAutoIndex(true)
-                enqueueSmartSearchIndexIfReady(currentBackend)
+                enqueueSmartSearchIndexIfReady(com.inferno.gallery.data.SmartSearchBackend.MOBILECLIP2)
             } else {
                 com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication()).close()
                 com.inferno.gallery.data.ai.EmbeddingGemmaEngine.getInstance(getApplication()).closeSessions()
@@ -1087,6 +1087,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stopOcrIndexing() {
+        com.inferno.gallery.data.IndexingProgressManager.markOcrPaused()
         viewModelScope.launch {
             WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
         }
@@ -1234,6 +1235,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stopSmartSearchIndexing() {
+        com.inferno.gallery.data.IndexingProgressManager.markClipPaused()
         WorkManager.getInstance(getApplication()).cancelUniqueWork("SmartSearchIndexWorker")
         com.inferno.gallery.data.IndexingProgressManager.updateClipProgress(
             isIndexing = false,
@@ -1624,6 +1626,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setShowAlbumSize(show: Boolean) {
         viewModelScope.launch {
             repository.updateShowAlbumSize(show)
+        }
+    }
+
+    val mergeDuplicateAlbums: StateFlow<Boolean> = repository.mergeDuplicateAlbumsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun setMergeDuplicateAlbums(merge: Boolean) {
+        viewModelScope.launch {
+            repository.updateMergeDuplicateAlbums(merge)
         }
     }
 

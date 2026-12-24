@@ -29,6 +29,10 @@ class FaceDaoChunkingTest {
             reassignMediaBatchSizes.add(mediaIds.size)
         }
 
+        override suspend fun reassignFacesMediaId(oldMediaId: Long, newMediaId: Long) {}
+
+        override suspend fun reassignFaceStatusMediaId(oldMediaId: Long, newMediaId: Long) {}
+
         override suspend fun getFacesByPersonIds(personIds: List<Long>): List<FaceEntity> {
             getFacesByPersonBatchSizes.add(personIds.size)
             return personIds.map { pid ->

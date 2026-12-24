@@ -1,5 +1,8 @@
 package com.inferno.gallery.ui
 
+import androidx.compose.foundation.layout.offset
+import kotlin.math.roundToInt
+
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.material3.FilledTonalIconButton
@@ -400,17 +403,26 @@ fun DetailScreen(
 
     // Auto-navigate back safely when list is empty
     LaunchedEffect(galleryItems.isEmpty()) {
-        if (galleryItems.isEmpty()) {
-            safeOnBack()
+        if (galleryItems.isEmpty() && !hasNavigatedBack) {
+            hasNavigatedBack = true
+            onBack()
         }
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val baseCanvasColor = MaterialTheme.colorScheme.surface
 
-    // Ensure we don't crash if items is empty
+    // Ensure we don't crash or trap the user if items become empty (e.g. after deleting last search result)
     if (galleryItems.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize().background(baseCanvasColor))
+        BackHandler(enabled = !hasNavigatedBack) {
+            hasNavigatedBack = true
+            onBack()
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (hasNavigatedBack) Color.Transparent else baseCanvasColor)
+        )
         return
     }
 
@@ -721,6 +733,7 @@ fun DetailScreen(
 
     var isSubjectSegmenting by remember { mutableStateOf(false) }
     var activeCutoutResult by remember { mutableStateOf<com.inferno.gallery.data.ai.SubjectCutoutResult?>(null) }
+    var cutoutTapPoint by remember { mutableStateOf<Offset?>(null) }
     var cutoutOwnerMediaId by remember { mutableStateOf<String?>(null) }
     var cutoutSourceWidth by remember { mutableStateOf(0) }
     var cutoutSourceHeight by remember { mutableStateOf(0) }
@@ -1247,7 +1260,11 @@ fun DetailScreen(
     // Auto-navigate after delete: if list becomes empty, go back; clamp if at the end
     LaunchedEffect(galleryItems.size) {
         if (galleryItems.isEmpty()) {
-            safeOnBack()
+            if (!hasNavigatedBack) {
+                hasNavigatedBack = true
+                showUi = false
+                onBack()
+            }
         } else if (pagerState.currentPage >= galleryItems.size) {
             pagerState.scrollToPage(galleryItems.size - 1)
         }
@@ -1913,6 +1930,18 @@ fun DetailScreen(
 
             
             var imageAspectRatio by remember(item) { mutableStateOf(1f) }
+            var detectedBarcodeLinks by remember(item.id) {
+                mutableStateOf<List<com.inferno.gallery.data.ai.DetectedBarcodeLink>>(emptyList())
+            }
+            androidx.compose.runtime.LaunchedEffect(item.id, pagerState.currentPage) {
+                if (pagerState.currentPage == page && !item.isVideo) {
+                    detectedBarcodeLinks = com.inferno.gallery.data.ai.BarcodeLinkDetector.detectLinks(
+                        context = context,
+                        uri = item.uri,
+                        filePath = item.path
+                    )
+                }
+            }
             val scale = remember(item.id) { androidx.compose.runtime.mutableFloatStateOf(1f) }
             val offsetX = remember(item.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
             val offsetY = remember(item.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -2071,29 +2100,8 @@ fun DetailScreen(
                                 // calculatePan() return 1/5 of the actual finger delta, causing
                                 // pan to be 5x slower than the finger. With pointerInput first
                                 // (outer), events arrive in screen/layout space — 1:1 with finger.
-                                .pointerInput(page, motionPhotoInfo, extractedMotionVideo, isMotionLooping) {
+                                .pointerInput(page) {
                                     detectTapGestures(
-                                        onPress = {
-                                            val isMotion = page == pagerState.currentPage && motionPhotoInfo?.isMotionPhoto == true && (extractedMotionVideo != null || motionPhotoInfo?.pairedVideoUri != null)
-                                            if (isMotion) {
-                                                var isHeld = false
-                                                try {
-                                                    val released = kotlinx.coroutines.withTimeoutOrNull(260) {
-                                                        tryAwaitRelease()
-                                                    }
-                                                    if (released == null) {
-                                                        isHeld = true
-                                                        textOverlayHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                                        isMotionPlaying = true
-                                                        tryAwaitRelease()
-                                                    }
-                                                } finally {
-                                                    if (isHeld && !isMotionLooping) {
-                                                        isMotionPlaying = false
-                                                    }
-                                                }
-                                            }
-                                        },
                                         onTap = { tapOffset ->
                                             if (isFilmstripOverview) {
                                                 // Tap in overview: navigate to this page if not current, then exit overview
@@ -2189,6 +2197,8 @@ fun DetailScreen(
                                                 }
                                             }
                                             if (!handledByText && !isFilmstripOverview && viewerSubjectCutoutEnabled && !item.isVideo && item.localExists) {
+                                                isMotionPlaying = false
+                                                isMotionLooping = false
                                                 textOverlayHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                                 val edgeSam = com.inferno.gallery.data.ai.EdgeSamEngine.getInstance(context)
                                                 if (!edgeSam.isModelDownloaded()) {
@@ -2200,6 +2210,7 @@ fun DetailScreen(
                                                     val snapOffX = offsetX.floatValue
                                                     val snapOffY = offsetY.floatValue
                                                     cutoutJob?.cancel()
+                                                    cutoutTapPoint = pressOffset
                                                     isSubjectSegmenting = true
                                                     activeCutoutResult = null
                                                     cutoutOwnerMediaId = item.id
@@ -2637,6 +2648,7 @@ fun DetailScreen(
                                 offsetY = offsetY.floatValue,
                                 whiteStickerBorder = cutoutWhiteBorder,
                                 onToggleWhiteBorder = { cutoutWhiteBorder = !cutoutWhiteBorder },
+                                tapPoint = cutoutTapPoint,
                                 onCopy = {
                                     val cutout = activeCutoutResult?.cutoutBitmap ?: return@SubjectCutoutOverlay
                                     coroutineScope.launch {
@@ -2758,6 +2770,122 @@ fun DetailScreen(
                                     textSelectionRange = 0..selectableOcrWords.lastIndex
                                 }
                             )
+                        }
+
+                        if (page == pagerState.currentPage &&
+                            detectedBarcodeLinks.isNotEmpty() &&
+                            !textSelectionModeActive &&
+                            activeCutoutResult == null &&
+                            !isFilmstripOverview &&
+                            !hasNavigatedBack
+                        ) {
+                            val densityLocal = LocalDensity.current
+                            val composableW = constraints.maxWidth.toFloat()
+                            val composableH = constraints.maxHeight.toFloat()
+                            val safeAspect = if (imageAspectRatio.isFinite() && imageAspectRatio > 0f) imageAspectRatio else 1f
+                            val fitW = minOf(composableW, composableH * safeAspect)
+                            val fitH = fitW / safeAspect
+                            val imgLeft = (composableW - fitW) * 0.5f
+                            val imgTop = (composableH - fitH) * 0.5f
+                            val marginPx = with(densityLocal) { 12.dp.toPx() }
+                            val pillHeightPx = with(densityLocal) { 42.dp.toPx() }
+                            val estimatedPillWidthPx = with(densityLocal) { 270.dp.toPx() }
+                            val topSafePx = with(densityLocal) { 72.dp.toPx() }
+                            val bottomSafePx = composableH - with(densityLocal) { if (showUi) 128.dp.toPx() else 36.dp.toPx() }
+
+                            detectedBarcodeLinks.forEach { link ->
+                                val rawX = imgLeft + link.normCenterX * fitW
+                                val rawBottomY = imgTop + link.normBottomY * fitH
+                                val rawTopY = imgTop + link.normTopY * fitH
+                                val screenX = (rawX - composableW * 0.5f) * scale.floatValue + composableW * 0.5f + offsetX.floatValue
+                                val screenBottomY = (rawBottomY - composableH * 0.5f) * scale.floatValue + composableH * 0.5f + offsetY.floatValue
+                                val screenTopY = (rawTopY - composableH * 0.5f) * scale.floatValue + composableH * 0.5f + offsetY.floatValue
+
+                                val belowY = screenBottomY + marginPx
+                                val targetY = if (belowY + pillHeightPx <= bottomSafePx) {
+                                    belowY
+                                } else {
+                                    (screenTopY - pillHeightPx - marginPx).coerceIn(topSafePx, (bottomSafePx - pillHeightPx).coerceAtLeast(topSafePx))
+                                }
+                                val targetX = (screenX - estimatedPillWidthPx * 0.5f)
+                                    .coerceIn(marginPx, (composableW - estimatedPillWidthPx - marginPx).coerceAtLeast(marginPx))
+
+                                Surface(
+                                    shape = ShapeFull,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                                    tonalElevation = 4.dp,
+                                    shadowElevation = 6.dp,
+                                    modifier = Modifier
+                                        .offset {
+                                            androidx.compose.ui.unit.IntOffset(
+                                                x = targetX.roundToInt(),
+                                                y = targetY.roundToInt()
+                                            )
+                                        }
+                                        .padding(horizontal = 4.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_open_in_new),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = link.displayUrl,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 136.dp)
+                                        )
+                                        Surface(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link.rawUrl))
+                                                    )
+                                                }
+                                            },
+                                            shape = ShapeFull,
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.action_open),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            onClick = {
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                                clipboard?.setPrimaryClip(
+                                                    android.content.ClipData.newPlainText("Link", link.rawUrl)
+                                                )
+                                                Toast.makeText(
+                                                    context,
+                                                    resources.getString(R.string.toast_link_copied),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                            shape = ShapeFull,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            contentColor = MaterialTheme.colorScheme.onSurface
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.action_copy),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                     }
@@ -3003,15 +3131,42 @@ fun DetailScreen(
 
         val onWallpaperAction = {
             if (currentItem != null) {
-                val intent = Intent(Intent.ACTION_ATTACH_DATA).apply {
-                    setDataAndType(resolvedCurrentUri ?: currentItem.uri, "image/*")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    putExtra("mimeType", "image/*")
+                val rawUri = resolvedCurrentUri ?: currentItem.uri
+                val wallpaperUri = if (rawUri.scheme == android.content.ContentResolver.SCHEME_FILE && rawUri.path != null) {
+                    runCatching {
+                        androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            java.io.File(rawUri.path!!)
+                        )
+                    }.getOrElse { currentItem.uri }
+                } else {
+                    rawUri
                 }
-                try {
-                    context.startActivity(Intent.createChooser(intent, resources.getString(R.string.chooser_set_as)))
-                } catch (e: Exception) {
-                    Toast.makeText(context, resources.getString(R.string.toast_no_app_wallpaper), Toast.LENGTH_SHORT).show()
+                val wm = android.app.WallpaperManager.getInstance(context)
+                val cropIntent = runCatching {
+                    wm.getCropAndSetWallpaperIntent(wallpaperUri).apply {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }.getOrNull()
+                val launched = if (cropIntent != null) {
+                    runCatching {
+                        context.startActivity(cropIntent)
+                        true
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
+                if (!launched) {
+                    val fallbackIntent = Intent(android.app.WallpaperManager.ACTION_CROP_AND_SET_WALLPAPER).apply {
+                        setDataAndType(wallpaperUri, "image/*")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try {
+                        context.startActivity(fallbackIntent)
+                    } catch (_: Exception) {
+                        Toast.makeText(context, resources.getString(R.string.toast_no_app_wallpaper), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }

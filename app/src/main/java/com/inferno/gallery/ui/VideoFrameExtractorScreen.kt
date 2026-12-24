@@ -577,6 +577,7 @@ fun VideoFrameExtractorScreen(
                 },
                 update = { view ->
                     if (view.player != exoPlayer) view.player = exoPlayer
+                    if (view.keepScreenOn != isPlaying) view.keepScreenOn = isPlaying
                 },
                 onRelease = { view ->
                     view.player = null

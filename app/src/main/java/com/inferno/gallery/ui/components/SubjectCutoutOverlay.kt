@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import com.inferno.gallery.R
 import com.inferno.gallery.data.ai.SubjectCutoutResult
 import com.inferno.gallery.ui.theme.ShapeFull
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -93,7 +94,8 @@ fun SubjectCutoutOverlay(
     onMakeSticker: () -> Unit,
     onShare: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tapPoint: Offset? = null
 ) {
     val active = isSegmenting || result != null
     AnimatedVisibility(
@@ -102,8 +104,9 @@ fun SubjectCutoutOverlay(
         exit = fadeOut(tween(150)),
         modifier = modifier
     ) {
+        val targetBackdrop = if (result != null) 0.54f else 0.08f
         val backdropAlpha by animateFloatAsState(
-            targetValue = if (result != null) 0.54f else 0.08f,
+            targetValue = targetBackdrop,
             animationSpec = tween(200),
             label = "cutout_backdrop"
         )
@@ -153,26 +156,47 @@ fun SubjectCutoutOverlay(
                     label = "cutoutLiftScale"
                 )
 
-                // Option B2: Velvet Pastel Rim (1450ms) + Soft 1-shot Inner Bloom
-                val innerBloomProgress = remember(result) { Animatable(0f) }
+                // Two-way bottom-to-top traveling edge sparks (1650ms) -> fade off (420ms) + subtle edge hairline
                 val edgeDrawProgress = remember(result) { Animatable(0f) }
+                val edgeFadeAlpha = remember(result) { Animatable(1f) }
+                val innerBloomProgress = remember(result) { Animatable(0f) }
                 LaunchedEffect(result) {
                     edgeDrawProgress.snapTo(0f)
+                    edgeFadeAlpha.snapTo(1f)
                     innerBloomProgress.snapTo(0f)
-                    edgeDrawProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(
-                            durationMillis = 1450,
-                            easing = CubicBezierEasing(0.45f, 0.05f, 0.55f, 0.95f)
-                        )
-                    )
-                    innerBloomProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(
-                            durationMillis = 650,
-                            easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
-                        )
-                    )
+                    kotlinx.coroutines.coroutineScope {
+                        val drawJob = launch {
+                            edgeDrawProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(
+                                    durationMillis = 1650,
+                                    easing = CubicBezierEasing(0.45f, 0.05f, 0.55f, 0.95f)
+                                )
+                            )
+                        }
+                        launch {
+                            kotlinx.coroutines.delay(1500L)
+                            edgeFadeAlpha.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(
+                                    durationMillis = 420,
+                                    easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+                                )
+                            )
+                        }
+                        launch {
+                            kotlinx.coroutines.delay(1500L)
+                            innerBloomProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(
+                                    durationMillis = 520,
+                                    easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+                                )
+                            )
+                        }
+                        drawJob.join()
+                    }
+                    Unit
                 }
 
                 val imageBitmap = remember(result.cutoutBitmap) {
@@ -215,7 +239,7 @@ fun SubjectCutoutOverlay(
                     }
                 }
 
-                // Velvet Pastel Rim (soft outer aura + rounded inner stroke) tracing point-to-point
+                // Subtle edge separation hairline + two-way bottom-to-top traveling sparks that fade off
                 if (result.normalizedContour.size >= 6) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val centerX = leftPx + widthPx * 0.5f
@@ -234,174 +258,218 @@ fun SubjectCutoutOverlay(
                                 y = centerY + (pt.top - centerY) * liftScale
                             )
                         }
-                        val path = Path()
-                        if (screenPts.size >= 3) {
-                            val n = screenPts.size
-                            val startMid = Offset(
-                                (screenPts[n - 1].x + screenPts[0].x) * 0.5f,
-                                (screenPts[n - 1].y + screenPts[0].y) * 0.5f
-                            )
-                            path.moveTo(startMid.x, startMid.y)
-                            for (i in 0 until n) {
-                                val curr = screenPts[i]
-                                val next = screenPts[(i + 1) % n]
-                                val midX = (curr.x + next.x) * 0.5f
-                                val midY = (curr.y + next.y) * 0.5f
-                                path.quadraticTo(curr.x, curr.y, midX, midY)
-                            }
-                            path.close()
-                        }
 
+                        val fadeAlpha = edgeFadeAlpha.value.coerceIn(0f, 1f)
                         val progress = edgeDrawProgress.value.coerceIn(0f, 1f)
-                        val drawTarget = if (progress >= 0.999f) {
-                            path
-                        } else if (progress > 0f) {
-                            val measure = PathMeasure()
-                            measure.setPath(path, forceClosed = true)
-                            val totalLen = measure.length
-                            if (totalLen > 1f) {
-                                Path().also { measure.getSegment(0f, totalLen * progress, it, startWithMoveTo = true) }
-                            } else null
-                        } else null
+                        if (fadeAlpha > 0.005f && progress > 0f && screenPts.size >= 3) {
+                            val n = screenPts.size
+                            val bottomIdx = screenPts.indices.maxByOrNull { screenPts[it].y } ?: 0
+                            val topIdx = screenPts.indices.minByOrNull { screenPts[it].y } ?: (n / 2)
 
-                        if (drawTarget != null) {
-                            // Soft outer diffused halo
-                            drawPath(
-                                path = drawTarget,
-                                color = Color(0x55C4B5FD),
-                                style = Stroke(
-                                    width = 6.dp.toPx(),
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round
-                                )
-                            )
-                            // Velvet pastel core
-                            drawPath(
-                                path = drawTarget,
-                                color = Color(0xE0C4B5FD),
-                                style = Stroke(
-                                    width = 2.8.dp.toPx(),
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round
-                                )
-                            )
+                            fun buildHalfPath(step: Int): Path {
+                                val pts = ArrayList<Offset>(n)
+                                var idx = bottomIdx
+                                var guard = 0
+                                pts.add(screenPts[idx])
+                                while (idx != topIdx && guard < n) {
+                                    idx = (idx + step + n) % n
+                                    pts.add(screenPts[idx])
+                                    guard++
+                                }
+                                val p = Path()
+                                if (pts.size >= 2) {
+                                    p.moveTo(pts[0].x, pts[0].y)
+                                    for (i in 1 until pts.size - 1) {
+                                        val midX = (pts[i].x + pts[i + 1].x) * 0.5f
+                                        val midY = (pts[i].y + pts[i + 1].y) * 0.5f
+                                        p.quadraticTo(pts[i].x, pts[i].y, midX, midY)
+                                    }
+                                    p.lineTo(pts.last().x, pts.last().y)
+                                }
+                                return p
+                            }
+
+                            val measure = PathMeasure()
+                            for (halfPath in arrayOf(buildHalfPath(1), buildHalfPath(-1))) {
+                                measure.setPath(halfPath, forceClosed = false)
+                                val totalLen = measure.length
+                                if (totalLen > 1f) {
+                                    val segLen = (totalLen * 0.22f).coerceAtLeast(22.dp.toPx())
+                                    val head = (totalLen * progress).coerceIn(0f, totalLen)
+                                    val tail = (head - segLen).coerceAtLeast(0f)
+                                    if (head > tail) {
+                                        val sparkPath = Path()
+                                        if (measure.getSegment(tail, head, sparkPath, startWithMoveTo = true)) {
+                                            drawPath(
+                                                path = sparkPath,
+                                                color = Color(0xFFC4B5FD).copy(alpha = 0.34f * fadeAlpha),
+                                                style = Stroke(
+                                                    width = 6.dp.toPx(),
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            )
+                                            drawPath(
+                                                path = sparkPath,
+                                                color = Color(0xFFC4B5FD).copy(alpha = 0.88f * fadeAlpha),
+                                                style = Stroke(
+                                                    width = 2.8.dp.toPx(),
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                // Option B Bottom Thumb Dock: Segmented Cutout | Sticker switch + Copy / Sticker / Share
+                // Separate Vertical Pills (Copy / Save / Share) next to the cutout
+                val densityLocal = androidx.compose.ui.platform.LocalDensity.current
+                val contourXs = result.normalizedContour.map {
+                    val pt = proj.imageToScreen(
+                        SelectableTextBox(
+                            left = it.first * sourceWidth,
+                            top = it.second * sourceHeight,
+                            right = it.first * sourceWidth,
+                            bottom = it.second * sourceHeight
+                        )
+                    )
+                    pt.left
+                }
+                val contourYs = result.normalizedContour.map {
+                    val pt = proj.imageToScreen(
+                        SelectableTextBox(
+                            left = it.first * sourceWidth,
+                            top = it.second * sourceHeight,
+                            right = it.first * sourceWidth,
+                            bottom = it.second * sourceHeight
+                        )
+                    )
+                    pt.top
+                }
+                val cutoutLeft = contourXs.minOrNull() ?: leftPx
+                val cutoutRight = contourXs.maxOrNull() ?: (leftPx + widthPx)
+                val cutoutTop = contourYs.minOrNull() ?: topPx
+                val cutoutBottom = contourYs.maxOrNull() ?: (topPx + heightPx)
+
+                val gapPx = with(densityLocal) { 10.dp.toPx() }
+                val marginPx = with(densityLocal) { 16.dp.toPx() }
+                val pillColW = with(densityLocal) { 96.dp.toPx() }
+                val pillColH = with(densityLocal) { 128.dp.toPx() }
+                val topSafePx = with(densityLocal) { 72.dp.toPx() }
+                val bottomSafePx = stageH - with(densityLocal) { 72.dp.toPx() }
+
+                val targetX = when {
+                    cutoutRight + gapPx + pillColW <= stageW - marginPx -> cutoutRight + gapPx
+                    cutoutLeft - gapPx - pillColW >= marginPx -> cutoutLeft - gapPx - pillColW
+                    else -> (stageW - pillColW - marginPx).coerceAtLeast(marginPx)
+                }
+                val targetY = (((cutoutTop + cutoutBottom) * 0.5f) - pillColH * 0.5f)
+                    .coerceIn(topSafePx, (bottomSafePx - pillColH).coerceAtLeast(topSafePx))
+
+                val pillActions = listOf(
+                    Triple(R.drawable.ic_ms_content_copy, R.string.viewer_cutout_copy, onCopy),
+                    Triple(R.drawable.ic_ms_download, R.string.viewer_cutout_save, onMakeSticker),
+                    Triple(R.drawable.ic_ms_share, R.string.viewer_cutout_share, onShare)
+                )
+
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.Start,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .offset {
+                            androidx.compose.ui.unit.IntOffset(
+                                x = targetX.toInt(),
+                                y = targetY.toInt()
+                            )
+                        }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {}
                         )
                 ) {
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-                        shadowElevation = 6.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    pillActions.forEach { (iconRes, labelRes, action) ->
+                        Surface(
+                            onClick = action,
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            tonalElevation = 4.dp,
+                            shadowElevation = 6.dp
                         ) {
-                            Surface(
-                                shape = ShapeFull,
-                                color = if (!whiteStickerBorder) MaterialTheme.colorScheme.inverseSurface else Color.Transparent,
-                                modifier = Modifier.clickable { if (whiteStickerBorder) onToggleWhiteBorder() }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             ) {
-                                Text(
-                                    text = stringResource(R.string.viewer_cutout_mode_cutout),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (!whiteStickerBorder) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(iconRes),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
                                 )
-                            }
-                            Surface(
-                                shape = ShapeFull,
-                                color = if (whiteStickerBorder) MaterialTheme.colorScheme.inverseSurface else Color.Transparent,
-                                modifier = Modifier.clickable { if (!whiteStickerBorder) onToggleWhiteBorder() }
-                            ) {
                                 Text(
-                                    text = stringResource(R.string.viewer_cutout_sticker),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (whiteStickerBorder) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
-                        shadowElevation = 10.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = onCopy,
-                                shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(vertical = 10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                ),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.viewer_cutout_copy),
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                            Button(
-                                onClick = onMakeSticker,
-                                shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(vertical = 10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                ),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.viewer_cutout_save),
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                            Button(
-                                onClick = onShare,
-                                shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(vertical = 10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                ),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.viewer_cutout_share),
-                                    style = MaterialTheme.typography.labelLarge
+                                    text = stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                                 )
                             }
                         }
                     }
                 }
+            } else if (isSegmenting) {
+                CutoutWaitRipple(
+                    center = tapPoint ?: Offset(stageW / 2f, stageH / 2f),
+                    modifier = Modifier.fillMaxSize()
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun CutoutWaitRipple(
+    center: Offset,
+    modifier: Modifier = Modifier
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val infiniteTransition = rememberInfiniteTransition(label = "cutout_wait_anim")
+    val p1 by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1150, easing = CubicBezierEasing(0.18f, 0.85f, 0.35f, 1f)),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ripple1"
+    )
+    val p2 = (p1 + 0.38f) % 1f
+    Canvas(modifier = modifier) {
+        val minR = 14.dp.toPx()
+        val maxR = 138.dp.toPx()
+        for (p in floatArrayOf(p1, p2)) {
+            val r = minR + (maxR - minR) * p
+            val alpha = (1f - p).coerceIn(0f, 1f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        primaryColor.copy(alpha = 0.28f * alpha),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = r
+                ),
+                radius = r,
+                center = center
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.85f * alpha),
+                radius = r,
+                center = center,
+                style = Stroke(width = 2.dp.toPx())
+            )
         }
     }
 }

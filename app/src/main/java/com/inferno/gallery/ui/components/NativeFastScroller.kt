@@ -123,7 +123,11 @@ class NativeFastScroller @JvmOverloads constructor(
     var onFastScrollStateChanged: ((isFastScrolling: Boolean) -> Unit)? = null
     var onFastScrollSettled: ((firstVisiblePosition: Int, offset: Int) -> Unit)? = null
 
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var isDragging = false
+    private var didMoveBeyondSlop = false
+    private var downX = 0f
+    private var downY = 0f
     private var isThumbTargetVisible = false
     private var grabOffsetY = 0f
     private var lastScrolledIndex = -1
@@ -757,11 +761,11 @@ class NativeFastScroller @JvmOverloads constructor(
         val thumbW = if (thumbView.width > 0) thumbView.width.toFloat() else dpToPx(30f)
         val thumbH = if (thumbView.height > 0) thumbView.height.toFloat() else dpToPx(54f)
 
-        // Ergonomic touch target centered strictly around the visible thumb handle pill:
-        // 22dp horizontal slop inwards (total ~52dp from right edge) and 20dp vertical padding
-        val thumbLeft = rightEdge - thumbW - dpToPx(22f)
-        val thumbTop = thumbView.translationY - dpToPx(20f)
-        val thumbBottom = thumbView.translationY + thumbH + dpToPx(20f)
+        // Ergonomic touch target centered around the visible thumb handle pill:
+        // 14dp horizontal slop inwards (~44dp from right edge) and 16dp vertical padding
+        val thumbLeft = rightEdge - thumbW - dpToPx(14f)
+        val thumbTop = thumbView.translationY - dpToPx(16f)
+        val thumbBottom = thumbView.translationY + thumbH + dpToPx(16f)
 
         return x >= thumbLeft && y in thumbTop..thumbBottom
     }
@@ -781,6 +785,9 @@ class NativeFastScroller @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 if (isTouchNearThumb(ev.x, ev.y)) {
                     isDragging = true
+                    didMoveBeyondSlop = false
+                    downX = ev.x
+                    downY = ev.y
                     calculateGrabOffset(ev.y)
                     parent?.requestDisallowInterceptTouchEvent(true)
                     showHandle()
@@ -801,6 +808,9 @@ class NativeFastScroller @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 if (!isDragging && isTouchNearThumb(ev.x, ev.y)) {
                     isDragging = true
+                    didMoveBeyondSlop = false
+                    downX = ev.x
+                    downY = ev.y
                     calculateGrabOffset(ev.y)
                     parent?.requestDisallowInterceptTouchEvent(true)
                     showHandle()
@@ -811,11 +821,30 @@ class NativeFastScroller @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (isDragging) {
+                    if (!didMoveBeyondSlop &&
+                        (kotlin.math.abs(ev.y - downY) > touchSlop || kotlin.math.abs(ev.x - downX) > touchSlop)
+                    ) {
+                        didMoveBeyondSlop = true
+                    }
                     updateScrubbing(ev.y)
                     return true
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
+                if (isDragging) {
+                    val wasPureTap = !didMoveBeyondSlop
+                    stopScrubbing()
+                    if (wasPureTap) {
+                        val rv = attachedRecyclerView
+                        if (rv != null) {
+                            val child = rv.findChildViewUnder(ev.x - rv.left, ev.y - rv.top)
+                            child?.performClick()
+                        }
+                    }
+                    return true
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
                 if (isDragging) {
                     stopScrubbing()
                     return true

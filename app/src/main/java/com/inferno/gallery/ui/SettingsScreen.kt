@@ -1,5 +1,7 @@
 package com.inferno.gallery.ui
 
+import androidx.compose.ui.graphics.asImageBitmap
+
 import com.inferno.gallery.data.model.ExifStripAction
 import android.content.Intent
 import android.net.Uri
@@ -28,6 +30,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -203,6 +206,7 @@ fun SettingsScreen(
     val showAlbumSize by viewModel.showAlbumSize.collectAsState()
     val showHiddenAlbums by viewModel.showHiddenAlbums.collectAsState()
     val showEmptyAlbums by viewModel.showEmptyAlbums.collectAsState()
+    val mergeDuplicateAlbums by viewModel.mergeDuplicateAlbums.collectAsState()
     val showMemories by viewModel.showMemories.collectAsState()
     val memoriesDismissed by viewModel.memoriesDismissed.collectAsState()
     val memoriesCarouselStyle by viewModel.memoriesCarouselStyle.collectAsState()
@@ -1452,6 +1456,104 @@ fun SettingsScreen(
                                 )
                             )
 
+                            // ── App Icon Selector (#129) ──
+                            var activeAppIcon by remember {
+                                mutableStateOf(com.inferno.gallery.ui.utils.AppIconHelper.getCurrentAppIcon(context))
+                            }
+                            SettingsGroupCard(
+                                title = stringResource(R.string.setting_app_icon),
+                                items = listOf(
+                                    {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.setting_app_icon_sub),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                com.inferno.gallery.ui.utils.AppIconOption.entries.forEach { option ->
+                                                    val isSelected = activeAppIcon == option
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                        modifier = Modifier
+                                                            .width(76.dp)
+                                                            .clip(RoundedCornerShape(16.dp))
+                                                            .background(
+                                                                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                                                else MaterialTheme.colorScheme.surfaceContainer
+                                                            )
+                                                            .border(
+                                                                width = if (isSelected) 2.dp else 1.dp,
+                                                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                                                shape = RoundedCornerShape(16.dp)
+                                                            )
+                                                            .clickable {
+                                                                if (!isSelected) {
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    activeAppIcon = option
+                                                                    com.inferno.gallery.ui.utils.AppIconHelper.setAppIcon(context, option)
+                                                                }
+                                                            }
+                                                            .padding(10.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(56.dp)
+                                                                .clip(RoundedCornerShape(16.dp))
+                                                        ) {
+                                                            val bgImage = remember(option.bgRes) {
+                                                                androidx.core.content.ContextCompat.getDrawable(context, option.bgRes)
+                                                                    ?.let { drawable ->
+                                                                        val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 128
+                                                                        val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 128
+                                                                        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                                                                        val canvas = android.graphics.Canvas(bmp)
+                                                                        drawable.setBounds(0, 0, canvas.width, canvas.height)
+                                                                        drawable.draw(canvas)
+                                                                        bmp.asImageBitmap()
+                                                                    }
+                                                            }
+                                                            if (bgImage != null) {
+                                                                androidx.compose.foundation.Image(
+                                                                    bitmap = bgImage,
+                                                                    contentDescription = null,
+                                                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                                    modifier = Modifier.fillMaxSize()
+                                                                )
+                                                            }
+                                                            androidx.compose.foundation.Image(
+                                                                painter = androidx.compose.ui.res.painterResource(option.fgRes),
+                                                                contentDescription = stringResource(option.labelRes),
+                                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .graphicsLayer {
+                                                                        // Adaptive icon safe zone: foreground 108dp scaled to ~1.35x fills preview cleanly
+                                                                        scaleX = 1.32f
+                                                                        scaleY = 1.32f
+                                                                    }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                            )
+
                             // ── Card 2: Typography ──
                             SettingsGroupCard(
                                 title = stringResource(R.string.setting_typography_title),
@@ -2091,6 +2193,15 @@ fun SettingsScreen(
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
                                             checked = showEmptyAlbums,
                                             onCheckedChange = { viewModel.setShowEmptyAlbums(it) }
+                                        )
+                                    },
+                                    {
+                                        SwitchSettingItem(
+                                            title = stringResource(R.string.setting_merge_duplicate_albums),
+                                            subtitle = stringResource(R.string.setting_merge_duplicate_albums_sub),
+                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
+                                            checked = mergeDuplicateAlbums,
+                                            onCheckedChange = { viewModel.setMergeDuplicateAlbums(it) }
                                         )
                                     }
                                 )
@@ -2735,19 +2846,13 @@ fun SettingsScreen(
                                 modelDownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
                             val smartDownloadProgress = modelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
                             val isClipIndexing = clipProgressState.isIndexing
-                            val gemma2BackendSelected = smartSearchBackend == com.inferno.gallery.data.SmartSearchBackend.EMBEDDING_GEMMA2
-                            val clipActive = smartSearchAutoIndex && !gemma2BackendSelected
-                            val gemma2Active = smartSearchAutoIndex && gemma2BackendSelected
-                            val isClipEngineIndexing = isClipIndexing && !gemma2BackendSelected
-                            val isGemma2Indexing = isClipIndexing && gemma2BackendSelected
+                            val isClipEngineIndexing = isClipIndexing
                             val hasLiveClipTotals = clipProgressState.total > 0
                             val unindexedClip = unindexedSmartSearchCount
                             val indexedClip = maxOf(0, totalSmartSearchImagesCount - unindexedClip)
                             val displayClipTotal = if (isClipEngineIndexing && hasLiveClipTotals) clipProgressState.total else totalSmartSearchImagesCount
                             val displayClipIndexed = if (isClipEngineIndexing && hasLiveClipTotals) clipProgressState.progress else indexedClip
-                            val gemma2Total = if (isGemma2Indexing && hasLiveClipTotals) clipProgressState.total else totalSmartSearchImagesCount
-                            val gemma2Indexed = if (isGemma2Indexing && hasLiveClipTotals) clipProgressState.progress else gemma2IndexedCount.coerceAtMost(gemma2Total)
-                            val gemma2Pending = (gemma2Total - gemma2Indexed).coerceAtLeast(0)
+                            val displayClipPending = (displayClipTotal - displayClipIndexed).coerceAtLeast(0)
 
                             val anyModelDownloaded = ocrModelDownloaded || faceModelDownloaded || smartSearchModelDownloaded
                             val activeEnginePairs = buildList {
@@ -2813,7 +2918,7 @@ fun SettingsScreen(
                                                     text = scopeSummarySubtitle,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
@@ -2837,7 +2942,10 @@ fun SettingsScreen(
                                             Text(
                                                 text = stringResource(R.string.ai_scope_coverage_label),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = 12.dp)
                                             )
                                             Text(
                                                 text = if (!anyModelDownloaded) {
@@ -2888,9 +2996,9 @@ fun SettingsScreen(
                                                         label = {
                                                             Text(
                                                                 text = label,
-                                                                maxLines = 1,
-                                                                softWrap = false,
-                                                                overflow = TextOverflow.Ellipsis
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                textAlign = TextAlign.Center,
+                                                                maxLines = 2
                                                             )
                                                         }
                                                     )
@@ -2924,47 +3032,37 @@ fun SettingsScreen(
                                     .padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
                             )
 
-                            val isGemma2Downloading = gemma2DownloadWorkInfo?.state == WorkInfo.State.RUNNING ||
-                                gemma2DownloadWorkInfo?.state == WorkInfo.State.ENQUEUED
-                            val gemma2DownloadProgress = gemma2DownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
-
-                            // ── Visual Search (Unified MobileCLIP2 / EmbeddingGemma-2) ──
-                            VisualSearchDualEngineCard(
-                                masterEnabled = smartSearchAutoIndex,
-                                gemma2Selected = gemma2BackendSelected,
-                                onToggleMaster = { viewModel.toggleVisualSearchMaster(!smartSearchAutoIndex) },
-                                onSelectBackend = { backend -> viewModel.selectVisualSearchBackend(backend) },
-                                clipDownloaded = smartSearchModelDownloaded,
-                                clipDownloading = isSmartDownloading,
-                                clipDownloadProgress = smartDownloadProgress,
-                                clipIndexedCount = displayClipIndexed,
-                                clipTotalCount = displayClipTotal,
-                                clipPendingCount = (displayClipTotal - displayClipIndexed).coerceAtLeast(0),
-                                gemma2Downloaded = gemma2ModelDownloaded,
-                                gemma2Downloading = isGemma2Downloading,
-                                gemma2DownloadProgress = gemma2DownloadProgress,
-                                gemma2IndexedCount = gemma2Indexed,
-                                gemma2TotalCount = gemma2Total,
-                                gemma2PendingCount = gemma2Pending,
-                                isIndexing = isClipIndexing,
+                            // ── Visual Search (MobileCLIP2-S2) ──
+                            AiEngineSettingsCard(
+                                title = stringResource(R.string.ai_engine_visual_title),
+                                subtitle = stringResource(R.string.ai_engine_visual_sub),
+                                icon = ImageVector.vectorResource(R.drawable.ic_ms_search_sparkle),
+                                modelSizeText = "386 MB",
+                                enabled = smartSearchAutoIndex,
+                                downloaded = smartSearchModelDownloaded,
+                                downloading = isSmartDownloading,
+                                downloadProgress = smartDownloadProgress,
+                                isActive = isClipEngineIndexing,
+                                isQueued = false,
+                                indexedCount = displayClipIndexed,
+                                totalCount = displayClipTotal,
+                                pendingCount = displayClipPending,
                                 currentItemName = clipProgressState.currentImageName,
-                                onStartClipDownload = { viewModel.startModelDownload() },
-                                onCancelClipDownload = { viewModel.cancelModelDownload() },
-                                onStartGemma2Download = { viewModel.startGemma2ModelDownload() },
-                                onCancelGemma2Download = { viewModel.cancelGemma2ModelDownload() },
-                                onStartScan = {
-                                    if (gemma2BackendSelected) viewModel.startGemma2Indexing()
-                                    else viewModel.startMobileClip2Indexing()
-                                },
+                                onToggleEnabled = { viewModel.toggleVisualSearchMaster(!smartSearchAutoIndex) },
+                                onStartDownload = { viewModel.startModelDownload() },
+                                onCancelDownload = { viewModel.cancelModelDownload() },
+                                onStartScan = { viewModel.startMobileClip2Indexing() },
                                 onPauseScan = { viewModel.stopSmartSearchIndexing() },
-                                onOpenManageModels = { showManageVisualModelsSheet = true },
-                                onOpenSpecs = {
-                                    activeAiEngineSheet = if (gemma2BackendSelected) {
-                                        AiEngineSheetType.GEMMA2
-                                    } else {
-                                        AiEngineSheetType.VISUAL
-                                    }
-                                }
+                                onOpenOverflow = { activeAiEngineSheet = AiEngineSheetType.VISUAL },
+                                specs = listOf(
+                                    stringResource(R.string.ai_spec_architecture) to "MobileCLIP2-S2 (FastViT-MCi2)",
+                                    stringResource(R.string.ai_spec_size) to "386 MB",
+                                    stringResource(R.string.ai_spec_license) to "MIT (Apple)"
+                                ),
+                                links = listOf(
+                                    ModelLinkItem("MobileCLIP2 ONNX (HF)", "https://huggingface.co/RuteNL/MobileCLIP2-S2-OpenCLIP-ONNX"),
+                                    ModelLinkItem("Model Card (Apple)", "https://huggingface.co/apple/MobileCLIP2-S2")
+                                )
                             )
 
                             // ── People & faces (YuNet + MobileFaceNet w600k) ──
@@ -3907,9 +4005,7 @@ private fun AiEngineSettingsCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(
@@ -4027,9 +4123,7 @@ private fun AiEngineSettingsCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -4159,7 +4253,7 @@ private fun AiEngineSettingsCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
-                            maxLines = 1,
+                            maxLines = if (isActive && !currentItemName.isNullOrBlank()) 1 else 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -4641,9 +4735,7 @@ private fun VisualSearchDualEngineCard(
                             Text(
                                 text = headerSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -4692,7 +4784,7 @@ private fun VisualSearchDualEngineCard(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
@@ -4702,8 +4794,7 @@ private fun VisualSearchDualEngineCard(
                                             ),
                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                                             else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2
                                         )
                                         Text(
                                             text = meta,
@@ -4713,8 +4804,7 @@ private fun VisualSearchDualEngineCard(
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2
                                         )
                                     }
                                 }
@@ -5026,6 +5116,7 @@ private fun VisualSearchManageModelsSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VisualModelManageRow(
     name: String,
@@ -5058,10 +5149,14 @@ private fun VisualModelManageRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = name,
@@ -5082,6 +5177,8 @@ private fun VisualModelManageRow(
                                     }
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
                                 color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)

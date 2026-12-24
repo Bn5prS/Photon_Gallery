@@ -80,6 +80,7 @@ class MemoriesManagerTest {
         override fun observeMediaByIds(ids: List<Long>): Flow<List<CoreMediaEntity>> = emptyFlow()
         override suspend fun getMediaByIdsList(ids: List<Long>): List<CoreMediaEntity> = emptyList()
         override fun observeBuckets(): Flow<List<com.inferno.gallery.data.db.BucketMetadata>> = emptyFlow()
+        override fun observeActiveMediaForAlbums(): Flow<List<com.inferno.gallery.data.db.MediaPathEntry>> = emptyFlow()
         override suspend fun getAllMedia(): List<CoreMediaEntity> = emptyList()
         override suspend fun getAllMediaCount(): Int = 0
         override suspend fun getMediaById(id: Long): CoreMediaEntity? = null
@@ -96,9 +97,9 @@ class MemoriesManagerTest {
         override suspend fun deleteByUris(uris: List<String>) {}
         override suspend fun getMediaByUrisList(uris: List<String>): List<CoreMediaEntity> = emptyList()
         override suspend fun updateBucketByUri(uriString: String, bucket: String) {}
-        override suspend fun updateBucketByUris(uris: List<String>, bucket: String) {}
-        override suspend fun updateBucketById(id: Long, bucket: String) {}
-        override suspend fun updateBucketByIds(ids: List<Long>, bucket: String) {}
+        override suspend fun updateBucketByUris(uris: List<String>, bucket: String, trashedAt: Long) {}
+        override suspend fun updateBucketById(id: Long, bucket: String, trashedAt: Long) {}
+        override suspend fun updateBucketByIds(ids: List<Long>, bucket: String, trashedAt: Long) {}
         override suspend fun updatePathAndBucket(id: Long, newPath: String, newBucket: String, newName: String) {}
         override suspend fun updateOcrIndexStatus(id: Long, isIndexed: Boolean) {}
         override suspend fun markOcrIndexed(ids: List<Long>) {}

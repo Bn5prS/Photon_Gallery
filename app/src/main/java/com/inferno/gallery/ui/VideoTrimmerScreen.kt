@@ -753,6 +753,7 @@ fun VideoTrimmerScreen(
                         },
                         update = { view ->
                             if (view.player != exoPlayer) view.player = exoPlayer
+                            if (view.keepScreenOn != isPlaying) view.keepScreenOn = isPlaying
                         },
                         modifier = Modifier
                             .fillMaxSize()

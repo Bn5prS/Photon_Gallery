@@ -587,6 +587,19 @@ fun VideoPlayerItemWithResolvedUri(
         exoPlayer.volume = if (isMuted) 0f else 1f
     }
 
+    val keepScreenAwake = isPlaying && isCurrentPage
+    androidx.compose.runtime.DisposableEffect(keepScreenAwake, context) {
+        val window = (context as? android.app.Activity)?.window
+        if (keepScreenAwake) {
+            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val currentOnTap by rememberUpdatedState(onTap)
     val currentVideoDuration by rememberUpdatedState(videoDuration)
@@ -1051,6 +1064,9 @@ fun VideoPlayerItemWithResolvedUri(
                         }
                         if (playerView.resizeMode != playerResizeMode) {
                             playerView.resizeMode = playerResizeMode
+                        }
+                        if (playerView.keepScreenOn != (isPlaying && isCurrentPage)) {
+                            playerView.keepScreenOn = isPlaying && isCurrentPage
                         }
                     },
                     onRelease = { playerView ->

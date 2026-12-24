@@ -177,6 +177,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val ALBUM_CUSTOM_COVERS = stringPreferencesKey("album_custom_covers")
         val ALBUM_CUSTOM_SHAPES = stringPreferencesKey("album_custom_shapes")
         val SHOW_ALBUM_SIZE = booleanPreferencesKey("show_album_size")
+        val MERGE_DUPLICATE_ALBUMS = booleanPreferencesKey("merge_duplicate_albums")
         val OCR_INDEXING_ENABLED = booleanPreferencesKey("ocr_indexing_enabled")
         val STORY_MUSIC_MUTED = booleanPreferencesKey("story_music_muted")
         val SHOW_MEMORIES = booleanPreferencesKey("show_memories")
@@ -1673,6 +1674,17 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateShowAlbumSize(show: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[SHOW_ALBUM_SIZE] = show
+        }
+    }
+
+    val mergeDuplicateAlbumsFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[MERGE_DUPLICATE_ALBUMS] ?: false
+        }
+
+    suspend fun updateMergeDuplicateAlbums(merge: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[MERGE_DUPLICATE_ALBUMS] = merge
         }
     }
 
