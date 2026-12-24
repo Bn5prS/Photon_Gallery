@@ -10,6 +10,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
+data class RemoteReleaseNote(
+    val versionName: String,
+    val date: String,
+    val changes: List<String>,
+    val isBeta: Boolean = false
+)
+
 data class UpdateInfo(
     val isAvailable: Boolean,
     val currentVersion: String,
@@ -165,6 +172,77 @@ object UpdateChecker {
 
         // 3. Fall back to the first available APK
         return apkList.firstOrNull()
+    }
+
+    @Volatile
+    private var cachedReleaseHistory: List<RemoteReleaseNote>? = null
+
+    suspend fun fetchReleaseHistory(perPage: Int = 15): List<RemoteReleaseNote>? = withContext(Dispatchers.IO) {
+        cachedReleaseHistory?.let { return@withContext it }
+        try {
+            val url = "https://api.github.com/repos/Bn5prS/Photon_Gallery/releases?per_page=$perPage"
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github.v3+json")
+                .header("User-Agent", "PhotonGallery-App")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body?.string() ?: return@withContext null
+                val array = JSONArray(body.trimStart())
+                val parsed = buildList {
+                    for (i in 0 until array.length()) {
+                        val obj = array.optJSONObject(i) ?: continue
+                        if (obj.optBoolean("draft", false)) continue
+                        val version = cleanVersionString(obj.optString("tag_name", ""))
+                        if (version.isBlank()) continue
+                        val date = formatPublishedDate(obj.optString("published_at", ""))
+                        val changes = parseChangelogBullets(obj.optString("body", ""))
+                        val isBeta = obj.optBoolean("prerelease", false)
+                        if (changes.isNotEmpty()) {
+                            add(RemoteReleaseNote(versionName = version, date = date, changes = changes, isBeta = isBeta))
+                        }
+                    }
+                }
+                if (parsed.isNotEmpty()) {
+                    cachedReleaseHistory = parsed
+                }
+                parsed.ifEmpty { null }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to fetch release history: ${e.message}")
+            null
+        }
+    }
+
+    private fun formatPublishedDate(iso: String): String {
+        val datePart = iso.substringBefore("T").trim()
+        val parts = datePart.split("-")
+        if (parts.size != 3) return datePart
+        val year = parts[0]
+        val month = when (parts[1].toIntOrNull()) {
+            1 -> "Jan"; 2 -> "Feb"; 3 -> "Mar"; 4 -> "Apr"
+            5 -> "May"; 6 -> "Jun"; 7 -> "Jul"; 8 -> "Aug"
+            9 -> "Sep"; 10 -> "Oct"; 11 -> "Nov"; 12 -> "Dec"
+            else -> return datePart
+        }
+        val day = parts[2].toIntOrNull() ?: return datePart
+        return "$month $day, $year"
+    }
+
+    private fun parseChangelogBullets(markdown: String): List<String> {
+        return markdown.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("- ") || it.startsWith("* ") }
+            .map { line ->
+                line.removePrefix("- ")
+                    .removePrefix("* ")
+                    .replace("**", "")
+                    .trim()
+            }
+            .filter { it.isNotBlank() }
+            .toList()
     }
 
     private fun cleanVersionString(version: String): String {

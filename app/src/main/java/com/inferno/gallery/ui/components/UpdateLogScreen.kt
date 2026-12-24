@@ -59,6 +59,49 @@ data class UpdateLogEntry(
 
 val UpdateLogEntries = listOf(
     UpdateLogEntry(
+        versionName = "4.4.5",
+        buildCode = 23,
+        date = "Dec 24, 2026",
+        changes = listOf(
+            "Subject Cutout: Press and hold any photo to lift the main subject with Copy, Save, and Share pills",
+            "Automatic QR & Barcode Link Detection: Floating pill near detected codes with Open and Copy actions",
+            "App Icon Switcher: Choose between 5 home screen icon styles in Settings → Look & Feel",
+            "Separate Same-Name Albums & Merge Toggle: Folders sharing a name show separately with parent labels and a merge toggle",
+            "Keep Screen Awake During Video Playback: Prevented screen timeout while watching, trimming, or extracting frames",
+            "Trash Ordered by Deletion Time, accurate Move/Copy destinations, preserved People links on move, and search deletion fixes"
+        )
+    ),
+    UpdateLogEntry(
+        versionName = "4.4.4",
+        buildCode = 22,
+        date = "Dec 12, 2026",
+        changes = listOf(
+            "Select an entire day (#98): One-tap day toggle in selection mode",
+            "Expandable navigation dock with Active Label mode and live preview (#95)",
+            "Full 0–16 dp thumbnail corner radius range (#94) and tablet layout polish (#93)",
+            "Fixed HyperOS & Motion Photo v2 playback (#96) and excluded sub-folder sync (#92)"
+        )
+    ),
+    UpdateLogEntry(
+        versionName = "4.4.3",
+        buildCode = 21,
+        date = "Dec 10, 2026",
+        changes = listOf(
+            "Folder & sub-folder exclusions (#92), Video Editor (#90), and adaptive tablet layouts (#87)",
+            "Timeline year chips when scrubbing the fast-scroll thumb",
+            "Fixed Private Space previews/restore (#84, #89) and viewer memory stability (#91)"
+        )
+    ),
+    UpdateLogEntry(
+        versionName = "4.4.2",
+        buildCode = 20,
+        date = "Dec 7, 2026",
+        changes = listOf(
+            "Sharper 2–4 column grid thumbnails (#78) and timeline sort responsiveness fix",
+            "Chunked Private Space encryption (#77) and Trash visibility fix (#81)"
+        )
+    ),
+    UpdateLogEntry(
         versionName = "4.4.1",
         buildCode = 19,
         date = "Dec 5, 2026",
@@ -327,10 +370,43 @@ fun UpdateLogContent(
         }
 
         // ── Release Timeline ───────────────────────────────────────────────────
-        // Show only releases up to the installed build; anything newer appears
-        // as a single pending-update card fed by the GitHub update checker.
-        val installedEntries = remember {
-            UpdateLogEntries.filter { it.buildCode <= BuildConfig.VERSION_CODE }
+        // Show releases up to the installed build; fetch live GitHub releases
+        // automatically so new versions appear without manual list edits, with
+        // UpdateLogEntries as the instant offline fallback.
+        var remoteNotes by remember {
+            mutableStateOf<List<com.inferno.gallery.data.network.RemoteReleaseNote>?>(null)
+        }
+        LaunchedEffect(Unit) {
+            val fetched = com.inferno.gallery.data.network.UpdateChecker.fetchReleaseHistory()
+            if (!fetched.isNullOrEmpty()) {
+                remoteNotes = fetched
+            }
+        }
+
+        val installedEntries = remember(remoteNotes) {
+            val fallbackByVersion = UpdateLogEntries.associateBy { it.versionName }
+            val merged = if (!remoteNotes.isNullOrEmpty()) {
+                val remoteMapped = remoteNotes!!.map { remote ->
+                    val fallback = fallbackByVersion[remote.versionName]
+                    UpdateLogEntry(
+                        versionName = remote.versionName,
+                        buildCode = fallback?.buildCode ?: 0,
+                        date = remote.date.ifBlank { fallback?.date.orEmpty() },
+                        changes = remote.changes,
+                        isBeta = remote.isBeta
+                    )
+                }
+                val remoteVersions = remoteMapped.mapTo(HashSet()) { it.versionName }
+                remoteMapped + UpdateLogEntries.filter { it.versionName !in remoteVersions }
+            } else {
+                UpdateLogEntries
+            }
+            merged.filter { entry ->
+                !com.inferno.gallery.data.network.UpdateChecker.isNewerVersion(
+                    BuildConfig.VERSION_NAME,
+                    entry.versionName
+                )
+            }
         }
 
         pendingUpdate?.let { info ->
@@ -338,9 +414,11 @@ fun UpdateLogContent(
         }
 
         installedEntries.forEachIndexed { index, entry ->
+            val isCurrent = entry.versionName == BuildConfig.VERSION_NAME ||
+                (entry.buildCode > 0 && entry.buildCode == BuildConfig.VERSION_CODE)
             UpdateLogTimelineItem(
                 entry = entry,
-                isCurrent = entry.buildCode == BuildConfig.VERSION_CODE,
+                isCurrent = isCurrent,
                 index = index + (if (pendingUpdate != null) 1 else 0)
             )
         }
