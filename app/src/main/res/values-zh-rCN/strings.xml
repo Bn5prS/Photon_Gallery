@@ -1939,12 +1939,7 @@
     <string name="err_album_exists">该相册文件夹已存在</string>
     <string name="err_create_dir_perms">无法创建文件夹，请确认已授予存储权限。</string>
     <string name="err_unknown">未知错误</string>
-    <string name="worker_face_preparing">正在准备人脸扫描…</string>
-    <string name="worker_face_channel_name">人脸识别索引</string>
-    <string name="worker_face_channel_desc">显示扫描和整理图库人脸的进度</string>
     <string name="worker_face_notif_title">人脸识别</string>
-    <string name="worker_face_scanning_counts">正在扫描人脸：%1$d / %2$d…</string>
-    <string name="worker_face_scanning_item">正在扫描：%1$s（%2$d / %3$d）</string>
     <string name="worker_face_dl_preparing">正在准备下载人脸识别模型…</string>
     <string name="worker_face_dl_channel_name">人脸模型下载</string>
     <string name="worker_face_dl_channel_desc">显示下载人脸识别模型的进度</string>
@@ -1953,9 +1948,6 @@
     <string name="worker_model_dl_channel_name">智能搜索模型配置</string>
     <string name="worker_model_dl_channel_desc">显示下载 AI 模型文件的进度</string>
     <string name="worker_model_dl_notif_title">正在下载 AI 视觉模型</string>
-    <string name="worker_ocr_preparing">正在准备…</string>
-    <string name="worker_ocr_channel_name">文字索引</string>
-    <string name="worker_ocr_channel_desc">显示为图片文字搜索建立索引的进度</string>
     <string name="worker_ocr_dl_preparing">正在准备下载 OCR 模型…</string>
     <string name="worker_ocr_dl_channel_name">OCR 模型下载</string>
     <string name="worker_ocr_dl_channel_desc">显示下载 PaddleOCR PP-OCRv5 模型的进度</string>
@@ -1963,12 +1955,7 @@
     <string name="worker_ocr_notif_title">图片文字（OCR）索引</string>
     <string name="worker_ocr_initializing">正在初始化…</string>
     <string name="worker_ocr_starting">正在启动…</string>
-    <string name="worker_ocr_images_progress">已处理 %1$d / %2$d 张图片</string>
-    <string name="worker_smart_preparing">正在准备图像索引…</string>
     <string name="worker_smart_channel_name">智能搜索索引</string>
-    <string name="worker_smart_channel_desc">显示扫描图像语义内容的进度</string>
-    <string name="worker_smart_loading_model">正在加载 AI 模型…</string>
-    <string name="worker_smart_images_scanned">已扫描 %1$d / %2$d 张图片</string>
     <string name="crash_unknown_error">未知错误</string>
     <string name="crash_unexpected_message">发生意外错误</string>
     <string name="crash_title">应用出现异常</string>
@@ -2034,4 +2021,7 @@
     <string name="collections_people_empty_sub">浏览人物</string>
     <string name="collections_places_count_one">1 个地点</string>
     <string name="collections_places_count_many">%1$d 个地点</string>
+    <string name="indexing_channel_name">索引进度</string>
+    <string name="indexing_channel_desc">显示照片索引的进度</string>
+    <string name="indexing_progress">正在索引媒体：%1$d / %2$d</string>
 </resources>

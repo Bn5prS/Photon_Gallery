@@ -1541,6 +1541,8 @@ private fun SetupAiPage(
     val faceTotalBytes = faceModelDownloadWorkInfo?.progress?.getLong("totalBytes", 13_600_000L) ?: 13_600_000L
     val faceSpeedBytesPerSec = faceModelDownloadWorkInfo?.progress?.getLong("speedBytesPerSec", 0L) ?: 0L
     val faceAutoIndex = settingsViewModel?.faceAutoIndex?.collectAsState()?.value ?: true
+    val requestNotificationPermission =
+        com.inferno.gallery.ui.components.rememberNotificationPermissionRequest()
 
     Column(
         modifier = Modifier
@@ -1613,7 +1615,10 @@ private fun SetupAiPage(
                             downloadButtonText = stringResource(R.string.onboarding_ocr_download_btn),
                             accentColor = MaterialTheme.colorScheme.primary,
                             onAccentColor = MaterialTheme.colorScheme.onPrimary,
-                            onStartDownload = { settingsViewModel?.startOcrModelDownload() },
+                            onStartDownload = {
+                                requestNotificationPermission()
+                                settingsViewModel?.startOcrModelDownload()
+                            },
                             onCancelDownload = { settingsViewModel?.cancelOcrModelDownload() }
                         )
                     }
@@ -1670,7 +1675,10 @@ private fun SetupAiPage(
                             downloadButtonText = stringResource(R.string.onboarding_face_download_btn),
                             accentColor = MaterialTheme.colorScheme.primary,
                             onAccentColor = MaterialTheme.colorScheme.onPrimary,
-                            onStartDownload = { settingsViewModel?.startFaceModelDownload() },
+                            onStartDownload = {
+                                requestNotificationPermission()
+                                settingsViewModel?.startFaceModelDownload()
+                            },
                             onCancelDownload = { settingsViewModel?.cancelFaceModelDownload() }
                         )
                     }
@@ -1714,7 +1722,10 @@ private fun SetupAiPage(
                             downloadButtonText = stringResource(R.string.onboarding_semantic_download_btn),
                             accentColor = MaterialTheme.colorScheme.primary,
                             onAccentColor = MaterialTheme.colorScheme.onPrimary,
-                            onStartDownload = { settingsViewModel?.startModelDownload() },
+                            onStartDownload = {
+                                requestNotificationPermission()
+                                settingsViewModel?.startModelDownload()
+                            },
                             onCancelDownload = { settingsViewModel?.cancelModelDownload() }
                         )
                     }

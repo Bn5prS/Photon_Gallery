@@ -1,14 +1,10 @@
 package com.inferno.gallery.workers
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
-import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -19,6 +15,8 @@ import com.inferno.gallery.data.ai.OcrEngine
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.data.decoder.RawImageHelper
+import com.inferno.gallery.workers.utils.IndexingNotification
+import com.inferno.gallery.workers.utils.ScanQueue
 import android.graphics.BitmapFactory
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +34,6 @@ class OcrIndexWorker(
 
     companion object {
         private const val TAG = "OcrIndexWorker"
-        private const val NOTIFICATION_ID = 44
-        private const val CHANNEL_ID = "ocr_indexing_channel"
         private const val WRITE_BATCH_SIZE = 5
         private const val LOAD_CHANNEL_CAPACITY = 2
         private const val EMBED_CHANNEL_CAPACITY = 2
@@ -52,37 +48,9 @@ class OcrIndexWorker(
         ): Boolean = !alreadyRan && ftsCount == 0 && totalIndexed > 0 && eligibleTotal > 0
     }
 
-    override suspend fun getForegroundInfo(): ForegroundInfo =
-        createForegroundInfo(applicationContext.getString(R.string.worker_ocr_preparing))
+    private val notification = IndexingNotification(this, R.string.worker_ocr_notif_title)
 
-    private fun createForegroundInfo(progress: String): ForegroundInfo {
-        val context = applicationContext
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.worker_ocr_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply { description = context.getString(R.string.worker_ocr_channel_desc) }
-        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .createNotificationChannel(channel)
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle(context.getString(R.string.worker_ocr_notif_title))
-            .setContentText(progress)
-            .setSmallIcon(android.R.drawable.ic_menu_gallery)
-            .setOngoing(true)
-            .setSilent(true)
-            .build()
-
-        return ForegroundInfo(
-            NOTIFICATION_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        )
-    }
-
-    private suspend fun safeSetForeground(progress: String) {
-        // Disabled: do not show image processing progress in notifications per user request
-    }
+    override suspend fun getForegroundInfo(): ForegroundInfo = notification.foregroundInfo(0, 0)
 
     private data class LoadedImage(
         val entity: CoreMediaEntity,
@@ -184,10 +152,7 @@ class OcrIndexWorker(
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
         } catch (_: Throwable) {}
-        (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         try {
-            safeSetForeground(applicationContext.getString(R.string.worker_ocr_starting))
-
             val ocrEngine = OcrEngine.getInstance(applicationContext)
             if (!OcrEngine.isSupported()) {
                 Log.w(TAG, "Device architecture does not support ONNX Runtime OCR inference.")
@@ -281,6 +246,12 @@ class OcrIndexWorker(
                     "total" to totalImageCount,
                     "recent_uris" to emptyArray<String>()
                 ))
+                notification.update(0, unindexedCount)
+            }
+
+            val queue = ScanQueue(unindexed, CoreMediaEntity::id) {
+                val (cfg, excl) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
+                com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrMedia(db, cfg, excl)
             }
 
             val loadChannel  = Channel<LoadedImage>(LOAD_CHANNEL_CAPACITY)
@@ -312,16 +283,7 @@ class OcrIndexWorker(
                     try {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     } catch (_: Throwable) {}
-                    val queue = com.inferno.gallery.workers.utils.ScanQueue(
-                        first = unindexed,
-                        id = { it.id },
-                        reload = {
-                            val (cfg, excl) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)
-                            com.inferno.gallery.data.ai.AiIndexingSupport.getEligibleUnindexedOcrMedia(db, cfg, excl)
-                        }
-                    )
-                    while (true) {
-                        if (isStopped || thermalYielded.get()) break
+                    while (!isStopped && !thermalYielded.get()) {
                         val entity = queue.next() ?: break
                         if (RawImageHelper.isDng(entity.mimeType, entity.name, entity.filePath)) {
                             // Text is unreadable in a small preview, so RAW files are skipped, not retried.
@@ -478,7 +440,7 @@ class OcrIndexWorker(
                             com.inferno.gallery.data.IndexingProgressManager.updateOcrProgress(
                                 isIndexing = true,
                                 progress = current,
-                                total = totalImageCount,
+                                total = totalImageCount + queue.added,
                                 currentImageName = embedded.entity.name
                             )
                             val nowMs = android.os.SystemClock.elapsedRealtime()
@@ -486,18 +448,12 @@ class OcrIndexWorker(
                                 lastProgressUpdateMs = nowMs
                                 setProgress(workDataOf(
                                     "progress" to current,
-                                    "total" to totalImageCount,
+                                    "total" to totalImageCount + queue.added,
                                     "current_image" to embedded.entity.name,
                                     "recent_uris" to recentUris.toTypedArray()
                                 ))
                             }
-                            safeSetForeground(
-                                applicationContext.getString(
-                                    R.string.worker_ocr_images_progress,
-                                    current,
-                                    totalImageCount
-                                )
-                            )
+                            notification.update(processedNewCount, unindexedCount + queue.added)
                         }
                     }
 
@@ -518,6 +474,7 @@ class OcrIndexWorker(
         } finally {
             withContext(kotlinx.coroutines.NonCancellable) {
                 runCatching { OcrEngine.getInstance(applicationContext).unloadModels() }
+                notification.dismiss()
                 val db = DatabaseProvider.getDatabase(applicationContext)
                 val scope = runCatching {
                     com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(applicationContext)

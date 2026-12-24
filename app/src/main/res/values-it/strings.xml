@@ -1773,12 +1773,7 @@
     <string name="people_cd_remove_favorite">Rimuovi dai preferiti</string>
     <string name="people_merge_with_another">Unisci persona</string>
     <string name="people_hide_from_people">Nascondi persona</string>
-    <string name="worker_face_preparing">Preparazione della scansione dei volti…</string>
-    <string name="worker_face_channel_name">Indicizzazione del riconoscimento dei volti</string>
-    <string name="worker_face_channel_desc">Mostra l\'avanzamento durante la scansione e l\'organizzazione dei volti nella galleria</string>
     <string name="worker_face_notif_title">Riconoscimento dei volti</string>
-    <string name="worker_face_scanning_counts">Scansione dei volti: %1$d di %2$d…</string>
-    <string name="worker_face_scanning_item">Scansione: %1$s (%2$d / %3$d)</string>
     <string name="worker_face_dl_preparing">Preparazione del download del modello di riconoscimento dei volti…</string>
     <string name="worker_face_dl_channel_name">Download del modello dei volti</string>
     <string name="worker_face_dl_channel_desc">Mostra l\'avanzamento durante il download dei modelli di riconoscimento dei volti</string>
@@ -1787,9 +1782,6 @@
     <string name="worker_model_dl_channel_name">Configurazione del modello di ricerca intelligente</string>
     <string name="worker_model_dl_channel_desc">Mostra l\'avanzamento durante il download dei file del modello IA</string>
     <string name="worker_model_dl_notif_title">Download dei modelli di visione IA</string>
-    <string name="worker_ocr_preparing">Preparazione…</string>
-    <string name="worker_ocr_channel_name">Indicizzazione del testo</string>
-    <string name="worker_ocr_channel_desc">Mostra l\'avanzamento durante l\'indicizzazione delle foto per la ricerca del testo</string>
     <string name="worker_ocr_dl_preparing">Preparazione del download del modello OCR…</string>
     <string name="worker_ocr_dl_channel_name">Download del modello OCR</string>
     <string name="worker_ocr_dl_channel_desc">Mostra l\'avanzamento durante il download dei modelli PaddleOCR PP-OCRv5</string>
@@ -1797,12 +1789,7 @@
     <string name="worker_ocr_notif_title">Indicizzazione del testo (OCR)</string>
     <string name="worker_ocr_initializing">Inizializzazione…</string>
     <string name="worker_ocr_starting">Avvio…</string>
-    <string name="worker_ocr_images_progress">%1$d / %2$d immagini</string>
-    <string name="worker_smart_preparing">Preparazione dell\'indicizzazione delle immagini…</string>
     <string name="worker_smart_channel_name">Indicizzazione della ricerca intelligente</string>
-    <string name="worker_smart_channel_desc">Mostra l\'avanzamento durante la scansione dei contenuti semantici delle immagini</string>
-    <string name="worker_smart_loading_model">Caricamento del modello IA…</string>
-    <string name="worker_smart_images_scanned">%1$d / %2$d immagini scansionate</string>
     <!-- Editor, strumenti, collage, unisci in sequenza, video, visualizzatore, EXIF e altro (4/4) -->
     <string name="setting_dock_position">Posizione della pillola su schermi grandi</string>
     <string name="setting_dock_position_sub">Scegli dove posizionare la pillola di navigazione flottante su tablet e schermi grandi</string>
@@ -2207,4 +2194,7 @@ Non potrai più analizzare il testo delle nuove foto finché non li scarichi di 
     <string name="viewer_cutout_sheet_subtitle">Tieni premuto su una persona o un oggetto per copiarlo o salvarlo come adesivo.</string>
     <string name="viewer_cutout_sheet_download">Scarica · 38 MB</string>
     <string name="viewer_cutout_sheet_downloading">Download del modello…</string>
+    <string name="indexing_channel_name">Avanzamento indicizzazione</string>
+    <string name="indexing_channel_desc">Mostra l’avanzamento durante l’indicizzazione delle foto</string>
+    <string name="indexing_progress">Indicizzazione: %1$d / %2$d</string>
 </resources>
