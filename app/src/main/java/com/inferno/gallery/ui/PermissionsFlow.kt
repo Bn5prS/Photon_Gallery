@@ -144,11 +144,6 @@ import java.util.Locale
  * Checks whether storage/media permissions required by the current Android SDK level are granted.
  */
 fun hasStoragePermissions(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        if (Environment.isExternalStorageManager()) {
-            return true
-        }
-    }
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val readImages = ContextCompat.checkSelfPermission(
             context,
@@ -254,9 +249,7 @@ private fun OnboardingStepIndicator(
 fun PermissionOnboardingScreen(
     photosGranted: Boolean,
     videosGranted: Boolean,
-    allFilesGranted: Boolean,
     onGrantMediaClick: () -> Unit,
-    onGrantAllFilesClick: () -> Unit,
     onContinueClick: () -> Unit,
     settingsViewModel: SettingsViewModel? = null,
     initialStep: Int = 0,
@@ -280,9 +273,7 @@ fun PermissionOnboardingScreen(
     }.getOrNull()
 
     val allGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        photosGranted && videosGranted && allFilesGranted
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        photosGranted && allFilesGranted
+        photosGranted && videosGranted
     } else {
         photosGranted
     }
@@ -398,10 +389,8 @@ fun PermissionOnboardingScreen(
                     1 -> SetupPermissionsPage(
                         photosGranted = photosGranted,
                         videosGranted = videosGranted,
-                        allFilesGranted = allFilesGranted,
                         allGranted = allGranted,
                         onGrantMediaClick = onGrantMediaClick,
-                        onGrantAllFilesClick = onGrantAllFilesClick,
                         onBack = {
                             previousStep = 1
                             currentStep = 0
@@ -870,10 +859,8 @@ private fun SetupIntroPage(
 private fun SetupPermissionsPage(
     photosGranted: Boolean,
     videosGranted: Boolean,
-    allFilesGranted: Boolean,
     allGranted: Boolean,
     onGrantMediaClick: () -> Unit,
-    onGrantAllFilesClick: () -> Unit,
     onBack: () -> Unit,
     onContinue: () -> Unit
 ) {
@@ -882,7 +869,6 @@ private fun SetupPermissionsPage(
     } else {
         photosGranted
     }
-    val showAllFilesCard = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
     Column(
         modifier = Modifier
@@ -928,42 +914,27 @@ private fun SetupPermissionsPage(
 
                     Spacer(modifier = Modifier.height(SpacingTokens.XL))
 
-                    // Two-layer segmented tonal Permission Tray (matches viewer toolbar pill)
-                    val permTotal = if (showAllFilesCard) 2 else 1
+                    // Single segmented tonal Permission Tray
                     val permTileColor = onboardingInnerTileColor()
                     OnboardingCausticTray(
                         phaseOffset = 1.4f,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         PermissionBlockCard(
-                                title = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    stringResource(R.string.onboarding_perm_photos_videos_title)
-                                } else {
-                                    stringResource(R.string.onboarding_perm_storage_title)
-                                },
-                                subtitle = stringResource(R.string.onboarding_perm_photos_videos_desc),
-                                isGranted = mediaGranted,
-                                icon = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
-                                iconShape = RoundedCornerShape(14.dp),
-                                containerColor = permTileColor,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                cardShape = onboardingSegmentedTileShape(0, permTotal),
-                                onClick = onGrantMediaClick
-                            )
-
-                            if (showAllFilesCard) {
-                                PermissionBlockCard(
-                                    title = stringResource(R.string.onboarding_perm_all_files_title),
-                                    subtitle = stringResource(R.string.onboarding_perm_all_files_desc),
-                                    isGranted = allFilesGranted,
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                    iconShape = RoundedCornerShape(14.dp),
-                                    containerColor = permTileColor,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    cardShape = onboardingSegmentedTileShape(1, permTotal),
-                                    onClick = onGrantAllFilesClick
-                                )
-                            }
+                            title = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                stringResource(R.string.onboarding_perm_photos_videos_title)
+                            } else {
+                                stringResource(R.string.onboarding_perm_storage_title)
+                            },
+                            subtitle = stringResource(R.string.onboarding_perm_photos_videos_desc),
+                            isGranted = mediaGranted,
+                            icon = ImageVector.vectorResource(R.drawable.ic_ms_photo_album),
+                            iconShape = RoundedCornerShape(14.dp),
+                            containerColor = permTileColor,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            cardShape = onboardingSegmentedTileShape(0, 1),
+                            onClick = onGrantMediaClick
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(SpacingTokens.M))
@@ -975,11 +946,7 @@ private fun SetupPermissionsPage(
         OnboardingNavigationDock(
             onBack = onBack,
             onNext = {
-                when {
-                    !mediaGranted -> onGrantMediaClick()
-                    showAllFilesCard && !allFilesGranted -> onGrantAllFilesClick()
-                    else -> onContinue()
-                }
+                if (!mediaGranted) onGrantMediaClick() else onContinue()
             },
             nextText = if (allGranted) {
                 stringResource(R.string.onboarding_action_next)

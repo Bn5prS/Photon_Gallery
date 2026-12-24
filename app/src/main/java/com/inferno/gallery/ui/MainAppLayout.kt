@@ -1,5 +1,7 @@
 package com.inferno.gallery.ui
 import com.inferno.gallery.data.MediaUriUtils
+import com.inferno.gallery.data.media.MediaOpResult
+import com.inferno.gallery.ui.components.AlbumPickerSheet
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.ButtonDefaults
 import com.inferno.gallery.ui.theme.ShapeEdgeTop
@@ -288,17 +290,8 @@ fun MainAppLayout(
         }
     }
 
-    fun checkAllFilesPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            true
-        }
-    }
-
     var photosGranted by remember { mutableStateOf(checkPhotosPermission()) }
     var videosGranted by remember { mutableStateOf(checkVideosPermission()) }
-    var allFilesGranted by remember { mutableStateOf(checkAllFilesPermission()) }
     var hasRequestedMediaOnce by remember { mutableStateOf(false) }
 
     val triggerSync = {
@@ -315,7 +308,6 @@ fun MainAppLayout(
         val wasMediaGranted = photosGranted
         photosGranted = checkPhotosPermission()
         videosGranted = checkVideosPermission()
-        allFilesGranted = checkAllFilesPermission()
         if (!wasMediaGranted && photosGranted) {
             viewModel.runFastInitialSync()
             triggerSync()
@@ -347,6 +339,28 @@ fun MainAppLayout(
     }
 
     var pendingTrashUris by remember { mutableStateOf<List<String>>(emptyList()) }
+    var activeMediaConsent by remember { mutableStateOf<GalleryViewModel.PendingMediaConsent?>(null) }
+
+    val mediaConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = activeMediaConsent
+        activeMediaConsent = null
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            pending?.onApproved?.invoke()
+        } else {
+            pending?.onDenied?.invoke()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.mediaConsentEvent.collect { consent ->
+            activeMediaConsent = consent
+            mediaConsentLauncher.launch(
+                androidx.activity.result.IntentSenderRequest.Builder(consent.intentSender).build()
+            )
+        }
+    }
 
     val trashLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -400,7 +414,6 @@ fun MainAppLayout(
         PermissionOnboardingScreen(
             photosGranted = photosGranted,
             videosGranted = videosGranted,
-            allFilesGranted = allFilesGranted,
             initialStep = initialStep,
             onGrantMediaClick = {
                 val activity = context as? android.app.Activity
@@ -442,12 +455,6 @@ fun MainAppLayout(
                         )
                     }
                 }
-            },
-            onGrantAllFilesClick = {
-                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                }
-                intentLauncher.launch(intent)
             },
             onContinueClick = {
                 onboardingFinishedLocally = true
@@ -1724,625 +1731,39 @@ fun MainAppLayout(
             val confirmDeleteEnabled by viewModel.settingsRepository.confirmDeleteEnabledFlow.collectAsState(initial = true)
             
             if (showMoveSheet) {
-                androidx.compose.material3.ModalBottomSheet(
+                val albums by viewModel.allAlbums.collectAsState()
+                AlbumPickerSheet(
+                    title = stringResource(R.string.sheet_move_to_album),
+                    itemCount = selectedUris.size,
+                    albums = albums,
                     onDismissRequest = { showMoveSheet = false },
-                    shape = ShapeEdgeTop,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                ) {
-                    var isBrowsingStorage by remember { mutableStateOf(false) }
-                    val albums by viewModel.allAlbums.collectAsState()
-
-                    if (!isBrowsingStorage) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp)
-                                .padding(bottom = 24.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.sheet_move_to_album),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                modifier = Modifier.padding(bottom = 4.dp)
-                            )
-                            val moveItemsText = if (selectedUris.size == 1) {
-                                stringResource(R.string.media_count_single, 1)
-                            } else {
-                                stringResource(R.string.media_count_multiple, selectedUris.size)
-                            }
-                            val moveAlbumsText = if (albums.size == 1) {
-                                stringResource(R.string.album_count_one)
-                            } else {
-                                stringResource(R.string.album_count_many, albums.size)
-                            }
-                            Text(
-                                stringResource(R.string.album_picker_subtitle, moveItemsText, moveAlbumsText),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 12.dp)
-                            )
-
-                            // Tonal button at the top to browse system storage tree
-                            ExpressiveButton(
-                                onClick = { isBrowsingStorage = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 16.dp),
-                                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                ),
-                                shape = ShapeMedium
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.album_picker_browse_other),
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                            }
-
-                            androidx.compose.foundation.lazy.LazyColumn(
-                                modifier = Modifier.heightIn(max = 400.dp)
-                            ) {
-                                items(albums.size) { index ->
-                                    val album = albums[index]
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                showMoveSheet = false
-                                                viewModel.moveSelectedMedia(album.bucketName)
-                                            }
-                                            .padding(vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        coil3.compose.AsyncImage(
-                                            model = album.coverUri,
-                                            contentDescription = album.bucketName,
-                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(ShapeMedium)
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                album.bucketName,
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                                            )
-                                            Text(
-                                                if (album.itemCount == 1) {
-                                                    stringResource(R.string.media_count_single, 1)
-                                                } else {
-                                                    stringResource(R.string.media_count_multiple, album.itemCount)
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    if (index < albums.size - 1) {
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                                            modifier = Modifier.padding(start = 56.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        // Directory Tree Selector UI
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp)
-                                .padding(bottom = 24.dp)
-                        ) {
-                            val storageRoot = remember { android.os.Environment.getExternalStorageDirectory() }
-                            var currentBrowsingDirectory by remember { mutableStateOf(storageRoot) }
-                            var subdirectories by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
-                            var showCreateFolderDialog by remember { mutableStateOf(false) }
-                            var newFolderName by remember { mutableStateOf("") }
-                            var refreshTrigger by remember { mutableStateOf(0) }
-
-                            LaunchedEffect(currentBrowsingDirectory, refreshTrigger) {
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    subdirectories = currentBrowsingDirectory.listFiles()
-                                        ?.filter { it.isDirectory && !it.name.startsWith(".") }
-                                        ?.sortedBy { it.name.lowercase() }
-                                        ?: emptyList()
-                                }
-                            }
-
-                            if (showCreateFolderDialog) {
-                                com.inferno.gallery.ui.components.PhotonDialog(
-                                    onDismissRequest = {
-                                        showCreateFolderDialog = false
-                                        newFolderName = ""
-                                    },
-                                    title = stringResource(R.string.dialog_create_folder_title),
-                                    subtitle = currentBrowsingDirectory.name,
-                                    icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_ms_create_new_folder),
-                                    confirmText = stringResource(R.string.action_create),
-                                    isConfirmEnabled = newFolderName.isNotBlank(),
-                                    onConfirm = {
-                                        if (newFolderName.isNotBlank()) {
-                                            val newDir = java.io.File(currentBrowsingDirectory, newFolderName.trim())
-                                            if (!newDir.exists()) {
-                                                newDir.mkdirs()
-                                                refreshTrigger++
-                                            }
-                                            showCreateFolderDialog = false
-                                            newFolderName = ""
-                                        }
-                                    },
-                                    dismissText = stringResource(R.string.action_cancel),
-                                    content = {
-                                        androidx.compose.material3.OutlinedTextField(
-                                            value = newFolderName,
-                                            onValueChange = { newFolderName = it },
-                                            label = { Text(stringResource(R.string.dialog_folder_name_label)) },
-                                            singleLine = true,
-                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                                            ),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                androidx.compose.material3.FilledTonalIconButton(
-                                    onClick = {
-                                        val parent = currentBrowsingDirectory.parentFile
-                                        if (parent != null && parent.absolutePath.startsWith(storageRoot.absolutePath)) {
-                                            currentBrowsingDirectory = parent
-                                        } else {
-                                            isBrowsingStorage = false
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                                        contentDescription = stringResource(R.string.action_back)
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(R.string.browse_storage_title),
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                androidx.compose.material3.FilledTonalIconButton(
-                                    onClick = { showCreateFolderDialog = true }
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_create_new_folder),
-                                        contentDescription = stringResource(R.string.dialog_create_folder_title)
-                                    )
-                                }
-                            }
-
-                            val storageRootLabel = stringResource(R.string.internal_storage)
-                            val displayPath = remember(currentBrowsingDirectory, storageRootLabel) {
-                                val relative = currentBrowsingDirectory.absolutePath
-                                    .removePrefix(storageRoot.absolutePath)
-                                    .removePrefix("/")
-                                if (relative.isEmpty()) storageRootLabel else "$storageRootLabel > " + relative.replace("/", " > ")
-                            }
-                            Text(
-                                text = displayPath,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(bottom = 12.dp)
-                            )
-
-                            androidx.compose.foundation.lazy.LazyColumn(
-                                modifier = Modifier.heightIn(max = 300.dp).fillMaxWidth()
-                            ) {
-                                if (subdirectories.isEmpty()) {
-                                    item {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 32.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.no_subfolders_found),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    items(subdirectories.size) { index ->
-                                        val folder = subdirectories[index]
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    currentBrowsingDirectory = folder
-                                                }
-                                                .padding(vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                            Text(
-                                                text = folder.name,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                        if (index < subdirectories.size - 1) {
-                                            HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
-                                                modifier = Modifier.padding(start = 40.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                androidx.compose.material3.OutlinedButton(
-                                    onClick = { isBrowsingStorage = false },
-                                    modifier = Modifier.weight(1f),
-                                    shape = ShapeMedium
-                                ) {
-                                    Text(stringResource(R.string.action_cancel))
-                                }
-                                ExpressiveButton(
-                                    onClick = {
-                                        showMoveSheet = false
-                                        viewModel.moveSelectedMediaToPath(currentBrowsingDirectory.absolutePath)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    shape = ShapeMedium
-                                ) {
-                                    Text(stringResource(R.string.sheet_move_here))
-                                }
-                            }
-                        }
+                    onSelectAlbum = { album ->
+                        showMoveSheet = false
+                        viewModel.moveSelectedMedia(album)
+                    },
+                    onSelectTreeUri = { treeUri ->
+                        showMoveSheet = false
+                        viewModel.moveSelectedMediaToTreeUri(treeUri)
                     }
-                }
+                )
             }
-            
+
             if (showCopySheet) {
-                androidx.compose.material3.ModalBottomSheet(
+                val albums by viewModel.allAlbums.collectAsState()
+                AlbumPickerSheet(
+                    title = stringResource(R.string.sheet_copy_to_album),
+                    itemCount = selectedUris.size,
+                    albums = albums,
                     onDismissRequest = { showCopySheet = false },
-                    shape = ShapeEdgeTop,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                ) {
-                    var isBrowsingStorage by remember { mutableStateOf(false) }
-                    val albums by viewModel.allAlbums.collectAsState()
-
-                    if (!isBrowsingStorage) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp)
-                                .padding(bottom = 24.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.sheet_copy_to_album),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                modifier = Modifier.padding(bottom = 4.dp)
-                            )
-                            val copyItemsText = if (selectedUris.size == 1) {
-                                stringResource(R.string.media_count_single, 1)
-                            } else {
-                                stringResource(R.string.media_count_multiple, selectedUris.size)
-                            }
-                            val copyAlbumsText = if (albums.size == 1) {
-                                stringResource(R.string.album_count_one)
-                            } else {
-                                stringResource(R.string.album_count_many, albums.size)
-                            }
-                            Text(
-                                stringResource(R.string.album_picker_subtitle, copyItemsText, copyAlbumsText),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 12.dp)
-                            )
-
-                            // Tonal button at the top to browse system storage tree
-                            ExpressiveButton(
-                                onClick = { isBrowsingStorage = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 16.dp),
-                                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                ),
-                                shape = ShapeMedium
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.album_picker_browse_other),
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                            }
-
-                            androidx.compose.foundation.lazy.LazyColumn(
-                                modifier = Modifier.heightIn(max = 400.dp)
-                            ) {
-                                items(albums.size) { index ->
-                                    val album = albums[index]
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                showCopySheet = false
-                                                viewModel.copySelectedMedia(album.bucketName)
-                                            }
-                                            .padding(vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        coil3.compose.AsyncImage(
-                                            model = album.coverUri,
-                                            contentDescription = album.bucketName,
-                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(ShapeMedium)
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                album.bucketName,
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                                            )
-                                            Text(
-                                                if (album.itemCount == 1) {
-                                                    stringResource(R.string.media_count_single, 1)
-                                                } else {
-                                                    stringResource(R.string.media_count_multiple, album.itemCount)
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    if (index < albums.size - 1) {
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                                            modifier = Modifier.padding(start = 56.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        // Directory Tree Selector UI (Copy)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp)
-                                .padding(bottom = 24.dp)
-                        ) {
-                            val storageRoot = remember { android.os.Environment.getExternalStorageDirectory() }
-                            var currentBrowsingDirectory by remember { mutableStateOf(storageRoot) }
-                            var subdirectories by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
-                            var showCreateFolderDialog by remember { mutableStateOf(false) }
-                            var newFolderName by remember { mutableStateOf("") }
-                            var refreshTrigger by remember { mutableStateOf(0) }
-
-                            LaunchedEffect(currentBrowsingDirectory, refreshTrigger) {
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    subdirectories = currentBrowsingDirectory.listFiles()
-                                        ?.filter { it.isDirectory && !it.name.startsWith(".") }
-                                        ?.sortedBy { it.name.lowercase() }
-                                        ?: emptyList()
-                                }
-                            }
-
-                            if (showCreateFolderDialog) {
-                                com.inferno.gallery.ui.components.PhotonDialog(
-                                    onDismissRequest = {
-                                        showCreateFolderDialog = false
-                                        newFolderName = ""
-                                    },
-                                    title = stringResource(R.string.dialog_create_folder_title),
-                                    subtitle = currentBrowsingDirectory.name,
-                                    icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_ms_create_new_folder),
-                                    confirmText = stringResource(R.string.action_create),
-                                    isConfirmEnabled = newFolderName.isNotBlank(),
-                                    onConfirm = {
-                                        if (newFolderName.isNotBlank()) {
-                                            val newDir = java.io.File(currentBrowsingDirectory, newFolderName.trim())
-                                            if (!newDir.exists()) {
-                                                newDir.mkdirs()
-                                                refreshTrigger++
-                                            }
-                                            showCreateFolderDialog = false
-                                            newFolderName = ""
-                                        }
-                                    },
-                                    dismissText = stringResource(R.string.action_cancel),
-                                    content = {
-                                        androidx.compose.material3.OutlinedTextField(
-                                            value = newFolderName,
-                                            onValueChange = { newFolderName = it },
-                                            label = { Text(stringResource(R.string.dialog_folder_name_label)) },
-                                            singleLine = true,
-                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                                            ),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                androidx.compose.material3.FilledTonalIconButton(
-                                    onClick = {
-                                        val parent = currentBrowsingDirectory.parentFile
-                                        if (parent != null && parent.absolutePath.startsWith(storageRoot.absolutePath)) {
-                                            currentBrowsingDirectory = parent
-                                        } else {
-                                            isBrowsingStorage = false
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                                        contentDescription = stringResource(R.string.action_back)
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(R.string.browse_storage_title),
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                androidx.compose.material3.FilledTonalIconButton(
-                                    onClick = { showCreateFolderDialog = true }
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_create_new_folder),
-                                        contentDescription = stringResource(R.string.dialog_create_folder_title)
-                                    )
-                                }
-                            }
-
-                            val storageRootLabel = stringResource(R.string.internal_storage)
-                            val displayPath = remember(currentBrowsingDirectory, storageRootLabel) {
-                                val relative = currentBrowsingDirectory.absolutePath
-                                    .removePrefix(storageRoot.absolutePath)
-                                    .removePrefix("/")
-                                if (relative.isEmpty()) storageRootLabel else "$storageRootLabel > " + relative.replace("/", " > ")
-                            }
-                            Text(
-                                text = displayPath,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(bottom = 12.dp)
-                            )
-
-                            androidx.compose.foundation.lazy.LazyColumn(
-                                modifier = Modifier.heightIn(max = 300.dp).fillMaxWidth()
-                            ) {
-                                if (subdirectories.isEmpty()) {
-                                    item {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 32.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.no_subfolders_found),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    items(subdirectories.size) { index ->
-                                        val folder = subdirectories[index]
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    currentBrowsingDirectory = folder
-                                                }
-                                                .padding(vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                            Text(
-                                                text = folder.name,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                        if (index < subdirectories.size - 1) {
-                                            HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
-                                                modifier = Modifier.padding(start = 40.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                androidx.compose.material3.OutlinedButton(
-                                    onClick = { isBrowsingStorage = false },
-                                    modifier = Modifier.weight(1f),
-                                    shape = ShapeMedium
-                                ) {
-                                    Text(stringResource(R.string.action_cancel))
-                                }
-                                ExpressiveButton(
-                                    onClick = {
-                                        showCopySheet = false
-                                        viewModel.copySelectedMediaToPath(currentBrowsingDirectory.absolutePath)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    shape = ShapeMedium
-                                ) {
-                                    Text(stringResource(R.string.sheet_copy_here))
-                                }
-                            }
-                        }
+                    onSelectAlbum = { album ->
+                        showCopySheet = false
+                        viewModel.copySelectedMedia(album)
+                    },
+                    onSelectTreeUri = { treeUri ->
+                        showCopySheet = false
+                        viewModel.copySelectedMediaToTreeUri(treeUri)
                     }
-                }
+                )
             }
 
             val arePhotoStacksCollapsed = isHomeScreen &&
@@ -2357,62 +1778,39 @@ fun MainAppLayout(
                 val rawSelected = selectedUris.toList()
                 if (rawSelected.isNotEmpty()) {
                     coroutineScope.launch(Dispatchers.IO) {
-                        var resolvedTargetStrings = rawSelected
-                        try {
-                            resolvedTargetStrings = viewModel.resolveDeletionUris(rawSelected, arePhotoStacksCollapsed)
-                            val parsedUris = resolvedTargetStrings.map { Uri.parse(it) }
-                            val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
-                            if (partition.ghostUris.isNotEmpty()) {
-                                val ghostStrings = partition.ghostUris.flatMap {
-                                    listOf(it.toString(), MediaUriUtils.normalizeUriString(it.toString()))
-                                }.distinct()
-                                viewModel.deleteSelectedMediaFromDb(ghostStrings)
-                            }
-                            if (isPermanent && partition.directFileEntries.isNotEmpty()) {
-                                val directDeleted = MediaUriUtils.deleteDirectEntries(context, partition.directFileEntries)
-                                if (directDeleted.isNotEmpty()) {
-                                    viewModel.deleteSelectedMediaFromDb(directDeleted)
-                                }
-                            }
-
-                            val validUris = partition.mediaStoreRequestUris
-                            if (validUris.isEmpty()) {
-                                withContext(Dispatchers.Main) {
+                        val resolvedTargetStrings = viewModel.resolveDeletionUris(rawSelected, arePhotoStacksCollapsed)
+                        val parsedUris = resolvedTargetStrings.map(Uri::parse)
+                        pendingTrashUris = MediaUriUtils.expandUriVariants(resolvedTargetStrings)
+                        val result = if (isPermanent) {
+                            viewModel.mediaOps.deletePermanently(parsedUris)
+                        } else {
+                            viewModel.mediaOps.trash(parsedUris, trashed = true)
+                        }
+                        withContext(Dispatchers.Main) {
+                            when (result) {
+                                is MediaOpResult.Completed -> {
+                                    val targets = pendingTrashUris.ifEmpty { resolvedTargetStrings }
+                                    if (isPermanent) viewModel.deleteSelectedMediaFromDb(targets)
+                                    else viewModel.trashSelectedMedia(targets)
                                     viewModel.clearSelection()
+                                    pendingTrashUris = emptyList()
+                                }
+
+                                is MediaOpResult.NeedsConsent -> {
+                                    val req = androidx.activity.result.IntentSenderRequest.Builder(result.intentSender).build()
+                                    if (isPermanent) permanentDeleteLauncher.launch(req) else trashLauncher.launch(req)
+                                }
+
+                                is MediaOpResult.NothingToDo -> {
+                                    viewModel.deleteSelectedMediaFromDb(pendingTrashUris)
+                                    viewModel.clearSelection()
+                                    pendingTrashUris = emptyList()
                                     android.widget.Toast.makeText(context, resources.getString(R.string.toast_items_missing), android.widget.Toast.LENGTH_SHORT).show()
                                 }
-                                return@launch
-                            }
 
-                            pendingTrashUris = partition.requestDbUriStrings.ifEmpty { validUris.map { it.toString() } }
-                            val intentSender = if (isPermanent) {
-                                android.provider.MediaStore.createDeleteRequest(
-                                    context.contentResolver,
-                                    validUris
-                                ).intentSender
-                            } else {
-                                android.provider.MediaStore.createTrashRequest(
-                                    context.contentResolver,
-                                    validUris,
-                                    true
-                                ).intentSender
-                            }
-                            val request = androidx.activity.result.IntentSenderRequest.Builder(intentSender).build()
-                            withContext(Dispatchers.Main) {
-                                if (isPermanent) {
-                                    permanentDeleteLauncher.launch(request)
-                                } else {
-                                    trashLauncher.launch(request)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            withContext(Dispatchers.Main) {
-                                if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
-                                    viewModel.deleteSelectedMediaFromDb(resolvedTargetStrings)
-                                    viewModel.clearSelection()
-                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_removed_invalid_items), android.widget.Toast.LENGTH_SHORT).show()
-                                } else {
-                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_error_msg, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+                                is MediaOpResult.Failed -> {
+                                    pendingTrashUris = emptyList()
+                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_error_msg, result.message), android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
@@ -2576,46 +1974,31 @@ fun MainAppLayout(
                             val parsedUris = rawSelected.map { Uri.parse(it) }
                             if (parsedUris.isNotEmpty()) {
                                 coroutineScope.launch(Dispatchers.IO) {
-                                    try {
-                                        val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
-                                        if (partition.ghostUris.isNotEmpty()) {
-                                            val ghostStrings = partition.ghostUris.flatMap {
-                                                listOf(it.toString(), MediaUriUtils.normalizeUriString(it.toString()))
-                                            }.distinct()
-                                            viewModel.deleteSelectedMediaFromDb(ghostStrings)
-                                        }
-                                        val directRestored = if (partition.directFileEntries.isNotEmpty()) {
-                                            MediaUriUtils.restoreDirectEntries(context, partition.directFileEntries).also {
-                                                if (it.isNotEmpty()) viewModel.restoreSelectedMedia(it)
-                                            }
-                                        } else {
-                                            emptyList()
-                                        }
-
-                                        val validUris = partition.mediaStoreRequestUris
-                                        if (validUris.isEmpty()) {
-                                            withContext(Dispatchers.Main) {
+                                    pendingTrashUris = MediaUriUtils.expandUriVariants(rawSelected)
+                                    val result = viewModel.mediaOps.trash(parsedUris, trashed = false)
+                                    withContext(Dispatchers.Main) {
+                                        when (result) {
+                                            is MediaOpResult.Completed -> {
+                                                viewModel.restoreSelectedMedia(pendingTrashUris)
                                                 viewModel.clearSelection()
-                                                if (directRestored.isEmpty()) {
-                                                    android.widget.Toast.makeText(context, resources.getString(R.string.toast_trash_items_missing), android.widget.Toast.LENGTH_SHORT).show()
-                                                }
+                                                pendingTrashUris = emptyList()
                                             }
-                                            return@launch
-                                        }
 
-                                        pendingTrashUris = partition.requestDbUriStrings.ifEmpty { validUris.map { it.toString() } }
-                                        val restoreIntent = android.provider.MediaStore.createTrashRequest(
-                                            context.contentResolver,
-                                            validUris,
-                                            false
-                                        )
-                                        val request = androidx.activity.result.IntentSenderRequest.Builder(restoreIntent.intentSender).build()
-                                        withContext(Dispatchers.Main) {
-                                            restoreLauncher.launch(request)
-                                        }
-                                    } catch (e: Exception) {
-                                        withContext(Dispatchers.Main) {
-                                            android.widget.Toast.makeText(context, resources.getString(R.string.toast_error_restoring, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+                                            is MediaOpResult.NeedsConsent -> {
+                                                restoreLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(result.intentSender).build())
+                                            }
+
+                                            is MediaOpResult.NothingToDo -> {
+                                                viewModel.deleteSelectedMediaFromDb(pendingTrashUris)
+                                                viewModel.clearSelection()
+                                                pendingTrashUris = emptyList()
+                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_trash_items_missing), android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+
+                                            is MediaOpResult.Failed -> {
+                                                pendingTrashUris = emptyList()
+                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_error_restoring, result.message), android.widget.Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     }
                                 }
@@ -2636,54 +2019,30 @@ fun MainAppLayout(
                         onConfirm = {
                             showTrashDeleteConfirmDialog = false
                             val rawSelected = selectedUris.toList()
-                            val parsedUris = rawSelected.map { Uri.parse(it) }
-                            if (parsedUris.isNotEmpty()) {
+                            if (rawSelected.isNotEmpty()) {
                                 coroutineScope.launch(Dispatchers.IO) {
-                                    try {
-                                        val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
-                                        val dbCleanup = LinkedHashSet<String>()
-                                        for (ghost in partition.ghostUris) {
-                                            dbCleanup.add(ghost.toString())
-                                            dbCleanup.add(MediaUriUtils.normalizeUriString(ghost.toString()))
-                                        }
-                                        if (partition.directFileEntries.isNotEmpty()) {
-                                            dbCleanup.addAll(MediaUriUtils.deleteDirectEntries(context, partition.directFileEntries))
-                                            for (entry in partition.directFileEntries) {
-                                                dbCleanup.add(entry.originalUri.toString())
-                                                dbCleanup.add(MediaUriUtils.normalizeUriString(entry.originalUri.toString()))
-                                            }
-                                        }
-                                        if (dbCleanup.isNotEmpty()) {
-                                            viewModel.deleteSelectedMediaFromDb(dbCleanup.toList())
-                                        }
-
-                                        val validUris = partition.mediaStoreRequestUris
-                                        if (validUris.isEmpty()) {
-                                            val cleanedCount = partition.ghostUris.size + partition.directFileEntries.size
+                                    val parsedUris = rawSelected.map(Uri::parse)
+                                    pendingTrashUris = MediaUriUtils.expandUriVariants(rawSelected)
+                                    when (val result = viewModel.mediaOps.deletePermanently(parsedUris)) {
+                                        is MediaOpResult.Completed,
+                                        is MediaOpResult.NothingToDo -> {
+                                            viewModel.deleteSelectedMediaFromDb(pendingTrashUris)
                                             withContext(Dispatchers.Main) {
                                                 viewModel.clearSelection()
-                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_cleaned_expired, cleanedCount), android.widget.Toast.LENGTH_SHORT).show()
+                                                pendingTrashUris = emptyList()
                                             }
-                                            return@launch
                                         }
 
-                                        pendingTrashUris = partition.requestDbUriStrings.ifEmpty { validUris.map { it.toString() } }
-                                        val deleteIntent = android.provider.MediaStore.createDeleteRequest(
-                                            context.contentResolver,
-                                            validUris
-                                        )
-                                        val request = androidx.activity.result.IntentSenderRequest.Builder(deleteIntent.intentSender).build()
-                                        withContext(Dispatchers.Main) {
-                                            permanentDeleteLauncher.launch(request)
+                                        is MediaOpResult.NeedsConsent -> {
+                                            withContext(Dispatchers.Main) {
+                                                permanentDeleteLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(result.intentSender).build())
+                                            }
                                         }
-                                    } catch (e: Exception) {
-                                        withContext(Dispatchers.Main) {
-                                            if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
-                                                viewModel.deleteSelectedMediaFromDb(rawSelected)
-                                                viewModel.clearSelection()
-                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_cleaned_invalid), android.widget.Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_delete, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+
+                                        is MediaOpResult.Failed -> {
+                                            withContext(Dispatchers.Main) {
+                                                pendingTrashUris = emptyList()
+                                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_delete, result.message), android.widget.Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     }
@@ -3143,56 +2502,28 @@ fun MainAppLayout(
                 coroutineScope.launch(Dispatchers.IO) {
                     val rawTrashUris = viewModel.getAllTrashUris()
                     if (rawTrashUris.isEmpty()) return@launch
-                    val parsedUris = rawTrashUris.map { Uri.parse(it) }
-                    try {
-                        val partition = MediaUriUtils.partitionUrisForAction(context, parsedUris)
-                        val dbCleanup = LinkedHashSet<String>()
-                        for (ghost in partition.ghostUris) {
-                            dbCleanup.add(ghost.toString())
-                            dbCleanup.add(MediaUriUtils.normalizeUriString(ghost.toString()))
-                        }
-                        if (partition.directFileEntries.isNotEmpty()) {
-                            dbCleanup.addAll(MediaUriUtils.deleteDirectEntries(context, partition.directFileEntries))
-                            for (entry in partition.directFileEntries) {
-                                dbCleanup.add(entry.originalUri.toString())
-                                dbCleanup.add(MediaUriUtils.normalizeUriString(entry.originalUri.toString()))
-                            }
-                        }
-                        if (dbCleanup.isNotEmpty()) {
-                            viewModel.deleteSelectedMediaFromDb(dbCleanup.toList())
-                        }
-
-                        val validUris = partition.mediaStoreRequestUris
-                        if (validUris.isEmpty()) {
-                            val cleanedCount = partition.ghostUris.size + partition.directFileEntries.size
+                    val parsedUris = rawTrashUris.map(Uri::parse)
+                    pendingTrashUris = MediaUriUtils.expandUriVariants(rawTrashUris)
+                    when (val result = viewModel.mediaOps.deletePermanently(parsedUris)) {
+                        is MediaOpResult.Completed,
+                        is MediaOpResult.NothingToDo -> {
+                            viewModel.deleteSelectedMediaFromDb(pendingTrashUris)
                             withContext(Dispatchers.Main) {
                                 viewModel.clearSelection()
-                                android.widget.Toast.makeText(
-                                    context,
-                                    resources.getString(R.string.toast_cleaned_expired, cleanedCount),
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
+                                pendingTrashUris = emptyList()
                             }
-                            return@launch
                         }
 
-                        pendingTrashUris = partition.requestDbUriStrings.ifEmpty { validUris.map { it.toString() } }
-                        val deleteIntent = android.provider.MediaStore.createDeleteRequest(
-                            context.contentResolver,
-                            validUris
-                        )
-                        val request = androidx.activity.result.IntentSenderRequest.Builder(deleteIntent.intentSender).build()
-                        withContext(Dispatchers.Main) {
-                            permanentDeleteLauncher.launch(request)
+                        is MediaOpResult.NeedsConsent -> {
+                            withContext(Dispatchers.Main) {
+                                permanentDeleteLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(result.intentSender).build())
+                            }
                         }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            if (e is IllegalArgumentException && e.message?.contains("Invalid Uri") == true) {
-                                viewModel.deleteSelectedMediaFromDb(rawTrashUris)
-                                viewModel.clearSelection()
-                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_cleaned_invalid), android.widget.Toast.LENGTH_SHORT).show()
-                            } else {
-                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_delete, e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+
+                        is MediaOpResult.Failed -> {
+                            withContext(Dispatchers.Main) {
+                                pendingTrashUris = emptyList()
+                                android.widget.Toast.makeText(context, resources.getString(R.string.toast_unable_delete, result.message), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     }

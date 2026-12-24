@@ -1,8 +1,11 @@
 package com.inferno.gallery.data
 
 import android.provider.MediaStore
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalMediaRepositoryTest {
@@ -93,7 +96,7 @@ class LocalMediaRepositoryTest {
     }
 
     @Test
-    fun `decideTrashedEntry rejects pending, hidden-dir, dead-file, and unowned type-0 ghosts`() {
+    fun `decideTrashedEntry rejects pending, hidden-dir, and zero-byte ghosts`() {
         // 1. IS_PENDING = 1 is never admitted
         assertNull(
             LocalMediaRepository.decideTrashedEntry(
@@ -103,17 +106,12 @@ class LocalMediaRepositoryTest {
                 path = "/storage/emulated/0/DCIM/Camera/.trashed-1-IMG.jpg",
                 isPending = 1,
                 size = 2048L,
-                ownerPackage = "com.inferno.gallery",
-                appPackage = "com.inferno.gallery",
-                hasAllFilesAccess = true,
                 showHiddenAlbums = false,
-                isDirHidden = { false },
-                fileExistsNonEmpty = { true },
-                uriReadable = { true }
+                isDirHidden = { false }
             )
         )
 
-        // 2. Trashed file inside a .nomedia/hidden folder (e.g. WhatsApp .Statuses) is excluded when showHiddenAlbums=false
+        // 2. Trashed file inside a .nomedia/hidden folder is excluded when showHiddenAlbums=false
         assertNull(
             LocalMediaRepository.decideTrashedEntry(
                 mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
@@ -122,76 +120,28 @@ class LocalMediaRepositoryTest {
                 path = "/storage/emulated/0/WhatsApp/Media/.Statuses/.trashed-1-status.jpg",
                 isPending = 0,
                 size = 2048L,
-                ownerPackage = "com.whatsapp",
-                appPackage = "com.inferno.gallery",
-                hasAllFilesAccess = true,
                 showHiddenAlbums = false,
-                isDirHidden = { true },
-                fileExistsNonEmpty = { true },
-                uriReadable = { true }
+                isDirHidden = { true }
             )
         )
 
-        // 3. Another app's MEDIA_TYPE=0 trashed row without All-Files access is rejected (prevents blank/Invalid-Uri loop)
-        assertNull(
-            LocalMediaRepository.decideTrashedEntry(
-                mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_NONE,
-                mimeType = "image/jpeg",
-                name = ".trashed-1-IMG.jpg",
-                path = "",
-                isPending = 0,
-                size = 2048L,
-                ownerPackage = "com.other.app",
-                appPackage = "com.inferno.gallery",
-                hasAllFilesAccess = false,
-                showHiddenAlbums = false,
-                isDirHidden = { false },
-                fileExistsNonEmpty = { false },
-                uriReadable = { false }
-            )
-        )
-
-        // 4. Dead/missing file on disk with All-Files access is rejected even when MEDIA_TYPE=1
+        // 3. 0-byte row is rejected
         assertNull(
             LocalMediaRepository.decideTrashedEntry(
                 mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
                 mimeType = "image/jpeg",
-                name = ".trashed-1-gone.jpg",
-                path = "/storage/emulated/0/DCIM/Camera/.trashed-1-gone.jpg",
-                isPending = 0,
-                size = 2048L,
-                ownerPackage = "com.inferno.gallery",
-                appPackage = "com.inferno.gallery",
-                hasAllFilesAccess = true,
-                showHiddenAlbums = false,
-                isDirHidden = { false },
-                fileExistsNonEmpty = { false },
-                uriReadable = { true }
-            )
-        )
-
-        // 5. Unreadable or 0-byte row without All-Files access is rejected
-        assertNull(
-            LocalMediaRepository.decideTrashedEntry(
-                mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
-                mimeType = "image/jpeg",
-                name = ".trashed-1-unreadable.jpg",
+                name = ".trashed-1-empty.jpg",
                 path = "",
                 isPending = 0,
-                size = 1024L,
-                ownerPackage = "com.other.app",
-                appPackage = "com.inferno.gallery",
-                hasAllFilesAccess = false,
+                size = 0L,
                 showHiddenAlbums = false,
-                isDirHidden = { false },
-                fileExistsNonEmpty = { false },
-                uriReadable = { false }
+                isDirHidden = { false }
             )
         )
     }
 
     @Test
-    fun `decideTrashedEntry maps valid OEM type-0 trashed files to FILE URI and standard rows to IMAGE or VIDEO`() {
+    fun `decideTrashedEntry maps OEM type-0 and standard trashed rows to canonical IMAGE or VIDEO URIs`() {
         val oemImage = LocalMediaRepository.decideTrashedEntry(
             mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_NONE,
             mimeType = "image/jpeg",
@@ -199,16 +149,11 @@ class LocalMediaRepositoryTest {
             path = "/storage/emulated/0/DCIM/Camera/.trashed-1-IMG.jpg",
             isPending = 0,
             size = 4096L,
-            ownerPackage = "com.other.app",
-            appPackage = "com.inferno.gallery",
-            hasAllFilesAccess = true,
             showHiddenAlbums = false,
-            isDirHidden = { false },
-            fileExistsNonEmpty = { true },
-            uriReadable = { false }
+            isDirHidden = { false }
         )
         assertEquals(
-            LocalMediaRepository.TrashedDecision(isVideo = false, uriKind = LocalMediaRepository.TrashedUriKind.FILE),
+            LocalMediaRepository.TrashedDecision(isVideo = false, uriKind = LocalMediaRepository.TrashedUriKind.IMAGE),
             oemImage
         )
 
@@ -219,39 +164,12 @@ class LocalMediaRepositoryTest {
             path = "",
             isPending = 0,
             size = 8192L,
-            ownerPackage = "com.other.app",
-            appPackage = "com.inferno.gallery",
-            hasAllFilesAccess = false,
             showHiddenAlbums = false,
-            isDirHidden = { false },
-            fileExistsNonEmpty = { false },
-            uriReadable = { it == LocalMediaRepository.TrashedUriKind.VIDEO }
+            isDirHidden = { false }
         )
         assertEquals(
             LocalMediaRepository.TrashedDecision(isVideo = true, uriKind = LocalMediaRepository.TrashedUriKind.VIDEO),
             standardVideo
-        )
-
-        // OEM Android 17 row reset to MEDIA_TYPE_NONE owned by Camera app without All-Files access,
-        // but still readable via images/media/<id> URI, must remain visible in Trash.
-        val unownedReadableType0 = LocalMediaRepository.decideTrashedEntry(
-            mediaType = MediaStore.Files.FileColumns.MEDIA_TYPE_NONE,
-            mimeType = "image/jpeg",
-            name = ".trashed-1-IMG_001.jpg",
-            path = "",
-            isPending = 0,
-            size = 4096L,
-            ownerPackage = "com.motorola.camera3",
-            appPackage = "com.inferno.gallery",
-            hasAllFilesAccess = false,
-            showHiddenAlbums = false,
-            isDirHidden = { false },
-            fileExistsNonEmpty = { false },
-            uriReadable = { it == LocalMediaRepository.TrashedUriKind.IMAGE }
-        )
-        assertEquals(
-            LocalMediaRepository.TrashedDecision(isVideo = false, uriKind = LocalMediaRepository.TrashedUriKind.IMAGE),
-            unownedReadableType0
         )
     }
 
@@ -263,11 +181,11 @@ class LocalMediaRepositoryTest {
 
     @Test
     fun `NoMediaUtils allows system trash storage root while keeping dot subfolders hidden`() {
-        org.junit.Assert.assertFalse(
-            NoMediaUtils.isDirectoryHiddenByNoMedia(java.io.File("/storage/emulated/0/.trash-storage/Download"))
+        assertFalse(
+            NoMediaUtils.isDirectoryHiddenByNoMedia(File("/storage/emulated/0/.trash-storage/Download"))
         )
-        org.junit.Assert.assertTrue(
-            NoMediaUtils.isDirectoryHiddenByNoMedia(java.io.File("/storage/emulated/0/.trash-storage/.Secret"))
+        assertTrue(
+            NoMediaUtils.isDirectoryHiddenByNoMedia(File("/storage/emulated/0/.trash-storage/.Secret"))
         )
     }
 

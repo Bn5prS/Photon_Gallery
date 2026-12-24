@@ -186,33 +186,6 @@ fun PrivateSpaceScreen(
         }
     }
 
-    fun checkAllFilesAccess(): Boolean {
-        return android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
-            android.os.Environment.isExternalStorageManager()
-    }
-    var hasAllFilesAccess by remember { mutableStateOf(checkAllFilesAccess()) }
-
-    val openAllFilesPermission: () -> Unit = {
-        val packageUri = android.net.Uri.parse("package:${context.packageName}")
-        val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            android.content.Intent(
-                android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                packageUri
-            )
-        } else {
-            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
-        }
-        try {
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            try {
-                context.startActivity(
-                    android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                )
-            } catch (_: Exception) {}
-        }
-    }
-
     // ── Session Invalidation & Auto-Biometric Prompt ────────────────────────
     val lifecycleOwner = LocalLifecycleOwner.current
     fun triggerVaultBiometricsIfReady() {
@@ -245,7 +218,6 @@ fun PrivateSpaceScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                hasAllFilesAccess = checkAllFilesAccess()
                 triggerVaultBiometricsIfReady()
             } else if ((event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) && !isPickingMedia) {
                 viewingItem = null
@@ -779,12 +751,6 @@ fun PrivateSpaceScreen(
                     } else if (vaultItems.isEmpty()) {
                         // ── Empty Vault State with Direct "+ Hide photos" CTA ────
                         Column(modifier = Modifier.fillMaxSize()) {
-                            if (!hasAllFilesAccess) {
-                                VaultPersistenceBanner(
-                                    onEnableClick = openAllFilesPermission,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                                )
-                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -857,7 +823,7 @@ fun PrivateSpaceScreen(
                             if (thumbnailCornerRadius > 0f) RoundedCornerShape(thumbnailCornerRadius.dp)
                             else androidx.compose.ui.graphics.RectangleShape
                         }
-                        val bannerHeaderOffset = if (!hasAllFilesAccess) 1 else 0
+                        val bannerHeaderOffset = 0
 
                         Box(
                             modifier = Modifier
@@ -910,18 +876,6 @@ fun PrivateSpaceScreen(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                if (!hasAllFilesAccess) {
-                                    item(
-                                        key = "vault_all_files_banner",
-                                        span = { GridItemSpan(maxLineSpan) },
-                                        contentType = "vault_banner"
-                                    ) {
-                                        VaultPersistenceBanner(
-                                            onEnableClick = openAllFilesPermission,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
                                 items(
                                     items = vaultGridEntries,
                                     key = { it.key },

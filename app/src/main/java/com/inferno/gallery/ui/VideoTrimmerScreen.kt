@@ -35,6 +35,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.inferno.gallery.data.media.MediaOpResult
+import com.inferno.gallery.data.media.MediaOperationsController
 import com.inferno.gallery.ui.video.VideoColorAdjustments
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -463,16 +465,15 @@ fun VideoTrimmerScreen(
         showSaveSheet = false
         if (videoUri.scheme == "content") {
             coroutineScope.launch(Dispatchers.IO) {
-                try {
-                    val normalized = MediaUriUtils.normalizeMediaUri(videoUri)
-                    val writeIntent = MediaStore.createWriteRequest(context.contentResolver, listOf(normalized))
-                    val req = IntentSenderRequest.Builder(writeIntent.intentSender).build()
-                    withContext(Dispatchers.Main) {
-                        overwritePermissionLauncher.launch(req)
-                    }
-                } catch (_: Throwable) {
-                    withContext(Dispatchers.Main) {
-                        launchTrim(overwrite = true)
+                val result = MediaOperationsController(context).requestWrite(listOf(videoUri))
+                withContext(Dispatchers.Main) {
+                    when (result) {
+                        is MediaOpResult.NeedsConsent -> {
+                            overwritePermissionLauncher.launch(
+                                IntentSenderRequest.Builder(result.intentSender).build()
+                            )
+                        }
+                        else -> launchTrim(overwrite = true)
                     }
                 }
             }

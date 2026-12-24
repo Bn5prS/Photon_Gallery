@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import com.inferno.gallery.data.media.MediaOpResult
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.utils.ShareUtils
 import kotlinx.coroutines.Dispatchers
@@ -190,22 +191,28 @@ fun PersonDetailScreen(
     }
 
     val performTrash: () -> Unit = {
-        val uris = selectedMedia.map { com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(Uri.parse(it.uriString)) }
+        val uris = selectedMedia.map { Uri.parse(it.uriString) }
         if (uris.isNotEmpty()) {
             coroutineScope.launch(Dispatchers.IO) {
-                try {
-                    val trashIntent = android.provider.MediaStore.createTrashRequest(
-                        context.contentResolver,
-                        uris,
-                        true
-                    )
-                    val request = androidx.activity.result.IntentSenderRequest.Builder(trashIntent.intentSender).build()
-                    withContext(Dispatchers.Main) {
-                        trashLauncher.launch(request)
+                when (val result = galleryViewModel.mediaOps.trash(uris, trashed = true)) {
+                    is MediaOpResult.Completed -> {
+                        galleryViewModel.trashSelectedMedia(uris.map { it.toString() })
+                        withContext(Dispatchers.Main) { selectedMediaIds = emptySet() }
                     }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, resources.getString(R.string.toast_error_msg, e.message ?: ""), Toast.LENGTH_SHORT).show()
+
+                    is MediaOpResult.NeedsConsent -> {
+                        val request = androidx.activity.result.IntentSenderRequest.Builder(result.intentSender).build()
+                        withContext(Dispatchers.Main) { trashLauncher.launch(request) }
+                    }
+
+                    is MediaOpResult.NothingToDo -> {
+                        withContext(Dispatchers.Main) { selectedMediaIds = emptySet() }
+                    }
+
+                    is MediaOpResult.Failed -> {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, resources.getString(R.string.toast_error_msg, result.message), Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
@@ -668,7 +675,6 @@ fun PersonDetailScreen(
             itemCount = uris.size,
             albums = allAlbumsList,
             showPrivateSpaceOption = false,
-            confirmPathButtonText = stringResource(R.string.sheet_copy_here),
             onDismissRequest = { showCopySheet = false },
             onSelectAlbum = { bucket ->
                 showCopySheet = false
@@ -676,9 +682,9 @@ fun PersonDetailScreen(
                     selectedMediaIds = emptySet()
                 }
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 showCopySheet = false
-                galleryViewModel.copyMediaToPath(uris, path) {
+                galleryViewModel.copyMediaToTreeUri(uris, treeUri) {
                     selectedMediaIds = emptySet()
                 }
             }
@@ -693,7 +699,6 @@ fun PersonDetailScreen(
             itemCount = uris.size,
             albums = allAlbumsList,
             showPrivateSpaceOption = false,
-            confirmPathButtonText = stringResource(R.string.sheet_move_here),
             onDismissRequest = { showMoveSheet = false },
             onSelectAlbum = { bucket ->
                 showMoveSheet = false
@@ -701,9 +706,9 @@ fun PersonDetailScreen(
                     selectedMediaIds = emptySet()
                 }
             },
-            onSelectPath = { path ->
+            onSelectTreeUri = { treeUri ->
                 showMoveSheet = false
-                galleryViewModel.moveMediaToPath(uris, path) {
+                galleryViewModel.moveMediaToTreeUri(uris, treeUri) {
                     selectedMediaIds = emptySet()
                 }
             },
