@@ -183,8 +183,8 @@ dependencies {
     // ── ONNX Runtime (Smart Search, Face Detection/Recognition, OCR) ──
     implementation(libs.onnxruntime.android)
 
-    // ── QR & Barcode Link Detection (offline, bundled) ──
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // ── QR & Barcode Link Detection (offline, open-source ZXing) ──
+    implementation("com.google.zxing:core:3.5.3")
 
 
     // ── WorkManager ──
