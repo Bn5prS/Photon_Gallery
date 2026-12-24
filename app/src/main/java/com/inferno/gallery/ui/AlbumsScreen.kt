@@ -1173,7 +1173,7 @@ fun PinnedAlbumsShelf(
                 ) {
                     items(
                         items = pinnedAlbums,
-                        key = { "shelf_portrait_${it.bucketName}" }
+                        key = { "shelf_portrait_${it.routeKey}_${it.directoryPath}" }
                     ) { bucket ->
                         PinnedAlbumOverlayCard(
                             bucket = bucket,
@@ -1264,7 +1264,7 @@ fun PinnedAlbumsShelf(
         ) {
             items(
                 items = pinnedAlbums,
-                key = { "shelf_pinned_${it.bucketName}" },
+                key = { "shelf_pinned_${it.routeKey}_${it.directoryPath}" },
                 contentType = { "pinned_shelf_card" }
             ) { bucket ->
                 val screenRecName = stringResource(R.string.album_screen_recordings)

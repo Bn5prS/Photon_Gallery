@@ -234,7 +234,7 @@ fun PinnedAlbumsScreen(
             ) {
                 items(
                     items = userPinnedAlbums,
-                    key = { "pinned_${it.bucketName}" }
+                    key = { "pinned_${it.routeKey}_${it.directoryPath}" }
                 ) { bucket ->
                     val displayBucketName = when (bucket.bucketName) {
                         "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)

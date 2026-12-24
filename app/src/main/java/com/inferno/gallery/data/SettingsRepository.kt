@@ -126,6 +126,7 @@ class SettingsRepository private constructor(private val context: Context) {
 
         val CONFIRM_DELETE_ENABLED = booleanPreferencesKey("confirm_delete_enabled")
         val AUTOPLAY_WITH_SOUND_ENABLED = booleanPreferencesKey("autoplay_with_sound_enabled")
+        val AUTO_LOOP_VIDEOS_ENABLED = booleanPreferencesKey("auto_loop_videos_enabled")
         val AUTO_CLEAN_TRASH_ENABLED = booleanPreferencesKey("auto_clean_trash_enabled")
         val AUTO_CLEAN_TRASH_DAYS = androidx.datastore.preferences.core.intPreferencesKey("auto_clean_trash_days")
         val MAX_BRIGHTNESS_ENABLED = booleanPreferencesKey("max_brightness_enabled")
@@ -570,6 +571,11 @@ class SettingsRepository private constructor(private val context: Context) {
     val autoplayWithSoundEnabledFlow: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
             preferences[AUTOPLAY_WITH_SOUND_ENABLED] ?: true
+        }
+
+    val autoLoopVideosEnabledFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[AUTO_LOOP_VIDEOS_ENABLED] ?: false
         }
 
     val autoCleanTrashEnabledFlow: Flow<Boolean> = context.dataStore.data
@@ -1219,6 +1225,9 @@ class SettingsRepository private constructor(private val context: Context) {
         context.dataStore.edit { preferences ->
             preferences[ONBOARDING_V210_COMPLETED] = completed
             preferences[ONBOARDING_COMPLETED] = completed
+            if (completed) {
+                preferences[OCR_MIGRATION_PROMPT_SHOWN] = true
+            }
         }
     }
 
@@ -1284,6 +1293,12 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateAutoplayWithSoundEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[AUTOPLAY_WITH_SOUND_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateAutoLoopVideosEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[AUTO_LOOP_VIDEOS_ENABLED] = enabled
         }
     }
 

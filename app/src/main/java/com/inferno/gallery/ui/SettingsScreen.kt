@@ -269,6 +269,7 @@ fun SettingsScreen(
     val autoCleanTrash by viewModel.autoCleanTrashEnabled.collectAsState()
     val autoCleanDays by viewModel.autoCleanTrashDays.collectAsState()
     val autoplayWithSound by viewModel.autoplayWithSoundEnabled.collectAsState()
+    val autoLoopVideos by viewModel.autoLoopVideosEnabled.collectAsState()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
 
@@ -2620,6 +2621,15 @@ fun SettingsScreen(
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_volume_up),
                                             checked = autoplayWithSound,
                                             onCheckedChange = { viewModel.setAutoplayWithSoundEnabled(it) }
+                                        )
+                                    },
+                                    {
+                                        SwitchSettingItem(
+                                            title = stringResource(R.string.setting_video_auto_loop),
+                                            subtitle = stringResource(R.string.setting_video_auto_loop_sub),
+                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_repeat),
+                                            checked = autoLoopVideos,
+                                            onCheckedChange = { viewModel.setAutoLoopVideosEnabled(it) }
                                         )
                                     }
                                 )

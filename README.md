@@ -4,120 +4,82 @@
 
 # Photon Gallery
 
-**An open-source, privacy-first Android gallery designed around performance and stunning visuals.**
+**Open-source, privacy-first Android gallery built with Jetpack Compose and Material 3 Expressive.**
 
 <br/>
 
 <p align="center">
+  <a href="https://github.com/Bn5prS/Photon_Gallery/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-version.svg"><img src="assets/readme/light/badge-version.svg" alt="v4.4.5" height="32"></picture></a>
   <a href="https://github.com/Bn5prS/Photon_Gallery/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-stars.svg"><img src="assets/readme/light/badge-stars.svg" alt="176 Stars" height="32"></picture></a>
   <a href="https://github.com/Bn5prS/Photon_Gallery/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-downloads.svg"><img src="assets/readme/light/badge-downloads.svg" alt="13.9K+ Downloads" height="32"></picture></a>
-  <a href="https://github.com/Bn5prS/Photon_Gallery/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-version.svg"><img src="assets/readme/light/badge-version.svg" alt="v4.4.4" height="32"></picture></a>
-  <a href="https://developer.android.com/about/versions/12"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-android.svg"><img src="assets/readme/light/badge-android.svg" alt="Android 12+" height="32"></picture></a>
-  <a href="https://kotlinlang.org"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-kotlin.svg"><img src="assets/readme/light/badge-kotlin.svg" alt="Kotlin 2.2" height="32"></picture></a>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-license.svg"><img src="assets/readme/light/badge-license.svg" alt="GPL-3.0" height="32"></picture></a>
 </p>
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-m3e.svg"><img src="assets/readme/light/badge-m3e.svg" alt="Material 3 Expressive" height="30"></picture>
-  <a href="CONTRIBUTING.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-prs.svg"><img src="assets/readme/light/badge-prs.svg" alt="PRs Welcome" height="30"></picture></a>
+  <a href="https://developer.android.com/about/versions/12"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-android.svg"><img src="assets/readme/light/badge-android.svg" alt="Android 12+" height="28"></picture></a>
+  <a href="https://kotlinlang.org"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-kotlin.svg"><img src="assets/readme/light/badge-kotlin.svg" alt="Kotlin 2.2" height="28"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-m3e.svg"><img src="assets/readme/light/badge-m3e.svg" alt="Material 3 Expressive" height="28"></picture>
+  <a href="CONTRIBUTING.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-prs.svg"><img src="assets/readme/light/badge-prs.svg" alt="PRs Welcome" height="28"></picture></a>
 </p>
 
 <br/>
 
-<a href="https://github.com/Bn5prS/Photon_Gallery/releases/latest">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/btn-download.svg">
-    <img src="assets/readme/light/btn-download.svg" height="52" alt="Download Latest Release">
-  </picture>
-</a>
-
-<br/><br/>
-
+<p align="center">
+  <a href="https://github.com/Bn5prS/Photon_Gallery/releases/latest">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/btn-download.svg"><img src="assets/readme/light/btn-download.svg" height="44" alt="Download v4.4.5 APK"></picture>
+  </a>
+</p>
 
 </div>
 
 ---
 
-<picture id="screenshots">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-screenshots.svg">
-  <img src="assets/readme/light/h-screenshots.svg" alt="Screenshots" width="100%">
-</picture>
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/showcase-main.png" alt="Photon Gallery — Photos, Albums, Collections & Search" width="100%" />
+</p>
 
 <br/>
 
-| Onboarding | Home | Collections |
-|:---:|:---:|:---:|
-| <img src="screenshots/00-onboarding.jpg?v=5" width="220" /> | <img src="screenshots/01-home-screen.jpg?v=5" width="220" /> | <img src="screenshots/02-album-screen.jpg?v=5" width="220" /> |
-
-| Viewer | Video | Multi-Select |
-|:---:|:---:|:---:|
-| <img src="screenshots/03-image-viewer.jpg?v=5" width="220" /> | <img src="screenshots/04-video-player.jpg?v=5" width="220" /> | <img src="screenshots/05-multi-select.jpg?v=4" width="220" /> |
-
-| Photo Editor | Stitch Tool | Settings |
-|:---:|:---:|:---:|
-| <img src="screenshots/06-photo-editor.jpg?v=4" width="220" /> | <img src="screenshots/07-stitch-tool.jpg?v=4" width="220" /> | <img src="screenshots/08-settings.jpg?v=4" width="220" /> |
+<p align="center">
+  <img src="screenshots/showcase-tools.png" alt="Photon Gallery — Subject Cutout, QR Links, Video Player, Editor & Settings" width="100%" />
+</p>
 
 ---
 
-<picture id="features">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-features.svg">
-  <img src="assets/readme/light/h-features.svg" alt="Key Features" width="100%">
-</picture>
-
-<br/>
+## Key Features
 
 - **Media Timeline**: Configurable grid columns, burst photo stacks, fast scrolling, and pinned albums.
-- **Material 3 Expressive**: 16 preset color themes, AMOLED black mode, shape morphing, and variable typography.
-- **Viewer & Video Player**: Edge-to-edge zoom, Ultra HDR support, EXIF sheet, capsule scrubber, and mute/speed controls.
-- **Smart Search & Text Scan**: Find photos by natural-language description (MobileCLIP2) and copy text directly from images.
-- **People & Places**: Automatic face clustering with merge controls plus an interactive OpenStreetMap photo map.
-- **Collections & Documents**: Auto-grouped receipts, notes, IDs, favorites, screenshots, videos, and custom folder exclusions.
+- **Material 3 Expressive**: 16 curated color palettes, AMOLED black mode, shape morphing, 5 home screen icon styles, and variable typography.
+- **Viewer & Video Player**: Edge-to-edge zoom, Ultra HDR support, EXIF sheet, capsule scrubber, auto-loop playback toggle, and organized video controls.
+- **Subject Cutout & QR Links**: Press and hold any photo to lift its main subject with Copy/Save/Share pills, plus automatic floating pills for links inside QR codes and barcodes.
+- **Smart Search & Text Scan**: Find photos by natural-language description (MobileCLIP2) and copy text directly from images (PaddleOCR PP-OCRv5).
+- **People & Places**: Face clustering (YuNet + MobileFaceNet) with merge controls plus an interactive OpenStreetMap photo map.
+- **Collections & Albums**: Auto-grouped documents, capture modes, favorites, screenshots, videos, separate same-name albums with merge toggle, and folder exclusions.
 - **Editor & Stitch Tool**: Filters, color adjustments, markup (pen, highlighter, blur redaction, text), and multi-frame stitching.
-- **Cleaner & Trash**: Perceptual duplicate detection and recoverable soft-delete trash.
+- **Cleaner & Trash**: Perceptual duplicate detection and soft-delete trash ordered by deletion time.
 - **Private Space**: Biometric and PIN-locked vault hidden from Android's media store.
 
 ---
 
-<picture id="privacy">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-privacy.svg">
-  <img src="assets/readme/light/h-privacy.svg" alt="Network Usage & Privacy" width="100%">
-</picture>
+## Network Usage & Privacy
 
-<br/>
-
-Photon Gallery includes no ads, analytics, crash telemetry, or cloud sync. Media indexing, search, face clustering, text recognition, editing, and duplicate cleanup run without internet access.
+Photon Gallery includes no ads, analytics, crash telemetry, or cloud sync. Media indexing, search, face clustering, text recognition, QR scanning, editing, and duplicate cleanup run without internet access.
 
 Network requests only occur for these optional features:
 
 | Feature | Destination | Trigger | Purpose |
 |---|---|---|---|
 | **App Updates** | `api.github.com` | Update check / manual tap | Fetches release notes and APK metadata; downloads only on confirmation. |
-| **AI Model Packs** | `github.com` (Releases) | First search or face setup | Downloads MobileCLIP2 / MobileFaceNet weights once, verified by SHA-256. |
+| **AI Model Packs** | `github.com` (Releases) | First search, OCR, or cutout setup | Downloads MobileCLIP2 / PP-OCRv5 / EdgeSAM weights once, verified by SHA-256. |
 | **Photo Map** | `*.tile.openstreetmap.org` | Opening Map view | Loads and caches map tiles for geotagged media. |
 | **Place Names** | Android System Geocoder | Background indexing | Resolves GPS coordinates to city and country labels via system service. |
 | **Google Lens** | Installed Google Lens app | Tapping Lens in viewer | Hands off the selected photo to Android's Lens intent with no direct network call. |
 
 ---
 
-<picture id="security">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-security.svg">
-  <img src="assets/readme/light/h-security.svg" alt="Security & Private Space" width="100%">
-</picture>
-
-<br/>
-
-- **Signature & Checksum Verification**: APK updates require a matching developer signing key; downloaded model packs are checked against expected SHA-256 hashes before saving.
-- **Private Space**: Hidden items move to app-private storage, invisible to Android's MediaStore, locked behind BiometricPrompt or your Master PIN, and auto-lock when backgrounded.
-- **Google ML Kit**: Face detection and text recognition execute on device hardware without uploading images or recognized text to Google.
-
----
-
-<picture id="permissions">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-permissions.svg">
-  <img src="assets/readme/light/h-permissions.svg" alt="App Permissions" width="100%">
-</picture>
-
-<br/>
+## App Permissions
 
 | Permission | Category | Purpose |
 |---|---|---|
@@ -136,19 +98,14 @@ Network requests only occur for these optional features:
 
 ---
 
-<picture id="tech-stack">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-techstack.svg">
-  <img src="assets/readme/light/h-techstack.svg" alt="Tech Stack" width="100%">
-</picture>
-
-<br/>
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| **UI** | Jetpack Compose, Material 3 Expressive, Material Symbols icons, Google Sans Flex / Outfit & Urbanist |
+| **UI** | Jetpack Compose, Material 3 Expressive, Material Symbols icons |
 | **Architecture** | MVVM, ViewModel, Room (SQLite + FTS5) |
-| **Image Loading** | Coil 3 (GIF, WebP, HEIF, SVG, Video thumbnails) |
-| **AI / ML** | ONNX Runtime (MobileCLIP2, MobileFaceNet), Google ML Kit (Face Detection, Text Recognition OCR) |
+| **Image Loading** | Coil 3 (GIF, WebP, HEIF, RAW/DNG, SVG, Video thumbnails) |
+| **AI & Vision** | ONNX Runtime 1.22 (MobileCLIP2, YuNet, MobileFaceNet, PP-OCRv5, EdgeSAM), ZXing Core |
 | **Navigation** | Compose Navigation with Shared Element Transitions |
 | **Maps** | osmdroid (OpenStreetMap with disk caching) |
 | **Media** | Media3 / ExoPlayer |
@@ -157,12 +114,7 @@ Network requests only occur for these optional features:
 
 ---
 
-<picture id="getting-started">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-getstarted.svg">
-  <img src="assets/readme/light/h-getstarted.svg" alt="Getting Started" width="100%">
-</picture>
-
-<br/>
+## Getting Started
 
 ### Prerequisites
 - Android Studio Meerkat or newer
@@ -189,12 +141,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ---
 
-<picture id="contributing">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-contributing.svg">
-  <img src="assets/readme/light/h-contributing.svg" alt="Contributing" width="100%">
-</picture>
-
-<br/>
+## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture notes, code style, and PR checks:
 
@@ -205,12 +152,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture notes, code style, and P
 
 ---
 
-<picture id="license">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-license.svg">
-  <img src="assets/readme/light/h-license.svg" alt="License & Attribution" width="100%">
-</picture>
-
-<br/>
+## License & Attribution
 
 Photon Gallery is licensed under the **GNU General Public License v3.0 (GPLv3)** with **Section 7 Additional Terms & Anti-Theft Provisions**:
 

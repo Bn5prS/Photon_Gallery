@@ -209,6 +209,8 @@
     <string name="setting_haptics_sub">Vibrate subtly on gestures, button presses, and sliders</string>
     <string name="setting_video_autoplay">Video Autoplay</string>
     <string name="setting_video_autoplay_sub">Autoplay video previews silently while scrolling timeline</string>
+    <string name="setting_video_auto_loop">Loop videos automatically</string>
+    <string name="setting_video_auto_loop_sub">Repeat every video by default when opened</string>
     <string name="setting_video_loop">Loop Videos</string>
     <string name="setting_video_loop_sub">Automatically restart video playback when finished</string>
     <string name="setting_confirm_delete">Confirm Deletion</string>
@@ -1235,6 +1237,7 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="cd_open_in_viewer">Open in viewer</string>
     <string name="cd_close_grid">Close grid</string>
     <string name="video_controls_title">Video Controls</string>
+    <string name="video_controls_reset">Reset</string>
     <string name="video_playback_speed">Playback Speed</string>
     <string name="video_speed_normal">Normal</string>
     <string name="video_rotation_label">Rotation</string>

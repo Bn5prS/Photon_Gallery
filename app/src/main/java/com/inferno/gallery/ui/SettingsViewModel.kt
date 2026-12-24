@@ -742,7 +742,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val ocrIndexingEnabled: StateFlow<Boolean> = repository.ocrIndexingEnabledFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = true
+        initialValue = false
     )
 
     val ocrModelDownloaded: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
@@ -1485,6 +1485,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setAutoplayWithSoundEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateAutoplayWithSoundEnabled(enabled)
+        }
+    }
+
+    val autoLoopVideosEnabled: StateFlow<Boolean> = repository.autoLoopVideosEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun setAutoLoopVideosEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateAutoLoopVideosEnabled(enabled)
         }
     }
 

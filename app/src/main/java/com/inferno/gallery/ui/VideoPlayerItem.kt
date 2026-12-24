@@ -433,11 +433,12 @@ fun VideoPlayerItemWithResolvedUri(
 
     val settings = remember { com.inferno.gallery.data.SettingsRepository.getInstance(context) }
     val autoplayWithSound by settings.autoplayWithSoundEnabledFlow.collectAsState(initial = false)
+    val autoLoopVideos by settings.autoLoopVideosEnabledFlow.collectAsState(initial = false)
     val viewerFilmstripEnabled = false // Feature backed up: re-bind to settings.viewerFilmstripEnabledFlow when requested
     var isMuted by remember(autoplayWithSound) { mutableStateOf(!autoplayWithSound) }
     var playbackSpeed by remember(uri) { mutableFloatStateOf(1.0f) }
     var rotationDegrees by remember(uri) { mutableStateOf(0) }
-    var isLooping by remember(uri) { mutableStateOf(false) }
+    var isLooping by remember(uri, autoLoopVideos) { mutableStateOf(autoLoopVideos) }
     var resizeMode by remember(uri) { mutableStateOf(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var showControlsSheet by remember { mutableStateOf(false) }
 
@@ -1259,7 +1260,7 @@ fun VideoPlayerItemWithResolvedUri(
                     Spacer(modifier = Modifier.width(6.dp))
 
                     // Video controls / tune button: opens M3 Expressive Quick Sheet
-                    val hasCustomSettings = playbackSpeed != 1.0f || rotationDegrees != 0 || isLooping || resizeMode != androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    val hasCustomSettings = playbackSpeed != 1.0f || rotationDegrees != 0 || isLooping != autoLoopVideos || resizeMode != androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     FilledTonalIconButton(
                         onClick = { showControlsSheet = true },
                         shape = CircleShape,
@@ -1290,6 +1291,12 @@ fun VideoPlayerItemWithResolvedUri(
                 onLoopingChange = { isLooping = it },
                 resizeMode = resizeMode,
                 onResizeModeChange = { resizeMode = it },
+                onReset = {
+                    playbackSpeed = 1.0f
+                    rotationDegrees = 0
+                    isLooping = autoLoopVideos
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                },
                 onDismissRequest = { showControlsSheet = false }
             )
         }

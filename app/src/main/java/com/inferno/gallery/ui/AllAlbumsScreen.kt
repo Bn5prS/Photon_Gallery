@@ -206,7 +206,7 @@ fun AllAlbumsScreen(
 
                     items(
                         items = allDisplayAlbums,
-                        key = { "all_folder_${it.bucketName}" }
+                        key = { "all_folder_${it.routeKey}_${it.directoryPath}" }
                     ) { bucket ->
                 val isPinned = bucket.bucketName in userPinnedNames
                 val displayBucketName = when (bucket.bucketName) {
