@@ -351,7 +351,7 @@ fun UpdateDialog(
             tonalElevation = if (isUpdateAvailable) 4.dp else 6.dp
         ) {
             Column(
-                modifier = (if (isUpdateAvailable) {
+                modifier = if (isUpdateAvailable) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = 620.dp)
@@ -360,7 +360,7 @@ fun UpdateDialog(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = SpacingTokens.XL, vertical = SpacingTokens.XL)
-                }).animateContentSize(MotionTokens.gentleSpring()),
+                },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = if (isUpdateAvailable) Arrangement.spacedBy(6.dp) else Arrangement.Top
             ) {

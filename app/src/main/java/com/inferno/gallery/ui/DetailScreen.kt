@@ -741,6 +741,7 @@ fun DetailScreen(
     var cutoutSourceHeight by remember { mutableStateOf(0) }
     var cutoutWhiteBorder by remember { mutableStateOf(true) }
     var showCutoutDownloadSheet by remember { mutableStateOf(false) }
+    var cutoutDownloadTriggered by remember { mutableStateOf(false) }
     var cutoutJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     val cutoutWorkInfos by remember(context) {
@@ -751,6 +752,15 @@ fun DetailScreen(
     val isCutoutDownloading = activeCutoutWork?.state == androidx.work.WorkInfo.State.RUNNING ||
         activeCutoutWork?.state == androidx.work.WorkInfo.State.ENQUEUED
     val cutoutDownloadProgress = (activeCutoutWork?.progress?.getInt("progress", 0) ?: 0) / 100f
+
+    androidx.compose.runtime.LaunchedEffect(showCutoutDownloadSheet, cutoutDownloadTriggered, activeCutoutWork?.state) {
+        if (showCutoutDownloadSheet && cutoutDownloadTriggered &&
+            activeCutoutWork?.state == androidx.work.WorkInfo.State.SUCCEEDED
+        ) {
+            cutoutDownloadTriggered = false
+            showCutoutDownloadSheet = false
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(pagerState.currentPage) {
         cutoutJob?.cancel()
@@ -4139,21 +4149,26 @@ fun DetailScreen(
             isDownloading = isCutoutDownloading,
             progress = cutoutDownloadProgress,
             onStartDownload = {
+                cutoutDownloadTriggered = true
                 val request = androidx.work.OneTimeWorkRequestBuilder<com.inferno.gallery.workers.EdgeSamModelDownloadWorker>()
                     .setConstraints(com.inferno.gallery.workers.utils.AiWorkerCoordinator.buildModelDownloadConstraints())
                     .build()
                 androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
                     com.inferno.gallery.workers.EdgeSamModelDownloadWorker.UNIQUE_WORK_NAME,
-                    androidx.work.ExistingWorkPolicy.KEEP,
+                    androidx.work.ExistingWorkPolicy.REPLACE,
                     request
                 )
             },
             onCancelDownload = {
+                cutoutDownloadTriggered = false
                 androidx.work.WorkManager.getInstance(context).cancelUniqueWork(
                     com.inferno.gallery.workers.EdgeSamModelDownloadWorker.UNIQUE_WORK_NAME
                 )
             },
-            onDismiss = { showCutoutDownloadSheet = false }
+            onDismiss = {
+                cutoutDownloadTriggered = false
+                showCutoutDownloadSheet = false
+            }
         )
     }
 
