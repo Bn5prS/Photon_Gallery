@@ -47,7 +47,7 @@ data class OcrResult(
  * 3. Batched SVTR/CTC recognition (`ppocrv5_mobile_rec.onnx`, height 48, BGR `[-1, 1]`)
  * 4. Reading-order text reconstruction + word-level bounding boxes for viewer highlighting
  */
-class OcrEngine private constructor(private val context: Context) {
+class OcrEngine private constructor(private val context: Context, private val threads: Int? = null) {
 
     companion object {
         private const val TAG = "OcrEngine"
@@ -62,6 +62,9 @@ class OcrEngine private constructor(private val context: Context) {
         fun isSupported(): Boolean {
             return Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }
         }
+
+        /** A separate single-core engine for scanning photos in parallel. The caller must call [unloadModels]. */
+        fun createForScan(context: Context) = OcrEngine(context.applicationContext, threads = 1)
 
         fun getInstance(context: Context): OcrEngine {
             return INSTANCE ?: synchronized(this) {
@@ -95,6 +98,18 @@ class OcrEngine private constructor(private val context: Context) {
     private var reusableRecBatchFloatData: FloatArray? = null
     private var reusableRecCropPixels: IntArray? = null
     private var reusableRecProbMap: FloatArray? = null
+    private var reusableDirectInput: FloatBuffer? = null
+
+    /** ONNX Runtime copies a heap buffer into a new direct one on every run; one reused direct buffer avoids that churn. */
+    private fun directInput(data: FloatArray, count: Int): FloatBuffer {
+        val buffer = reusableDirectInput?.takeIf { it.capacity() >= count }
+            ?: java.nio.ByteBuffer.allocateDirect(count * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+                .also { reusableDirectInput = it }
+        buffer.clear()
+        buffer.put(data, 0, count)
+        buffer.flip()
+        return buffer
+    }
 
     fun hasUiPriorityRequest(): Boolean = uiPriorityWaiters.get() > 0
 
@@ -124,7 +139,7 @@ class OcrEngine private constructor(private val context: Context) {
 
             val environment = env ?: OrtEnvironment.getEnvironment().also { env = it }
             // Cap to 2 intra-op threads to prevent multi-core thermal runaway (>40°C) during background OCR
-            val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
+            val numThreads = threads ?: Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
             OrtSession.SessionOptions().use { options ->
                 options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
@@ -461,7 +476,7 @@ class OcrEngine private constructor(private val context: Context) {
         // Official PP-OCRv5_mobile_det preprocessing:
         // BGR channel order, scale 1/255, mean [0.485, 0.456, 0.406], std [0.229, 0.224, 0.225]
         val neededFloat = 3 * planeSize
-        val floatData = reusableDetFloatData?.takeIf { it.size == neededFloat }
+        val floatData = reusableDetFloatData?.takeIf { it.size >= neededFloat }
             ?: FloatArray(neededFloat).also { reusableDetFloatData = it }
         val inv255 = 1f / 255f
         val mean0 = DET_MEAN[0]; val invStd0 = 1f / DET_STD[0]
@@ -480,7 +495,7 @@ class OcrEngine private constructor(private val context: Context) {
 
         val inputShape = longArrayOf(1, 3, resizeH.toLong(), resizeW.toLong())
         val inputName = currentDet.inputNames.firstOrNull() ?: "x"
-        val tensor = OnnxTensor.createTensor(currentEnv, FloatBuffer.wrap(floatData), inputShape)
+        val tensor = OnnxTensor.createTensor(currentEnv, directInput(floatData, neededFloat), inputShape)
 
         return try {
             currentDet.run(mapOf(inputName to tensor)).use { results ->
@@ -599,9 +614,9 @@ class OcrEngine private constructor(private val context: Context) {
         val planeSize = recH * batchW
         val sampleStride = 3 * planeSize
         val totalFloats = batchSize * sampleStride
-        val batchData = reusableRecBatchFloatData?.takeIf { it.size == totalFloats }
+        val batchData = reusableRecBatchFloatData?.takeIf { it.size >= totalFloats }
             ?: FloatArray(totalFloats).also { reusableRecBatchFloatData = it }
-        java.util.Arrays.fill(batchData, 0f)
+        java.util.Arrays.fill(batchData, 0, totalFloats, 0f)
         val validRatios = FloatArray(batchSize)
 
         for ((bIdx, item) in batch.withIndex()) {
@@ -643,7 +658,7 @@ class OcrEngine private constructor(private val context: Context) {
 
         val inputShape = longArrayOf(batchSize.toLong(), 3, recH.toLong(), batchW.toLong())
         val inputName = currentRec.inputNames.firstOrNull() ?: "x"
-        val tensor = OnnxTensor.createTensor(currentEnv, FloatBuffer.wrap(batchData), inputShape)
+        val tensor = OnnxTensor.createTensor(currentEnv, directInput(batchData, totalFloats), inputShape)
 
         try {
             currentRec.run(mapOf(inputName to tensor)).use { results ->
@@ -733,5 +748,6 @@ class OcrEngine private constructor(private val context: Context) {
         reusableRecBatchFloatData = null
         reusableRecCropPixels = null
         reusableRecProbMap = null
+        reusableDirectInput = null
     }
 }

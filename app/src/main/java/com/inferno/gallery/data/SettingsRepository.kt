@@ -117,6 +117,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val FACE_RECOGNITION_ENABLED = booleanPreferencesKey("face_recognition_enabled")
         val FACE_AUTO_INDEX = booleanPreferencesKey("face_auto_index")
         val FACE_SCAN_VIDEOS_ENABLED = booleanPreferencesKey("face_scan_videos_enabled")
+        val PARALLEL_SCANNING_ENABLED = booleanPreferencesKey("parallel_scanning_enabled")
         val USE_SYSTEM_FONT = booleanPreferencesKey("use_system_font")
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val TYPOGRAPHY_STYLE = stringPreferencesKey("typography_style")
@@ -561,6 +562,12 @@ class SettingsRepository private constructor(private val context: Context) {
     val faceScanVideosEnabledFlow: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
             preferences[FACE_SCAN_VIDEOS_ENABLED] ?: false
+        }
+
+    /** Scans several photos at once, slowing down when the phone gets hot. Off: one photo at a time. */
+    val parallelScanningEnabledFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[PARALLEL_SCANNING_ENABLED] ?: false
         }
 
     val confirmDeleteEnabledFlow: Flow<Boolean> = context.dataStore.data
@@ -1279,6 +1286,12 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateFaceScanVideosEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[FACE_SCAN_VIDEOS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateParallelScanningEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PARALLEL_SCANNING_ENABLED] = enabled
         }
     }
 

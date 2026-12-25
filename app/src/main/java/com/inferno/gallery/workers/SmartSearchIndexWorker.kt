@@ -302,7 +302,13 @@ class SmartSearchIndexWorker(
             val embedChannel = Channel<EmbeddedImage>(EMBED_CHANNEL_CAPACITY)
 
             // Limited parallelism dispatcher for AI execution (isolated CPU thread context)
-            val aiDispatcher = Dispatchers.Default.limitedParallelism(1)
+            // Gemma-2 collects its own batches of photos, so it stays on one coroutine.
+            val parallel = !useGemma2 && com.inferno.gallery.workers.utils.isParallelScanningEnabled(applicationContext)
+            val scans = if (parallel) com.inferno.gallery.workers.utils.PARALLEL_SCANS else 1
+            val heat = if (parallel) com.inferno.gallery.workers.utils.ScanHeatLimiter(applicationContext) else null
+            searchEngine.parallelScan = parallel
+            Log.d(TAG, "Smart Search scanning $scans photo(s) at once.")
+            val aiDispatcher = Dispatchers.Default.limitedParallelism(scans)
 
             val requireCharging = inputData.getBoolean(
                 com.inferno.gallery.workers.utils.AiWorkerCoordinator.KEY_REQUIRE_CHARGING,
@@ -315,7 +321,12 @@ class SmartSearchIndexWorker(
             val pacer = com.inferno.gallery.workers.utils.ScanThermalPacer(
                 context = applicationContext,
                 workerTag = "SmartSearch",
-                batchSize = if (useGemma2) 20 else 25,
+                batchSize = when {
+                    // Parallel scanning rests by temperature ([heat]) instead of after every batch.
+                    parallel -> Int.MAX_VALUE
+                    useGemma2 -> 20
+                    else -> 25
+                },
                 cooldownMs = if (useGemma2) 1500L else 2500L,
                 interItemYieldMs = if (useGemma2) 0L else 40L,
                 requireCharging = requireCharging
@@ -407,6 +418,7 @@ class SmartSearchIndexWorker(
                 launch(aiDispatcher) {
                     val photoBatch = ArrayList<LoadedImage>(4)
                     try {
+                      coroutineScope { repeat(scans) { launch {
                         for (loaded in loadChannel) {
                             if (isStopped || thermalYielded.get()) {
                                 loaded.bitmap?.let { if (!it.isRecycled) it.recycle() }
@@ -518,7 +530,7 @@ class SmartSearchIndexWorker(
                                     total = totalCount + queue.added,
                                     currentImageName = loaded.name
                                 )
-                                val embedding = when {
+                                suspend fun encode() = when {
                                     loaded.isVideo && useGemma2 ->
                                         gemmaEngine.encodeVideo(applicationContext, loaded.uriString, loaded.filePath)
                                     useGemma2 && loaded.bitmap != null ->
@@ -527,6 +539,8 @@ class SmartSearchIndexWorker(
                                         searchEngine.encodeImage(loaded.bitmap)
                                     else -> null
                                 }
+                                // Null when stopped while paused for heat too: the photo is left for the next scan.
+                                val embedding = if (heat == null) encode() else heat.pace({ isStopped }) { encode() }
                                 if (embedding == null) {
                                     Log.w(TAG, "Stage2 embedding returned null for ${loaded.name} (useGemma2=$useGemma2, isVideo=${loaded.isVideo})")
                                     continue
@@ -552,6 +566,7 @@ class SmartSearchIndexWorker(
                                 break
                             }
                         }
+                      } } }
                     } finally {
                         photoBatch.forEach { it.bitmap?.let { b -> if (!b.isRecycled) b.recycle() } }
                         photoBatch.clear()

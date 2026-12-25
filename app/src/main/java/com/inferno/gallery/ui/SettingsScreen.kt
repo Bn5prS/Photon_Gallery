@@ -290,6 +290,7 @@ fun SettingsScreen(
     val faceModelDownloadWorkInfo by viewModel.faceModelDownloadWorkInfo.collectAsState(initial = null)
     val faceAutoIndex by viewModel.faceAutoIndex.collectAsState()
     val faceScanVideosEnabled by viewModel.faceScanVideosEnabled.collectAsState()
+    val parallelScanningEnabled by viewModel.parallelScanningEnabled.collectAsState()
 
     // Asks on opening Settings and again when a scanner becomes active here.
     val requestNotificationPermission =
@@ -3039,6 +3040,19 @@ fun SettingsScreen(
                                         }
                                     }
                                 )
+                            )
+
+                            SettingsGroupCard(
+                                title = null,
+                                items = listOf({
+                                    SwitchSettingItem(
+                                        title = stringResource(R.string.ai_parallel_scanning_title),
+                                        subtitle = stringResource(R.string.ai_parallel_scanning_sub),
+                                        icon = ImageVector.vectorResource(R.drawable.ic_ms_speed),
+                                        checked = parallelScanningEnabled,
+                                        onCheckedChange = { viewModel.setParallelScanningEnabled(it) }
+                                    )
+                                })
                             )
 
                             // ── Section Header: Search & recognition ──
