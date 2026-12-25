@@ -68,7 +68,8 @@ val UpdateLogEntries = listOf(
             "App Icon Switcher: Choose between 5 home screen icon styles in Settings → Look & Feel",
             "Separate Same-Name Albums & Merge Toggle: Folders sharing a name show separately with parent labels and a merge toggle",
             "Keep Screen Awake During Video Playback: Prevented screen timeout while watching, trimming, or extracting frames",
-            "Trash Ordered by Deletion Time, accurate Move/Copy destinations, preserved People links on move, and search deletion fixes"
+            "Trash Ordered by Deletion Time, accurate Move/Copy destinations, preserved People links on move, and search deletion fixes",
+            "Indexing improvements: Automatic rescan of edited photos and instant pause updates — thanks @skhahehe (#115)"
         )
     ),
     UpdateLogEntry(
