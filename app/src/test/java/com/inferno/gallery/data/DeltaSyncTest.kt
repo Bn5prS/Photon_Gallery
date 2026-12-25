@@ -162,6 +162,20 @@ class DeltaSyncTest {
     }
 
     @Test
+    fun dateModifiedOrSizeChange_eachCountAsEdited_butAMoveOrTouchDoesNot() = runBlocking {
+        val (ms, room, gen) = synced(1, 2, 3, 4)
+        room.rows.replaceAll { _, r -> r.copy(isIndexedOcr = true) }
+        ms.put(row(1, modified = 2000))
+        ms.put(row(2, size = 200))
+        ms.put(row(3, bucket = "Holiday"))
+        ms.put(row(4)) // new generation (e.g. favourited), same file
+        val plan = syncer(FakeSource(ms), room, gen).run()!!
+        assertEquals(listOf(1L, 2L), plan.edited)
+        assertEquals(listOf(false, false, true, true), (1L..4L).map { room.rows[it]!!.isIndexedOcr })
+        assertEquals("Holiday", room.rows[3L]!!.bucketName)
+    }
+
+    @Test
     fun deletedInMediaStore_isRemovedFromRoom() = runBlocking {
         val (ms, room, gen) = synced(1, 2, 3)
         ms.remove(2)

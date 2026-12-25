@@ -4928,9 +4928,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stopOcrIndexing() {
-        viewModelScope.launch {
-            WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
-        }
+        WorkManager.getInstance(getApplication()).cancelUniqueWork("OcrIndexWorker")
+        com.inferno.gallery.data.IndexingProgressManager.markOcrPaused()
     }
 
     val currentMediaCount: StateFlow<Int> = combine(
