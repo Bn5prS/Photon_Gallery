@@ -34,7 +34,7 @@ internal object DngZoomDeveloper {
 
     /** Per-image constants shared by both paths. */
     private class Look(val p: DngDeveloper.Params) {
-        val lut = DngDeveloper.toneLut(p.exposure, p.toneCurve)
+        val lut = DngDeveloper.toneLut(p.exposure, p.toneCurve, p.shadows)
         val areaW = (p.area[3] - p.area[1]).toDouble()
         val areaH = (p.area[2] - p.area[0]).toDouble()
         val x0 = p.area[1] + p.crop[0]

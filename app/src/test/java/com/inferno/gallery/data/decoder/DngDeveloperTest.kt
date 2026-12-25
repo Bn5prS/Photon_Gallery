@@ -104,9 +104,19 @@ class DngDeveloperTest {
 
     @Test
     fun toneCurveIsMonotonicAndFullRange() {
-        val lut = DngDeveloper.toneLut(4f)
-        assertEquals(0, lut.first()); assertEquals(255, lut.last())
-        assertTrue((1 until lut.size).all { lut[it] >= lut[it - 1] })
+        for (shadows in listOf(0f, 0.005f)) for (exposure in listOf(1f, 4f)) {
+            val lut = DngDeveloper.toneLut(exposure, DngDeveloper.DEFAULT_TONE_CURVE, shadows)
+            assertEquals(0, lut.first()); assertEquals(255, lut.last())
+            assertTrue((1 until lut.size).all { lut[it] >= lut[it - 1] })
+        }
+    }
+
+    @Test
+    fun defaultToneMatchesTheDngSdk() {
+        // Linear 18% grey: the SDK's default curve gives 0.38809 without shadows: sRGB level 167.
+        val grey = (0.18 * (DngDeveloper.LUT_SIZE - 1)).toInt()
+        assertEquals(167.0, DngDeveloper.toneLut(1f, DngDeveloper.DEFAULT_TONE_CURVE, 0f)[grey].toDouble(), 1.0)
+        assertTrue(DngDeveloper.toneLut(1f, DngDeveloper.DEFAULT_TONE_CURVE, 0.005f)[grey] <= 167)
     }
 
     // ── Helpers ──

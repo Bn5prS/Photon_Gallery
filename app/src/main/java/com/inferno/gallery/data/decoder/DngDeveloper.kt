@@ -14,7 +14,8 @@ import kotlin.math.pow
  * DNG spec and only what the file itself specifies: black and white level, lens shading (GainMap),
  * white balance, colour calibration interpolated for the shot's colour temperature, local tone map
  * (ProfileGainTableMap), BaselineExposure, ProfileToneCurve, lens distortion (WarpRectilinear) and
- * sRGB output. No look of its own is added, so the result stays a neutral starting point for edits.
+ * sRGB output. Files without a tone curve get the DNG SDK's default one, like Android's RAW decoder,
+ * so they look as bright as in other apps.
  *
  * Returns null for anything else (packed bits, linearization tables, required opcodes it does not
  * implement...), which keeps the embedded-preview and platform-decoder fallbacks.
@@ -48,7 +49,8 @@ internal object DngDeveloper {
         val matrix: FloatArray,       // white-balanced camera RGB -> linear sRGB, row-major 3x3
         val wb: FloatArray,           // per colour, min 1 so a clipped highlight stays white
         val exposure: Float,
-        val toneCurve: FloatArray?,   // ProfileToneCurve input/output pairs
+        val toneCurve: FloatArray,    // input/output pairs: ProfileToneCurve or the default curve
+        val shadows: Float,           // linear level rendered as black
         val gainMaps: List<GainMap>,
         val toneMap: GainMap?,        // ProfileGainTableMap with one gain per position
         val warp: DoubleArray?        // WarpRectilinear for all planes: kr0..kr3, kt0, kt1, cx, cy
@@ -167,6 +169,9 @@ internal object DngDeveloper {
 
         val exposure = 2.0.pow((tag(50730)?.get(0) ?: 0.0) + (tag(51109)?.get(0) ?: 0.0)).toFloat()
         val toneCurve = tag(50940)?.takeIf { it.size >= 4 && it.size % 2 == 0 }?.map { it.toFloat() }?.toFloatArray()
+            ?: DEFAULT_TONE_CURVE
+        // DefaultBlackRender: 1 means the file wants no extra shadow contrast.
+        val shadows = if (tag(51110)?.get(0) == 1.0) 0f else DEFAULT_SHADOWS
         val opcodes = (1..3).map { readOpcodes(b, raw.tags[-OPCODE_LISTS[it - 1]]) }
         val gainMaps = ArrayList<GainMap>()
         var warp: DoubleArray? = null
@@ -185,7 +190,7 @@ internal object DngDeveloper {
 
         return Params(
             width, height, b.order(), compression == 7, segments, cfa, black, white,
-            area, crop, matrix, wb, exposure, toneCurve, gainMaps, toneMap, warp
+            area, crop, matrix, wb, exposure, toneCurve, shadows, gainMaps, toneMap, warp
         )
     }
 
@@ -445,7 +450,7 @@ internal object DngDeveloper {
 
     internal fun render(p: Params, cells: ShortArray, step: Int, outW: Int, outH: Int): IntArray {
         val areaW = (p.area[3] - p.area[1]).toDouble(); val areaH = (p.area[2] - p.area[0]).toDouble()
-        val lut = toneLut(p.exposure, p.toneCurve)
+        val lut = toneLut(p.exposure, p.toneCurve, p.shadows)
         val pixels = IntArray(outW * outH)
         val channels = p.channels
         val scale = FloatArray(channels) { 1f / (p.white[it] - p.black[it]) }
@@ -524,15 +529,33 @@ internal object DngDeveloper {
     }
 
     /**
-     * Linear 0..1 -> 8-bit sRGB: BaselineExposure, clip, the file's ProfileToneCurve if it has one,
-     * then the sRGB transfer function. Nothing else, so edits start from the data as recorded.
+     * Linear 0..1 -> 8-bit sRGB: BaselineExposure, shadows, clip, tone curve, then the sRGB transfer
+     * function, in the order and with the defaults of the DNG SDK's renderer.
      */
-    internal fun toneLut(exposure: Float, curve: FloatArray? = null): IntArray = IntArray(LUT_SIZE) { i ->
-        var y = (i.toDouble() / (LUT_SIZE - 1) * exposure).coerceAtMost(1.0)
-        if (curve != null) y = applyCurve(curve, y)
+    internal fun toneLut(exposure: Float, curve: FloatArray, shadows: Float): IntArray = IntArray(LUT_SIZE) { i ->
+        val x = i.toDouble() / (LUT_SIZE - 1)
+        val white = 1.0 / exposure.coerceAtLeast(1f)
+        val black = minOf(shadows.toDouble(), 0.99 * white)
+        val slope = 1.0 / (white - black)
+        val radius = minOf(black / 2, 1 / (16 * slope)) // rounds the corner where shadows reach black
+        val ramp = when {
+            x <= black - radius -> 0.0
+            x < black + radius -> slope / (4 * radius) * (x - black + radius).pow(2)
+            else -> (x - black) * slope
+        }
+        val y = applyCurve(curve, (ramp * exposure.coerceAtMost(1f)).coerceAtMost(1.0))
         val s = if (y <= 0.0031308) 12.92 * y else 1.055 * y.pow(1 / 2.4) - 0.055
         (s * 255 + 0.5).toInt().coerceIn(0, 255)
     }
+
+    private const val DEFAULT_SHADOWS = 0.005f
+
+    /** Adobe DNG SDK default tone curve (dng_tone_curve_acr3_default), reduced to 19 points: within 1/255 of the original. */
+    internal val DEFAULT_TONE_CURVE = floatArrayOf(
+        0f, 0f, 7f, 0.00539f, 11f, 0.00906f, 16f, 0.01485f, 26f, 0.02967f, 44f, 0.06259f, 73f, 0.12445f,
+        137f, 0.2816f, 176f, 0.3705f, 225f, 0.46733f, 284f, 0.5642f, 339f, 0.63854f, 405f, 0.71219f,
+        481f, 0.78087f, 567f, 0.84261f, 664f, 0.89653f, 771f, 0.94092f, 893f, 0.97633f, 1024f, 1f
+    ).also { for (i in it.indices step 2) it[i] /= 1024f }
 
     /** shortcut: linear between curve points; the spec's cubic spline differs slightly on sparse curves. */
     private fun applyCurve(curve: FloatArray, x: Double): Double {
