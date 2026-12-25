@@ -27,7 +27,9 @@ class DngDecoder(
             ?: Uri.fromFile(source.file().toFile())
         val targetDim = RawImageHelper.targetDim(options.size)
         // Throw rather than return null: null hands the RAW stream to Coil's default decoder.
-        val bitmap = RawImageHelper.decodeDngBitmap(context, uri, targetDim)
+        // Developing a RAW file takes long: stop when the viewer no longer wants it (e.g. swiped past).
+        val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+        val bitmap = RawImageHelper.decodeDngBitmap(context, uri, targetDim) { job?.isActive == false }
             ?: throw IOException("No decodable preview in DNG")
         bitmap.prepareToDraw()
         return DecodeResult(

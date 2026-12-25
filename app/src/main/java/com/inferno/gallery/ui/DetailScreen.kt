@@ -2075,9 +2075,14 @@ fun DetailScreen(
                     val latestOcrImgSize by androidx.compose.runtime.rememberUpdatedState(selectableOcrImageSize)
                     val latestTextRange by androidx.compose.runtime.rememberUpdatedState(textSelectionRange)
 
+                    // Pages the pager builds ahead of time must not develop a RAW file: it would compete
+                    // with the photo on screen. They load once the page is shown or swiped towards.
+                    val developNow = page == pagerState.currentPage || page == pagerState.targetPage ||
+                        !com.inferno.gallery.data.decoder.RawImageHelper.isDng(null, item.name, item.path)
+
                     with(sharedTransitionScope) {
                         AsyncImage(
-                            model = request,
+                            model = if (developNow) request else null,
                             contentDescription = stringResource(R.string.cd_fullscreen_photo),
                             contentScale = ContentScale.Fit,
                             filterQuality = if (scale.floatValue >= 30f) FilterQuality.None else FilterQuality.Low,
@@ -2539,6 +2544,21 @@ fun DetailScreen(
                                     if (!isMotionLooping) isMotionPlaying = false
                                 }
                             )
+                        }
+
+                        // RAW files without an embedded full-size preview are developed at full resolution for
+                        // deep zoom. Start as soon as zooming begins so the detail is ready when tiles take over.
+                        val rawZoomStarted = page == pagerState.currentPage && !item.isVideo && scale.floatValue > 1.05f &&
+                            com.inferno.gallery.data.decoder.RawImageHelper.isDng(null, item.name, item.path)
+                        if (rawZoomStarted) {
+                            LaunchedEffect(item.id) {
+                                val job = coroutineContext[kotlinx.coroutines.Job]
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching {
+                                        com.inferno.gallery.data.decoder.RawImageHelper.readDngZoomPreview(context, item.uri) { job?.isActive == false }
+                                    }
+                                }
+                            }
                         }
 
                         val isExtremeAspect = imageAspectRatio.isFinite() && imageAspectRatio > 0f &&
